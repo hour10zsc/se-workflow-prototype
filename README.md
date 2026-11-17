@@ -2,11 +2,15 @@
 
 课堂作业 2 的交互原型：输入产品设计规格 → PM 任务分解 → 编排生成 → 可视化与调整。
 
+在线演示：[打开序流原型](https://se-workflow-group11-1117.devotedmoat8.chatgpt.site/)。链接可分享给老师和同学。
+
+在 GitHub 下载完整项目：点击 **Code → Download ZIP**，解压后按下方说明运行。
+
 ## 直接运行
 
-双击 `启动原型.cmd`，浏览器访问终端显示的地址。需要 Node.js 18 或更新版本；启动脚本也会自动查找本机 Codex 的 bundled Node。无须安装任何第三方依赖。
+双击 `offline.html`，或双击 `启动原型.cmd` 自动在默认浏览器中打开。离线版已包含页面、样式和全部应用逻辑，无须 Node.js、安装依赖或联网。建议使用 Edge 或 Chrome。
 
-也可以运行 `node server.mjs`，打开 http://127.0.0.1:4173 。直接双击 HTML 会因浏览器 ES 模块限制而无法完整运行。
+开发模式仍可运行 `node server.mjs`，打开 http://127.0.0.1:4173 。`dist/index.html` 是开发入口；直接打开请使用根目录的 `offline.html`。修改源代码后运行 `node build-offline.mjs` 重新生成离线版。
 
 ## 三分钟演示
 

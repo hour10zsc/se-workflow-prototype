@@ -1,19 +1,19 @@
 @echo off
-chcp 65001 >nul
+setlocal
 cd /d "%~dp0"
-where node >nul 2>nul
-if %errorlevel% equ 0 (
-  node server.mjs
-  goto :end
+if not exist "%~dp0offline.html" (
+  echo Missing offline.html. Please extract the complete ZIP package.
+  pause
+  exit /b 1
 )
-set "SE_WORKFLOW_NODE="
-for /d %%D in ("C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.*") do (
-  if exist "%%~D\dependencies\node\bin\node.exe" set "SE_WORKFLOW_NODE=%%~D\dependencies\node\bin\node.exe"
+if /i "%~1"=="--check" (
+  echo Offline prototype is ready.
+  exit /b 0
 )
-if defined SE_WORKFLOW_NODE (
-  "%SE_WORKFLOW_NODE%" server.mjs
-) else (
-  echo 未找到 Node.js。请先安装 Node.js 18 或更新版本后重试。
+start "" "%~dp0offline.html"
+if errorlevel 1 (
+  echo Could not open the browser. Open offline.html in Edge or Chrome.
+  pause
+  exit /b 1
 )
-:end
-pause
+exit /b 0
