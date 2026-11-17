@@ -56,6 +56,7 @@ function generate() {
     const nextPlan = decompose(spec, getConfig());
     const nextSchedule = schedule(nextPlan.tasks, nextPlan.config.concurrency);
     closeTask(); stopSimulation(); plan = nextPlan; planning = nextSchedule; baseline = fingerprint(); zoom = 1;
+    $('#char-count').textContent = `${$('#spec-editor').value.length} 字`;
     search = ''; roleFilter = ''; $('#dirty-badge').hidden = true;
     renderResult(); save(); notify(`已生成 ${plan.tasks.length} 项开发任务，依赖校验通过`);
   } catch (e) { $('#input-error').textContent = e.message; $('#input-error').hidden = false; button.scrollIntoView({ block:'nearest' }); }
