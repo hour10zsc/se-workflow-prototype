@@ -62,6 +62,32 @@
 .c1-statechain b{color:#4f6b41;font-weight:600}
 .c1-human{border-left:3px solid #9ab784;background:#f6faf1;border-radius:6px;padding:9px 11px;margin-bottom:8px;font-size:9px;color:#7f9473;line-height:1.8}
 .c1-human b{color:#506945}
+.c1-play{border:1px solid #d7e5cd;background:#f6faf1;border-radius:8px;padding:12px 14px;margin:14px 18px 0}
+.c1-play-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:#4f6b41}
+.c1-play-head b{color:#3f5638}
+.c1-play-bar{width:100%;margin:12px 0 8px;accent-color:#6d9357}
+.c1-play-frame{border:1px solid #e4eadb;background:#fff;border-radius:7px;padding:11px 13px;font-size:9px;color:#7f9473;line-height:1.85}
+.c1-play-frame b{color:#4f6b41;font-size:10px}
+.c1-play-frame .c1-frame-idx{font:10px Consolas,monospace;color:#9aab8d}
+.c1-play-stat{display:flex;gap:14px;flex-wrap:wrap;font-size:9px;color:#8a9b7d;margin-top:8px}
+.c1-play-stat span b{color:#4f6b41}
+.c1-anom{border:1px solid #e4eadb;border-radius:7px;background:#fff;padding:9px 11px;margin-bottom:7px;font-size:9px;color:#8a9b7d;line-height:1.75}
+.c1-anom .c1-anom-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.c1-anom .c1-anom-head b{color:#516a49}
+.c1-anom .c1-anom-head .c1-tag{margin-left:auto}
+.c1-a-closed{background:#eef6e6;color:#658b53}.c1-a-open{background:#fbeeea;color:#a26351}.c1-a-wait{background:#fdf5e6;color:#a1814f}
+.c1-anom .c1-form{padding:7px 0 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.c1-tl{border-left:2px solid #c6d7bb;margin:0 0 0 8px;padding:0 0 4px 14px}
+.c1-tl-row{position:relative;padding:4px 0 10px;font-size:9px;color:#8a9b7d;line-height:1.75}
+.c1-tl-row:before{content:"";position:absolute;left:-20px;top:10px;width:8px;height:8px;border-radius:50%;background:#7d9d66;border:2px solid #fff}
+.c1-tl-row b{color:#516a49}
+.c1-tl-row code{font:8px Consolas,monospace;color:#9ba88e}
+.c1-ho{border:1px solid #e3e9de;border-radius:8px;background:#fff;padding:11px 13px;margin-bottom:8px}
+.c1-ho-head{display:flex;gap:8px;align-items:center;font-size:10px;color:#43583c;font-weight:600}
+.c1-ho-head .c1-state{margin-left:auto;font-size:8px;border-radius:10px;padding:2px 7px}
+.c1-ho-items{font-size:9px;color:#8fa084;margin-top:7px;line-height:1.8}
+.c1-ho-items i{font-style:normal;display:inline-block;width:13px}
+.c1-auto{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -72,6 +98,9 @@
   <nav aria-label="主导航">
     <button class="nav-item active" data-nav="overview">流程总览<span class="nav-active-dot"></span></button>
     <button class="nav-item" data-nav="gates">阶段门<span id="nav-gate-count" class="nav-count">—</span></button>
+    <button class="nav-item" data-nav="handoffs">交接质量门</button>
+    <button class="nav-item" data-nav="replay">回放复盘</button>
+    <button class="nav-item" data-nav="timeline">版本演变</button>
     <button class="nav-item" data-nav="roles">组织与权限</button>
     <button class="nav-item" data-nav="discussion">讨论过程</button>
     <button class="nav-item" data-nav="evaluation">评价报告</button>
@@ -88,7 +117,7 @@
 <div class="app-shell">
   <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong>想法到需求</strong></div><div class="topbar-right"><span class="engine-badge"><i></i>规则引擎 · 三道人工关口</span><button class="button secondary" id="handoff-button">接力到作业 2 ↗</button></div></header>
   <main>
-    <div class="page-heading"><div><div class="eyebrow">HUMAN–AI MULTI-AGENT ALIGNMENT LOOP</div><h1>想法到需求<span class="version-tag">课堂作业 1</span></h1><p>对标第 3 组 HAMA-Loop：7 阶段、12 角色、四轮讨论协议、四维独立评价、三道人门；产出需求基线与设计规格，交接作业 2。</p></div><button class="button primary" id="export-spec">导出设计规格<span class="key-hint">MD</span></button></div>
+    <div class="page-heading"><div><div class="eyebrow">HUMAN–AI MULTI-AGENT ALIGNMENT LOOP</div><h1>想法到需求<span class="version-tag">课堂作业 1</span></h1><p>HAMA-Loop：7 阶段、12 角色、四轮讨论协议、四维独立评价、三道人门；产出需求基线与设计规格，交接作业 2。</p></div><button class="button primary" id="export-spec">导出设计规格<span class="key-hint">MD</span></button></div>
     <div class="pipeline" id="pipeline" aria-label="七阶段流程"></div>
     <div class="workbench">
       <section class="spec-panel c1-input" aria-label="想法输入">
@@ -102,6 +131,7 @@
         <div class="config-heading"><h3>流程控制</h3><span>可定制</span></div>
         <button class="button primary generate-button" id="generate-button">生成案例与证据链 →</button>
         <button class="button secondary generate-button" id="advance-button" style="margin-top:8px">模拟推进一个阶段</button>
+        <button class="button secondary generate-button c1-auto" id="auto-demo-button">▶ 一键自动演示全流程</button>
         <button class="button secondary generate-button" id="reset-button" style="margin-top:8px">恢复默认示例</button>
         <p class="engine-note">规则演示不调用模型。三道人门（共识校对、方案审批、需求确认）在推进时按示例人审动作留痕，可到“审批与变更”修改。</p>
         <div id="input-error" class="c1-warn" hidden></div>
@@ -124,6 +154,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 let state = null, view = 'overview', selectedStage = 'intake', toastTimer;
+let replayIndex = 0, replayTimer = null, autoTimer = null;
 const STORE = 'se-workflow-classroom1-v2';
 const stageName = id => (STAGES.find(s => s.id === id) || {name: id}).name;
 
@@ -144,6 +175,7 @@ function fillInput(cfg){
   $('#idea-constraints').value = cfg.constraints;
 }
 function generate(save=true){
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;const b=$('#auto-demo-button');if(b)b.textContent='▶ 一键自动演示全流程';}
   const cfg=readInput();
   try{ state=createCase(cfg); }catch(e){ $('#input-error').hidden=false; $('#input-error').textContent=e.message; return; }
   $('#input-error').hidden=true;
@@ -175,7 +207,7 @@ function render(){
   $('#nav-gate-count').textContent=passed+'/'+gates.length;
   $('#metrics').innerHTML=qualityMetrics(state).map(([k,v])=>'<div class="metric"><div class="metric-top">'+k+'</div><div class="metric-value">'+esc(v)+'</div></div>').join('');
   $('#validation-label').textContent=passed===gates.length?'全部 7 道门通过 · 可导出交接':'阶段门未全部通过 · 请补齐证据或完成人审';
-  const views={overview:renderOverview,gates:renderGates,roles:renderRoles,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,control:renderControl,trace:renderTrace,events:renderEvents,config:renderConfig,spec:renderSpec};
+  const views={overview:renderOverview,gates:renderGates,handoffs:renderHandoffs,replay:renderReplay,timeline:renderTimeline,roles:renderRoles,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,control:renderControl,trace:renderTrace,events:renderEvents,config:renderConfig,spec:renderSpec};
   $('#view-content').innerHTML=(views[view]||renderOverview)();
   bindView();
 }
@@ -196,6 +228,37 @@ function renderGates(){
   return '<div style="height:12px"></div>'+allGates(state).map(g=>
     '<div class="c1-gate"><div class="c1-gate-head"><span>'+esc(g.name)+'</span><span class="c1-state '+(g.passed?'c1-pass':'c1-block')+'">'+(g.passed?'通过':'待补证据')+' '+g.checked+'/'+g.total+'</span></div>'
     +'<div class="c1-items">'+g.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('');
+}
+function renderHandoffs(){
+  const hs=handoffReport(state).filter(h=>h.applicable);
+  return '<div style="padding:14px 18px 0"><div class="c1-note" style="margin:0 0 12px">交接质量门检查的是「这一步交出去的东西够不够格」，与阶段门检查「本阶段证据齐不齐」互补。任一交接点未通过，下游责任方可以拒收。</div>'
+    +hs.map(h=>'<div class="c1-ho"><div class="c1-ho-head"><span>'+esc(h.id)+' '+esc(h.from)+'</span><span class="c1-state '+(h.passed?'c1-pass':'c1-block')+'">'+(h.passed?'可交接':'待补齐')+' '+h.checked+'/'+h.total+'</span></div>'
+    +'<div class="c1-ho-items">必要交付物：'+esc(h.artifacts)+'<br>最低质量要求：'+esc(h.quality)+'<br>下一责任方：'+esc(h.next)+'<br>'
+    +h.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('')+'</div>';
+}
+function frameHTML(f,total){
+  return '<div class="c1-play-frame"><span class="c1-frame-idx">帧 '+f.index+' / '+total+' · '+esc(f.ts)+'</span><br><b>'+esc(f.action)+'</b>　'+esc(f.stage)+'：'+esc(f.from)+' → '+esc(f.to)+(f.detail?'<br>'+esc(f.detail):'')+'<br>操作者：'+esc(f.actor)+'</div>'
+    +'<div class="c1-play-stat"><span>已通过门 <b>'+f.gatesPassed+'/'+f.gatesTotal+'</b></span><span>阻断次数 <b>'+f.blockedCount+'</b></span><span>人工动作 <b>'+f.humanCount+'</b></span></div>';
+}
+function renderReplay(){
+  const frames=replayFrames(state);
+  if(!frames.length) return '<div class="c1-note">暂无观测事件，请先生成案例。</div>';
+  replayIndex=Math.min(replayIndex,frames.length-1);
+  return '<div class="c1-play"><div class="c1-play-head"><b>事件回放 · 事后追溯复盘</b><span>逐帧还原当时的门检、人审与状态</span><button class="button secondary" id="replay-toggle" style="margin-left:auto;font-size:9px">▶ 播放</button></div>'
+    +'<input class="c1-play-bar" type="range" id="replay-range" min="0" max="'+(frames.length-1)+'" value="'+replayIndex+'">'
+    +'<div id="replay-frame-box">'+frameHTML(frames[replayIndex],frames.length)+'</div></div>'
+    +'<div class="c1-actions" style="border-top:0"><button class="button secondary" id="export-evidence-md">导出证据链 .md</button><button class="button secondary" id="export-evidence-json">导出证据链 .json</button><button class="button secondary" data-nav="events">查看完整事件表 →</button></div>'
+    +'<div class="c1-note">回放基于观测事件逐帧重建，不是重新计算当前状态；因此可以看到「当时门没过」「当时还没人审」等历史瞬间。播放不会打断其他视图。</div>';
+}
+function renderTimeline(){
+  const rows=versionTimeline(state);
+  const grouped={};
+  rows.forEach(r=>{const k=(r.item.split(':')[0]);(grouped[k]=grouped[k]||[]).push(r);});
+  const chain=Object.entries(ARTIFACT_STATES).map(([k,v])=>'<div><b>'+esc(k)+'</b>：'+esc(v.join(' → '))+'</div>').join('');
+  return '<div class="c1-sec"><h3>制品状态链（最小状态集）</h3><div class="c1-statechain">'+chain+'</div></div>'
+    +'<div class="c1-sec"><h3>版本演变时间轴（'+rows.length+' 次迁移）</h3>'
+    +(rows.length?'<div class="c1-tl">'+rows.map(r=>'<div class="c1-tl-row"><code>'+esc(r.at)+'</code>　<b>'+esc(r.item)+'</b>：'+esc(r.from)+' → '+esc(r.to)+'　<span class="c1-chip">'+esc(r.version)+'</span><br>操作者：'+esc(r.actor)+'｜原因：'+esc(r.reason)+'</div>').join('')+'</div>':'<div class="c1-row">暂无状态迁移</div>')+'</div>'
+    +'<div class="c1-sec"><h3>按制品分组</h3>'+Object.entries(grouped).map(([k,v])=>'<div class="c1-row"><b>'+esc(k)+'</b>　'+v.length+' 次迁移：'+esc(v.map(r=>r.from+'→'+r.to).join('，'))+'</div>').join('')+'</div>';
 }
 function renderRoles(){
   const layers=['人类治理层','协同编排层','讨论与方案层','独立评价层','需求工程层'];
@@ -272,13 +335,24 @@ function renderGovernance(){
 }
 function renderControl(){
   const loops=LOOPS.map(l=>'<div class="c1-loop"><b>'+esc(l.name)+'</b><br>触发：'+esc(l.trigger)+'<br>回到：'+esc(stageName(l.back))+'<br>结束：'+esc(l.end)+'<br><button class="button secondary" style="margin-top:6px;font-size:9px" data-loop="'+l.id+'">触发回路</button></div>').join('');
-  const anomalies=(state.anomalies||[]).map(a=>'<div class="c1-row"><span class="c1-tag">'+esc(a.status)+' · '+esc(a.type)+'</span><b>'+esc(a.name)+'</b><br>详情：'+esc(a.detail)+'<br>处理：'+esc(a.handling)+'｜责任：'+esc(a.owner)+'｜'+esc(a.at)+'</div>').join('');
+  const cls=a=>a.status==='已关闭'?'c1-a-closed':(a.status==='待验证'?'c1-a-wait':'c1-a-open');
+  const anomalies=(state.anomalies||[]).map(a=>{
+    let form='';
+    if(a.status==='处理中'&&!a.assignee) form='<div class="c1-form"><input id="asg-'+a.id+'" placeholder="指派给谁（如 技术负责人）"><button class="button secondary" data-anom-action="assign" data-id="'+a.id+'">指派</button></div>';
+    else if(a.status==='处理中') form='<div class="c1-form"><input id="res-'+a.id+'" placeholder="处理措施"><input id="rev-'+a.id+'" placeholder="处理证据"><button class="button primary" data-anom-action="resolve" data-id="'+a.id+'">提交处理</button></div>';
+    else if(a.status==='待验证') form='<div class="c1-form"><input id="ver-'+a.id+'" placeholder="验证证据（必填，不可凭声明关闭）"><input id="vby-'+a.id+'" placeholder="验证人"><button class="button primary" data-anom-action="close" data-id="'+a.id+'">验证并关闭</button></div>';
+    return '<div class="c1-anom"><div class="c1-anom-head"><span class="c1-tag '+cls(a)+'">'+esc(a.status)+' · '+esc(a.type)+'</span><b>'+esc(a.name)+'</b></div>'
+      +'详情：'+esc(a.detail)+'<br>建议处理：'+esc(a.handling)+'<br>责任：'+esc(a.assignee||a.owner)
+      +(a.action?'<br>处理措施：'+esc(a.action)+'｜证据：'+esc(a.evidence||'—'):'')
+      +(a.verification?'<br>验证：'+esc(a.verification)+'（'+esc(a.verifier)+'）':'')
+      +'<br>时间：'+esc(a.at)+form+'</div>';
+  }).join('');
   const loopLog=(state.loops||[]).map(l=>'<div class="c1-row"><b>'+esc(l.id)+' '+esc(l.name)+'</b>：'+esc(l.from)+' → '+esc(l.back)+'<br>原因：'+esc(l.reason)+'｜操作者：'+esc(l.actor)+'｜'+esc(l.at)+'</div>').join('');
   return '<div class="c1-loops" style="padding-top:14px">'+loops+'</div>'
     +'<div class="c1-form"><input id="loop-reason" placeholder="回路触发原因（留空用默认触发条件）"></div>'
-    +'<div class="c1-sec"><h3>异常登记（8 类常见异常）</h3><div class="c1-form" style="padding:0"><select id="anomaly-type">'+ANOMALIES.map(a=>'<option value="'+a.id+'">'+a.id+' '+a.name+'</option>').join('')+'</select><input id="anomaly-detail" placeholder="具体情况"><button class="button secondary" id="log-anomaly">登记异常</button></div>'+(anomalies||'<div class="c1-row">暂无异常</div>')+'</div>'
+    +'<div class="c1-sec"><h3>异常闭环（8 类 · 登记 → 指派 → 处理 → 验证 → 关闭）</h3><div class="c1-form" style="padding:0"><select id="anomaly-type">'+ANOMALIES.map(a=>'<option value="'+a.id+'">'+a.id+' '+a.name+'</option>').join('')+'</select><input id="anomaly-detail" placeholder="具体情况"><button class="button secondary" id="log-anomaly">登记异常</button></div>'+(anomalies||'<div class="c1-row">暂无异常</div>')+'</div>'
     +'<div class="c1-sec"><h3>回路触发记录</h3>'+(loopLog||'<div class="c1-row">未触发反馈回路</div>')+'</div>'
-    +'<div class="c1-note">三条回路会真实退回阶段并更新制品状态；超过约定轮次或出现重大分歧时由 Moderator 提请人工裁决，不得无限循环或默认批准。</div>';
+    +'<div class="c1-note">三条回路会真实退回阶段并更新制品状态；异常必须走完闭环——关闭时强制填写验证证据，未关闭异常会计入「未解决冲突数」并阻止交接质量门通过。</div>';
 }
 function bindView(){
   const specText=()=>toDesignSpec(state);
@@ -294,9 +368,37 @@ function bindView(){
   const confirmBtn=$('#confirm-baseline'); if(confirmBtn)confirmBtn.onclick=()=>done(confirmBaseline(state,{po:$('#confirm-po').value.trim(),tech:$('#confirm-tech').value.trim(),qa:$('#confirm-qa').value.trim(),user:$('#confirm-user').value.trim()}));
   const changeBtn=$('#request-change'); if(changeBtn)changeBtn.onclick=()=>done(requestChange(state,{reason:$('#change-reason').value.trim(),impact:$('#change-impact').value.trim()}));
   const anomalyBtn=$('#log-anomaly'); if(anomalyBtn)anomalyBtn.onclick=()=>done(logAnomaly(state,{type:$('#anomaly-type').value,detail:$('#anomaly-detail').value.trim()}));
+  document.querySelectorAll('[data-anom-action]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.id, act=b.dataset.anomAction;
+    if(act==='assign') return done(assignAnomaly(state,{id,owner:$('#asg-'+id).value.trim()}));
+    if(act==='resolve') return done(resolveAnomaly(state,{id,action:$('#res-'+id).value.trim(),evidence:$('#rev-'+id).value.trim()}));
+    if(act==='close') return done(closeAnomaly(state,{id,verification:$('#ver-'+id).value.trim(),verifier:$('#vby-'+id).value.trim()}));
+  });
   document.querySelectorAll('[data-loop]').forEach(b=>b.onclick=()=>done(triggerLoop(state,{loopId:b.dataset.loop,reason:$('#loop-reason').value.trim()})));
+  // 回放：拖动/播放只更新回放卡片，不重绘整页，避免打断播放。
+  const range=$('#replay-range');
+  if(range){
+    range.oninput=e=>{replayIndex=+e.target.value;const frames=replayFrames(state),f=frames[replayIndex];
+      const box=$('#replay-frame-box'); if(box) box.innerHTML=frameHTML(f,frames.length);};
+    const toggle=$('#replay-toggle');
+    toggle.onclick=()=>{
+      if(replayTimer){clearInterval(replayTimer);replayTimer=null;toggle.textContent='▶ 播放';return;}
+      const frames=replayFrames(state);
+      if(replayIndex>=frames.length-1) replayIndex=0;
+      toggle.textContent='❚❚ 暂停';
+      replayTimer=setInterval(()=>{
+        replayIndex++;
+        if(replayIndex>=frames.length){clearInterval(replayTimer);replayTimer=null;toggle.textContent='▶ 播放';replayIndex=frames.length-1;}
+        if(range) range.value=replayIndex;
+        const box=$('#replay-frame-box'); if(box) box.innerHTML=frameHTML(frames[replayIndex],frames.length);
+      },620);
+    };
+  }
+  const mdBtn=$('#export-evidence-md'); if(mdBtn)mdBtn.onclick=()=>{download(evidenceChain(state,'md'),state.title+'-全过程证据链.md');toast('证据链已导出（Markdown）');};
+  const jsonBtn=$('#export-evidence-json'); if(jsonBtn)jsonBtn.onclick=()=>{download(evidenceChain(state,'json'),state.title+'-全过程证据链.json','application/json');toast('证据链已导出（JSON）');};
 }
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{
+  if(replayTimer){clearInterval(replayTimer);replayTimer=null;}
   document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active')); b.classList.add('active'); view=b.dataset.nav;
   document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x.dataset.view==='overview'&&view==='overview'));
   render();
@@ -310,6 +412,7 @@ $('#sample-select').onchange=e=>{
 };
 $('#generate-button').onclick=()=>generate();
 $('#advance-button').onclick=()=>{
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';}
   if(!state)return generate(false);
   const acted=ensureHumanGates();
   const r=advance(state); state=r.state; selectedStage=state.stage;
@@ -317,8 +420,29 @@ $('#advance-button').onclick=()=>{
   render();
   toast(r.message+(acted.length?'（已按示例留痕：'+acted.join('、')+'；可在“审批与变更”修改）':''));
 };
-$('#reset-button').onclick=()=>{ fillInput({...SAMPLE_IDEAS.campus,sample:'campus'}); generate(); };
-const download=(text,name)=>{const blob=new Blob([text],{type:'text/markdown;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);};
+$('#auto-demo-button').onclick=()=>{
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';toast('已停止自动演示');return;}
+  generate(false);
+  $('#auto-demo-button').textContent='❚❚ 停止演示';
+  const btn=$('#auto-demo-button');
+  let step=0;
+  const tick=()=>{
+    if(step>=12){clearInterval(autoTimer);autoTimer=null;btn.textContent='▶ 一键自动演示全流程';toast('演示结束：可到「回放复盘」逐帧回看，或导出证据链');return;}
+    step++;
+    ensureHumanGates();
+    const r=advance(state); state=r.state; selectedStage=state.stage;
+    localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state}));
+    render();
+    if(r.message.includes('已冻结')||r.message.includes('POC 在')||!r.ok){
+      clearInterval(autoTimer);autoTimer=null;btn.textContent='▶ 一键自动演示全流程';
+      toast('演示到达终点：'+r.message);
+    }
+  };
+  autoTimer=setInterval(tick,620);
+  tick();
+};
+$('#reset-button').onclick=()=>{ if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';} fillInput({...SAMPLE_IDEAS.campus,sample:'campus'}); generate(); };
+const download=(text,name,mime)=>{const blob=new Blob([text],{type:(mime||'text/markdown')+';charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);};
 $('#export-spec').onclick=()=>{ if(!state)return toast('请先生成案例'); download(toDesignSpec(state),state.title+'-设计规格.md'); toast('已导出；可直接导入课堂作业 2'); };
 $('#handoff-button').onclick=()=>{ if(!state)return toast('请先生成案例'); download(toDesignSpec(state),state.title+'-设计规格.md'); toast('已下载设计规格，打开 ../dist/index.html 导入即可接力作业 2'); };
 try{

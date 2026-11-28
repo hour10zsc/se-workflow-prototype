@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {
   createCase, gateReport, allGates, advance, toDesignSpec, confirmBaseline, requestChange,
   approveProposal, reviewConsensus, triggerLoop, logAnomaly, qualityMetrics,
+  assignAnomaly, resolveAnomaly, closeAnomaly, handoffReport, versionTimeline,
+  replayFrames, evidenceChain,
   PROJECT_TYPES, STAGES, AGENTS, AUTHORITY, DISCUSSION_PROTOCOL, HANDOFFS, ANOMALIES,
   ARTIFACT_STATES, LOOPS, OUTCOMES, APPROVAL_RESULTS, REQUIREMENT_STATUSES
 } from '../classroom1/engine.mjs';
 import { parseSpec, decompose } from '../dist/engine.mjs';
 
-// 第 3 组流程必须有人类动作：技术/PO 校对 → 方案审批 → 四角色需求确认。
+// 流程必须有人类动作：技术/PO 校对 → 方案审批 → 四角色需求确认。
 function toBaseline(state) {
   for (let i = 0; i < 14; i++) {
     if (state.stage === 'integration' && !state.proposal.techReviewed) state = reviewConsensus(state).state;
@@ -30,7 +32,7 @@ test('HAMA 7 阶段与 7 个阶段门完整落地', () => {
   assert.equal(state.stage, 'intake');
 });
 
-test('角色分层、权限矩阵与讨论协议与第 3 组对齐', () => {
+test('角色分层、权限矩阵与讨论协议完整对齐', () => {
   assert.equal(AGENTS.length, 12);
   assert.deepEqual(AGENTS.filter(a => a.layer === '独立评价层').map(a => a.id), ['UV', 'TF', 'PC', 'CR']);
   assert.equal(AGENTS.filter(a => a.layer === '讨论与方案层').length, 5);
@@ -219,15 +221,73 @@ test('CLI 样例交接不产生 Web 任务', () => {
   assert.equal(plan.tasks.some(t => ['frontend', 'backend'].includes(t.kind)), false);
 });
 
-test('设计规格导出含第 3 组 PRD 目录与完整过程证据', () => {
+test('设计规格导出含 PRD 目录与完整过程证据', () => {
   const state = toBaseline(createCase({ sample: 'campus' }));
   const spec = toDesignSpec(state);
-  for (const token of ['PRD 草案（按第 3 组建议目录）', '11 版本与变更记录', '讨论协议', '反馈回路', '基线后变更', '独立性']) {
+  for (const token of ['PRD 草案（按建议目录）', '11 版本与变更记录', '讨论协议', '反馈回路', '基线后变更', '独立性']) {
     assert.ok(spec.includes(token), '缺少 ' + token);
   }
 });
 
-test('质量指标按第 3 组七个口径输出', () => {
+test('异常闭环：登记→指派→处理→验证→关闭，缺验证证据不得关闭', () => {
+  let state = logAnomaly(createCase({ sample: 'campus' }), { type: 'X1', detail: '事实冲突' }).state;
+  assert.equal(state.anomalies[0].status, '处理中');
+  assert.equal(assignAnomaly(state, { id: 'AN-01' }).ok, false);
+  state = assignAnomaly(state, { id: 'AN-01', owner: '技术负责人' }).state;
+  assert.equal(state.anomalies[0].assignee, '技术负责人');
+  assert.equal(resolveAnomaly(state, { id: 'AN-01' }).ok, false);
+  state = resolveAnomaly(state, { id: 'AN-01', action: '核对来源' }).state;
+  assert.equal(state.anomalies[0].status, '待验证');
+  assert.equal(closeAnomaly(state, { id: 'AN-01' }).ok, false);
+  assert.equal(state.anomalies[0].status, '待验证');
+  state = closeAnomaly(state, { id: 'AN-01', verifier: 'PO', verification: '已回查原始记录' }).state;
+  assert.equal(state.anomalies[0].status, '已关闭');
+  assert.equal(qualityMetrics(state).find(x => x[0] === '未解决冲突数')[1], '0');
+  assert.ok(state.events.some(e => e.action === 'anomaly.closed'));
+});
+
+test('交接质量门：初始未全过，走完流程 7/7 通过', () => {
+  const init = handoffReport(createCase({ sample: 'campus' }));
+  assert.equal(init.length, 7);
+  assert.equal(init.some(h => !h.passed), true);
+  assert.equal(init.every(h => h.items.every(i => typeof i.ok === 'boolean')), true);
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const done = handoffReport(state);
+  assert.equal(done.every(h => h.passed), true);
+});
+
+test('版本演变时间轴按时间排序且带操作者与版本', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const rows = versionTimeline(state);
+  assert.ok(rows.length >= 8);
+  assert.deepEqual(rows.map(r => r.at), [...rows.map(r => r.at)].sort());
+  assert.ok(rows.every(r => r.item && r.from && r.to && r.actor && r.reason && r.version));
+});
+
+test('回放帧逐帧重建门检状态，末帧为交接就绪', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const frames = replayFrames(state);
+  assert.equal(frames.length, state.events.length);
+  assert.equal(frames[0].index, 1);
+  assert.equal(frames.at(-1).gatesPassed, 7);
+  assert.ok(frames.at(-1).action === 'handoff.ready' || frames.some(f => f.action === 'handoff.ready'));
+  assert.ok(frames.every(f => f.gatesTotal === 7 && f.ts && f.actor));
+});
+
+test('证据链一键导出：Markdown 含十节，JSON 含全量过程数据', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const md = evidenceChain(state, 'md');
+  for (const token of ['质量指标', '阶段门', '阶段交接质量门', '讨论过程', '独立评价', '人门与批准', '回路与异常闭环', '制品版本演变时间轴', '观测事件', '需求追踪']) {
+    assert.ok(md.includes(token), '证据链缺少 ' + token);
+  }
+  const json = JSON.parse(evidenceChain(state, 'json'));
+  assert.equal(json.gates.length, 7);
+  assert.equal(json.handoffs.length, 7);
+  assert.equal(json.replay.length, state.events.length);
+  assert.equal(json.requirements.length, 4);
+});
+
+test('质量指标按七个口径输出', () => {
   const state = toBaseline(createCase({ sample: 'campus' }));
   const metrics = Object.fromEntries(qualityMetrics(state));
   assert.deepEqual(Object.keys(metrics), [
