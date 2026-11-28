@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="序流 · 课堂作业 1：从想法到需求的可视化工作流原型。">
+<meta name="theme-color" content="#153e36"><title>序流 · 想法到需求 · 离线原型</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMxNzNmMzYiLz48cGF0aCBkPSJNMTggMTd2MThjMCA2IDQgMTAgMTAgMTBoMThNMzYgMzRsMTEgMTEtMTEgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JjZTdjYiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4NCg==" type="image/svg+xml">
+<style>:root{--bg:#f6f7f4;--surface:#fff;--ink:#22332e;--muted:#849089;--line:#e7ebe6;--green:#24664e;--mint:#eaf3ec;--nav:#173b33;--font:Inter,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;color:var(--ink);font:13px/1.6 var(--font);background:var(--bg)}button,input,textarea,select{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:wait;opacity:.55}button{transition:background .15s,box-shadow .15s,transform .15s}button:focus-visible,a:focus-visible{outline:3px solid #93bb9e;outline-offset:3px}button svg,span[data-icon] svg{width:18px;height:18px;vertical-align:middle;flex-shrink:0}button span[data-icon],h2 span[data-icon],h3 span[data-icon]{display:inline-flex}button{border:0;background:none;color:inherit}a{color:inherit;text-decoration:none}[hidden]{display:none!important}.sidebar{position:fixed;left:0;top:0;bottom:0;width:208px;background:var(--nav);color:#d9e3de;padding:31px 16px 20px;display:flex;flex-direction:column;z-index:20}.brand{display:flex;align-items:center;gap:10px;padding:0 12px;color:#fff;font-weight:650;font-size:24px;letter-spacing:2px;line-height:1.2}.brand-icon{display:grid;place-items:center;background:#c8e7ad;color:#173b33;border-radius:12px;font-size:38px;font-weight:400;width:43px;height:43px;letter-spacing:0}.brand-en{display:block;font-size:8px;font-weight:500;letter-spacing:2.3px;margin-top:5px;color:#a0b8aa}.workspace-switch{border:1px solid #3c584c;border-radius:8px;display:flex;align-items:center;gap:8px;padding:11px 9px;margin:30px 0 28px;font-size:11px;line-height:1.4}.group-avatar{background:#35564b;width:28px;height:30px;border-radius:5px;display:grid;place-items:center;font-weight:650}.workspace-switch small{display:block;font-size:9px;margin-top:4px;color:#95aa9c}.switch-arrow{margin-left:auto;color:#8ba291}.nav-label{font-size:10px;color:#8eab9b;letter-spacing:1px;padding:0 13px;margin-bottom:12px}.nav-item{display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px;border-radius:7px;color:#b1c2b7;margin-bottom:6px;font-size:12px;text-align:left}.nav-item svg{width:17px}.nav-item:hover{background:#284b40}.nav-item.active{color:#eef8ec;background:#365747}.nav-active-dot{width:5px;height:5px;border-radius:50%;background:#c6e6ae;margin-left:auto}.nav-count{font-size:10px;margin-left:auto;background:#456451;color:#def0cf;padding:0 6px;border-radius:4px}.sidebar-note{font-size:11px;color:#b5cebb;margin:35px 11px;position:relative;padding-left:16px}.sidebar-note>span:last-child{display:block;font-size:10px;color:#82a28d;margin-top:4px}.tiny-pulse{position:absolute;width:6px;height:6px;border-radius:50%;left:0;top:6px;background:#b5d494}.sidebar-bottom{margin-top:auto}.sidebar-bottom>button{display:flex;align-items:center;gap:9px;color:#a9beb0;width:100%;padding:12px;font-size:11px}.sidebar-bottom>button>span:last-child{margin-left:auto}.profile{margin-top:13px;border-top:1px solid #315145;padding:20px 7px 0;display:flex;gap:9px;align-items:center;font-size:11px}.avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#d2dec9;color:var(--nav);font-size:10px;font-weight:700}.profile small{display:block;font-size:9px;color:#8aa391;margin-top:3px}.app-shell{margin-left:208px}.topbar{height:66px;padding:0 34px;border-bottom:1px solid var(--line);background:#ffffffb0;display:flex;align-items:center;justify-content:space-between}.breadcrumb{color:#8c9690;font-size:11px}.breadcrumb span{margin:0 12px;color:#c3cac4}.breadcrumb strong{font-weight:500;color:#4d5e54}.topbar-right{display:flex;align-items:center;gap:18px}.engine-badge{font-size:10px;color:#6d7e71;display:flex;align-items:center;gap:7px}.engine-badge i{width:5px;height:5px;background:#81a979;border-radius:50%}.icon-button{height:30px;min-width:30px;display:inline-flex;justify-content:center;align-items:center;border-radius:6px;color:#718278}.icon-button:hover{background:#edf1eb}.icon-button svg{width:16px}main{padding:30px 32px 20px;max-width:1880px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.eyebrow{font-size:9px;letter-spacing:1.8px;color:#6e8875;font-weight:650}h1{font-size:25px;line-height:1.5;letter-spacing:-.5px;font-weight:650;margin:5px 0 6px;display:flex;align-items:center;gap:12px}.version-tag{font-size:10px;font-weight:500;border:1px solid #dbe3d7;color:#788b70;background:#f1f5eb;padding:2px 7px;border-radius:4px;letter-spacing:0}.page-heading p{color:#859087;font-size:11px;margin:0}.button{border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;font-size:11px;font-weight:550;white-space:nowrap}.button svg{width:15px;height:15px}.button.secondary{border:1px solid #dbe3d9;background:#fff;color:#54675a}.button.secondary:hover{background:#eef4ec}.key-hint{font-size:8px;color:#96a491;background:#f0f3ee;padding:1px 4px;border-radius:3px;margin-left:5px}.button.primary{background:#28664e;color:#fff;border:1px solid #28664e;box-shadow:0 2px 3px #153e3614}.button.primary:hover{background:#1e533f;transform:translateY(-1px)}.pipeline{display:flex;align-items:center;gap:12px;margin-bottom:24px}.pipeline-step{background:#fff;border:1px solid var(--line);border-radius:8px;padding:13px 15px;flex:1;display:flex;align-items:center;gap:11px;min-width:0}.step-number{background:#edf4eb;color:#5c7e5a;display:grid;place-items:center;width:30px;height:32px;border-radius:6px;font:12px var(--font);flex-shrink:0}.pipeline-step strong{display:block;font-size:11px;font-weight:600}.pipeline-step small{font-size:9px;color:#939e93;display:block;margin-top:3px}.step-check{color:#82a876;margin-left:auto;font-size:12px}.pipeline-arrow{font-size:15px;color:#aab7a6}.pipeline-step.current{border-color:#bdceaa;background:#f2f6ed}.current .step-number{background:#dce8cd;color:#527146}.step-spark{margin-left:auto;color:#799d5b;font-size:20px}.workbench{display:grid;grid-template-columns:284px minmax(0,1fr);gap:20px;align-items:start}.spec-panel,.result-panel{border:1px solid #e1e7df;background:#fff;border-radius:10px;box-shadow:0 3px 15px #273c2803;overflow:hidden}.spec-panel{padding:18px}.panel-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px}.panel-heading h2{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;margin:0}.panel-heading svg{width:16px;color:#66826c}.small-tag{font-size:8px;letter-spacing:1px;color:#93a087}.field-label{display:block;font-size:10px;color:#7a887b;margin-bottom:7px}select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='m1 1 4 4 4-4' stroke='%23899585' fill='none'/%3E%3C/svg%3E") no-repeat right 11px center;border:1px solid #e2e7df;border-radius:5px;padding:9px 26px 9px 10px;color:#4f6454;outline:none;width:100%;font-size:10px;cursor:pointer}select:focus{border-color:#85ab83;box-shadow:0 0 0 2px #edf4e8}.editor-heading{display:flex;align-items:center;justify-content:space-between;margin-top:19px}.upload-link{color:#698063;display:flex;align-items:center;gap:4px;font-size:9px;cursor:pointer;margin-bottom:7px}.upload-link svg{width:12px!important;height:12px!important}textarea{resize:vertical;border:1px solid #e3e8e0;border-radius:6px;background:#fafbf8;color:#65715f;font:10px/1.95 "Consolas","Microsoft YaHei",monospace;padding:12px;width:100%;height:286px;outline:none;tab-size:2}textarea:focus{border-color:#8fa984;box-shadow:0 0 0 2px #eff4eb}.editor-footer{display:flex;justify-content:space-between;color:#a2aa9d;font-size:8px;margin:5px 0 18px}.config-heading{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding-top:15px;margin-bottom:13px}.config-heading h3{font-size:11px;font-weight:600;display:flex;gap:6px;align-items:center;margin:0}.config-heading svg{width:14px;height:14px;color:#788974}.config-heading>span{font-size:8px;color:#a0ab99}.config-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px}.config-grid label{font-size:9px;margin:0}.config-grid select{margin-top:5px;font-size:9px;padding:7px 22px 7px 8px;background-position:right 8px center}.generate-button{width:100%;margin-top:18px;font-size:11px;padding:11px}.generate-button>span:last-child{margin-left:auto;font-size:16px;font-weight:400}.engine-note{font-size:9px;color:#9aa391;margin:10px 0 0;line-height:1.7}.error-box{font-size:10px;color:#9b4839;background:#fcf1ec;border:1px solid #eedbd2;padding:10px;border-radius:5px;margin-top:10px}.result-heading{padding:18px 20px 13px;display:flex;justify-content:space-between;align-items:center;gap:10px}.result-eyebrow{display:flex;align-items:center;gap:5px;font-size:9px;color:#85957b;margin-bottom:5px}.status-dot{width:5px;height:5px;background:#7d9e65;border-radius:50%}#dirty-badge{color:#b38640;margin-left:8px;font-size:9px}.result-heading h2{font-size:16px;font-weight:600;margin:0}.simulate{background:#f4f7f0;color:#608152;border:1px solid #dce5d5;font-size:10px;padding:7px 10px}.simulate:hover{background:#eaf1e1}.simulate svg{width:13px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:3px 20px 18px;gap:8px}.metric{padding:10px 12px;background:#f7f9f4;border-radius:6px;border:1px solid #edf0e8}.metric-top{display:flex;align-items:center;gap:6px;font-size:9px;color:#92a087}.metric-top svg{width:12px;height:12px}.metric-value{font-size:22px;font-weight:550;color:#3b5038;line-height:1.35;margin-top:5px;font-variant-numeric:tabular-nums}.metric-value small{font-size:9px;font-weight:400;margin-left:4px;color:#a0ac94}.metric:nth-child(2){background:#f4f7f8;border-color:#e9eef0}.metric:nth-child(2) .metric-value{color:#55717b}.metric:nth-child(3){background:#f9f6ef;border-color:#f0eadd}.metric:nth-child(3) .metric-value{color:#9b8051}.result-tabs{display:flex;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 16px;gap:18px}.result-tabs button{display:flex;align-items:center;gap:5px;font-size:10px;padding:12px 2px;border-bottom:2px solid transparent;position:relative;bottom:-1px;color:#98a08f}.result-tabs button svg{width:13px;height:13px}.result-tabs button.selected{border-bottom-color:#62824e;color:#4d6b43}.tab-count{margin-left:auto;font-size:8px;color:#a9b29d;white-space:nowrap}.graph-toolbar{height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 17px;gap:6px;font-size:9px;color:#8e9d83}.graph-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.legend-item{display:flex;align-items:center;gap:4px}.legend-swatch{width:6px;height:6px;border-radius:2px;background:#77a98f}.legend-swatch.frontend{background:#91a9c4}.legend-swatch.qa{background:#d5b77e}.legend-swatch.design{background:#a698bb}.critical-key{display:flex;align-items:center;gap:5px;color:#9d8663}.critical-key:before{content:'';width:16px;height:0;border-top:2px solid #d0ab6a}.graph-actions{display:flex;align-items:center;gap:3px;border:1px solid #e7ebe1;background:#fff;border-radius:5px;padding:1px 4px;white-space:nowrap}.graph-actions button{width:23px;height:23px;font-size:14px;color:#859678;border-radius:3px}.graph-actions button:hover{background:#f0f4eb}.graph-actions span{min-width:30px;font-size:8px;text-align:center}.graph-viewport{height:417px;position:relative;overflow:auto;background-color:#fafbf8;background-image:radial-gradient(#cfdac6 .7px,transparent .7px);background-size:15px 15px;border-top:1px solid #eff2e9;scrollbar-width:thin;scrollbar-color:#d2ddcb transparent}.graph-viewport svg{display:block;min-width:100%;min-height:100%}.graph-hint{position:absolute;pointer-events:none;bottom:10px;left:16px;font-size:8px;background:#fafbf8dc;padding:3px 7px;border:1px solid #e6ebdf;border-radius:4px;color:#9aa78c}.graph-wrap{position:relative}.edge{stroke:#c9d8c2;stroke-width:1.6;fill:none}.edge.critical{stroke:#c5a367;stroke-width:2.2}.node{cursor:pointer;outline:none}.node .node-bg{fill:white;stroke:#dce5d6;stroke-width:1;filter:drop-shadow(0 2px 3px #1e382308)}.node:hover .node-bg,.node:focus .node-bg{stroke:#7e9f6a;stroke-width:1.8;fill:#fefffc}.node-title{font-size:13px;fill:#485740;font-weight:550}.node-meta{font-size:9px;fill:#97a28e}.node-tag{font-size:8px;font-weight:500}.node-id{font-size:9px;fill:#a5ae9d;font-family:Consolas,monospace}.node-status{font-size:8px;fill:#94a386}.node.state-running .node-bg{stroke:#7fa366;stroke-width:2;fill:#f5fbed}.node.state-done .node-bg{stroke:#a3b99a;fill:#f0f6eb}.node.state-done .node-status{fill:#6b8a55}.stage-label{font-size:10px;fill:#a5b09b;letter-spacing:1px}.result-footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;font-size:8px;color:#a2ad98;gap:8px}.result-footer>span:first-child{display:flex;align-items:center;gap:5px;color:#89a176}.valid-dot{width:5px;height:5px;border-radius:50%;background:#89aa73}.below-workbench{display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#a4af9a;margin-top:14px;gap:12px}.below-workbench>span:first-child{display:flex;align-items:center;gap:5px}.below-workbench svg{width:12px!important;height:12px!important}.view-scroll{height:463px;overflow:auto;scrollbar-width:thin;scrollbar-color:#d2ddcb transparent}.view-toolbar{padding:12px 18px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #edf1e7;background:#fafbf8}.search-input{border:1px solid #e1e7da;outline:none;border-radius:5px;padding:7px 10px;font-size:10px;min-width:0;flex:1;color:#5e7051;background:#fff}.view-toolbar select{width:115px;padding:7px 22px 7px 9px;font-size:9px}.task-table{width:100%;border-collapse:collapse;text-align:left;font-size:10px}.task-table th{font-size:9px;color:#9ba790;font-weight:500;padding:9px 12px;border-bottom:1px solid var(--line);background:#fafbf8;white-space:nowrap}.task-table td{padding:11px 12px;border-bottom:1px solid #eff2e9;color:#7d8b70}.task-table tr[data-task]{cursor:pointer}.task-table tbody tr:hover{background:#f6f9f0}.task-table .task-name{font-weight:550;color:#546648;min-width:160px}.mono{font-family:Consolas,monospace;font-size:9px;color:#a0ac94}.role-badge{padding:2px 5px;border-radius:3px;font-size:8px;white-space:nowrap;background:#eaf4ed;color:#69967b}.role-badge.frontend{background:#eef3fa;color:#8295ae}.role-badge.design{background:#f1eef8;color:#9d8bb3}.role-badge.qa,.role-badge.review{background:#faf2e3;color:#b39b65}.role-badge.release{background:#edf3e6;color:#8fa470}.role-badge.feature{background:#eaf4ed;color:#69967b}.state-label{font-size:8px;white-space:nowrap;color:#9da992}.state-label.running{color:#a18e49}.state-label.done{color:#62935b}.timeline-summary{font-size:10px;padding:13px 18px;background:#fafbf7;color:#91a380;border-bottom:1px solid var(--line)}.timeline-chart{padding:10px 18px 20px;min-width:520px}.time-axis{margin-left:162px;height:27px;position:relative;font-size:8px;color:#a9b29f;border-bottom:1px solid #e9ede1}.time-axis span{position:absolute;transform:translateX(-50%)}.time-row{display:flex;align-items:center;height:36px;border-bottom:1px solid #f0f3eb;cursor:pointer}.time-row:hover{background:#fafcf7}.time-title{width:162px;flex-shrink:0;font-size:9px;color:#718363;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.time-track{flex:1;height:100%;position:relative;background-image:linear-gradient(90deg,#eef2e7 1px,transparent 1px);background-size:20% 100%}.time-bar{position:absolute;top:8px;height:20px;border-radius:3px;background:#d6e8d6;border:1px solid #c5ddc4;min-width:5px;text-align:center;font-size:8px;color:#6f9367;line-height:18px;overflow:hidden}.time-bar.frontend{background:#e0e8f2;border-color:#cfdae9;color:#8195af}.time-bar.qa,.time-bar.review{background:#f3e7ce;border-color:#e6d6ae;color:#a08c5c}.time-bar.design{background:#e6dfef;border-color:#d9cce5;color:#9c89ac}.time-bar.critical{box-shadow:inset 0 -2px #bea069}.trace-list{padding:16px 18px;display:flex;flex-direction:column;gap:12px}.trace-card{border:1px solid #e4eadb;border-radius:7px;padding:14px;background:#fff}.trace-card h3{font-size:11px;margin:0 0 7px;font-weight:550;display:flex;align-items:center;gap:8px}.trace-card p{font-size:10px;color:#9aa78d;margin:0 0 10px}.trace-links{display:flex;gap:6px;flex-wrap:wrap}.trace-links button{border:1px solid #dde7d4;background:#f4f8ee;padding:4px 8px;border-radius:4px;font-size:9px;color:#7e9666}.trace-links button:hover{background:#e8f1dd}.coverage-tag{margin-left:auto;background:#ecf5e5;color:#87a769;font-size:8px;border-radius:3px;padding:1px 5px}.drawer-backdrop{position:fixed;inset:0;background:#102b2445;z-index:50;backdrop-filter:blur(2px)}.task-drawer{position:fixed;right:0;top:0;bottom:0;width:410px;max-width:100%;background:#fff;z-index:51;box-shadow:-5px 0 30px #0c281a15;padding:26px;overflow:auto}.drawer-heading{display:flex;align-items:center;justify-content:space-between;color:#91a17e;font-size:10px;border-bottom:1px solid var(--line);padding-bottom:15px}.task-drawer h2{font-size:19px;line-height:1.6;margin:19px 0 8px}.drawer-labels{display:flex;gap:8px;align-items:center;margin-bottom:24px}.task-drawer .field-label{margin:17px 0 7px}.task-drawer input,.task-drawer textarea{width:100%;padding:9px 11px;border:1px solid #dfe7d7;border-radius:5px;font-size:11px;color:#5c7051;background:#fafcf7;outline:none}.task-drawer textarea{height:90px;line-height:1.7}.drawer-section{padding-top:15px;border-top:1px solid var(--line);margin-top:22px}.drawer-section h3{font-size:10px;color:#8d9e7c;font-weight:500;margin:0 0 8px}.drawer-section p{font-size:11px;line-height:1.9;color:#748565;margin:0}.drawer-source{background:#f7f9f3;border-radius:5px;padding:10px;font-size:10px;line-height:1.9;color:#8a9b78;margin-top:8px}.dependency-options{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;font-size:10px;color:#82966e;padding:6px 0}.dependency-options label{display:flex;align-items:center;gap:6px}.dependency-options input{width:auto;accent-color:#6e9056}.drawer-actions{display:flex;gap:9px;margin-top:24px}.drawer-actions .button{flex:1}.drawer-warning{font-size:9px;color:#a29b83;margin:12px 0}.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#244b3b;color:#edf8e6;font-size:12px;border:1px solid #497258;padding:12px 22px;box-shadow:0 5px 20px #142d2325;border-radius:8px;z-index:100;max-width:90vw}dialog{border:1px solid #dfe7d7;border-radius:14px;padding:29px 34px;max-width:560px;width:90vw;color:#4b6440;box-shadow:0 15px 90px #10351d25}dialog::backdrop{background:#142d2355;backdrop-filter:blur(3px)}.dialog-heading{display:flex;justify-content:space-between;align-items:center}.dialog-heading .eyebrow{font-size:9px}dialog h2{font-size:23px;margin:8px 0}.dialog-intro{font-size:11px;color:#91a17f;margin-bottom:22px}.demo-steps{padding-left:20px;font-size:12px;color:#65844e}.demo-steps li{padding-left:6px;margin:13px 0}.demo-steps b{font-weight:600}.demo-steps p{font-size:10px;line-height:1.9;color:#92a37e;margin:5px 0}.help-limit{border-top:1px solid var(--line);padding-top:15px;font-size:10px;color:#8c9a7f}.help-limit p{font-size:10px;line-height:1.9;color:#9eaa92}dialog>.button{width:100%;margin-top:12px}.empty-result{padding:60px 20px;text-align:center;color:#9aa98b;font-size:11px}.activity-strip{padding:9px 18px;font-size:9px;background:#edf5e6;color:#7e9864;border-bottom:1px solid #dae5cd;display:flex;align-items:center;gap:8px}.activity-strip i{width:6px;height:6px;background:#87a165;border-radius:50%;animation:blink 1.1s ease-in-out infinite}@keyframes blink{50%{opacity:.25}}@media(min-width:1600px){.sidebar{width:224px}.app-shell{margin-left:224px}main{padding:34px 38px}.workbench{grid-template-columns:310px minmax(0,1fr);gap:24px}.graph-viewport{height:467px}.view-scroll{height:513px}textarea{height:320px}}@media(max-width:1250px){.sidebar{width:178px;padding-left:10px;padding-right:10px}.app-shell{margin-left:178px}main{padding:24px 22px}.topbar{padding:0 22px}.workbench{grid-template-columns:255px minmax(0,1fr);gap:14px}.spec-panel{padding:15px}.pipeline{gap:7px}.pipeline-step{padding:11px 10px;gap:7px}.pipeline-step small{font-size:8px}.pipeline-arrow{font-size:11px}.pipeline-step .step-check{display:none}.result-tabs{gap:12px}.result-tabs button{font-size:9px}.metrics{padding-left:14px;padding-right:14px}.metric{padding:9px}.result-heading{padding-left:15px;padding-right:15px}.result-heading h2{font-size:14px}.graph-legend{gap:6px}.critical-key{display:none}.below-workbench>span:last-child{display:none}}@media(max-width:1000px){.sidebar{width:64px;padding:24px 8px}.brand{padding:0;justify-content:center}.brand>span:last-child,.workspace-switch,.nav-label,.sidebar-note,.nav-item>span:not([data-icon]),.sidebar-bottom,.nav-item{font-size:0}.brand-icon{width:36px;height:38px}.sidebar nav{margin-top:40px}.nav-item{justify-content:center;padding:14px 0;gap:0}.nav-item svg{width:19px;height:19px}.app-shell{margin-left:64px}.version-tag{font-size:8px}main{padding:22px 18px}.pipeline-step small{display:none}.pipeline-step{padding:10px 8px;gap:6px}.step-number{width:25px;height:27px;font-size:10px}.pipeline-step strong{font-size:10px}.step-spark{font-size:14px}.workbench{grid-template-columns:245px minmax(0,1fr)}.tab-count{display:none}.result-tabs{gap:10px}.result-heading{align-items:start}.simulate{padding:6px;font-size:9px}.metrics{gap:5px}.metric-top{font-size:8px}.metric-top svg{display:none}.metric-value{font-size:20px}.metric{padding:8px 6px}.graph-toolbar{padding:0 10px}.graph-legend{gap:5px;font-size:8px}.result-footer{font-size:7px;padding:12px}}@media(max-width:780px){.topbar{height:54px;padding:0 15px}.breadcrumb{font-size:9px}.engine-badge{font-size:8px}.topbar-right{gap:8px}main{padding:20px 14px}.page-heading{align-items:start;gap:10px}h1{font-size:21px;gap:6px;flex-wrap:wrap}.page-heading p{font-size:10px;max-width:280px}.page-heading>.button{margin-top:22px;padding:7px 9px}.key-hint{display:none}.pipeline{gap:4px}.pipeline-step{padding:8px 5px;gap:4px;border-radius:6px}.pipeline-step strong{font-size:8px}.step-number{width:20px;height:24px;font-size:9px}.step-spark,.pipeline-arrow{display:none}.workbench{grid-template-columns:1fr}.spec-panel{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.panel-heading{grid-column:1/-1;margin-bottom:12px}.spec-panel>.field-label,.select-wrap,.editor-heading,.spec-panel>textarea,.editor-footer{grid-column:1/-1}.editor-heading{margin-top:13px}.spec-panel>textarea{height:195px}.config-heading{grid-column:1/-1;margin-top:5px}.config-grid{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.generate-button,.engine-note,.error-box{grid-column:1/-1}.engine-note{font-size:8px;margin-top:7px}.result-heading h2{font-size:16px}.result-tabs{gap:18px}.result-tabs button{font-size:10px}.graph-viewport{height:420px}.view-scroll{height:466px}.below-workbench{font-size:8px}.metrics{padding-left:15px;padding-right:15px}.metric{padding:10px}.metric-top{font-size:9px}.metric-value{font-size:24px}.result-footer{font-size:8px}.version-tag{display:none}.result-heading{align-items:center}.simulate{padding:8px 10px}.graph-legend{font-size:9px;gap:9px}.critical-key{display:flex}.tab-count{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media print{.sidebar,.topbar,.spec-panel,.pipeline,.page-heading>.button,.simulate,.graph-actions,.below-workbench{display:none}.app-shell{margin:0}main{padding:0}.workbench{display:block}.result-panel{border:0}.graph-viewport{height:auto;overflow:visible}}
+@media(max-width:1000px){.brand>span:last-child,.workspace-switch,.nav-label,.sidebar-note,.sidebar-bottom{display:none}.brand-icon{flex-shrink:0}.brand{overflow:hidden}.sidebar nav{margin-top:34px}.nav-item{font-size:0}.nav-item>span:not([data-icon]){display:none}}
+
+/* v2: design/execution separation, explicit agents and structured specs */
+.result-heading-actions{display:flex;align-items:center;gap:8px}
+.mode-switch{display:flex;padding:2px;border:1px solid #dfe6da;border-radius:7px;background:#f3f6ef}
+.mode-switch button{padding:5px 9px;border-radius:5px;color:#8c9a83;font-size:9px;line-height:1.3}
+.mode-switch button.selected{background:#fff;color:#46623d;box-shadow:0 1px 4px #2c47220f;font-weight:600}
+.run-version{margin-left:8px;color:#7a8e6e;background:#eef4e9;border:1px solid #dce7d5;border-radius:4px;padding:1px 6px;font-size:8px}
+.context-bar{display:flex;align-items:stretch;gap:7px;flex-wrap:wrap;padding:0 20px 12px}
+.context-item{display:flex;flex-direction:column;justify-content:center;min-width:160px;padding:8px 10px;border:1px solid #e8ece4;border-radius:6px;background:#fbfcf9}
+.context-item>span{font-size:8px;color:#9ba793;letter-spacing:.3px}
+.context-item>strong{font-size:15px;color:#40563c;line-height:1.35}
+.context-item>small{font-size:8px;color:#9aa692}
+.spec-context{background:#f7faf3;border-color:#e2eadb}
+.agent-context{background:#f7f9fb;border-color:#e4e9ee}
+.execution-context{background:#f6f7fb;border-color:#e2e5ef;min-width:260px}
+.context-chip{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px dashed #e4e8e0;border-radius:6px;background:#fcfcfa;color:#a0aa98;font-size:8px}
+.context-chip b{font-size:11px;color:#8c9785}
+.context-chip.filled{border-style:solid;border-color:#dfe9d8;background:#f7faf4;color:#718765}
+.context-chip.filled b{color:#4e6945}
+.agent-view{min-height:417px;background:#fbfcf9}
+.agent-overview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.75fr);gap:10px;padding:14px 16px}
+.spec-summary,.agent-summary{display:flex;gap:14px;align-items:center;border:1px solid #e4e9df;border-radius:8px;background:#fff;padding:14px;min-width:0}
+.spec-summary>div:last-child,.agent-summary{min-width:0}
+.section-kicker{font-size:8px;letter-spacing:1.2px;color:#8fa181;font-weight:600}
+.spec-summary h3,.agent-summary h3{font-size:14px;margin:3px 0 4px;color:#3d5339;font-weight:600}
+.spec-summary p,.agent-summary p{font-size:9px;line-height:1.75;color:#93a089;margin:0}
+.score-ring{--pct:0;width:70px;height:70px;flex:0 0 70px;border-radius:50%;display:grid;place-items:center;text-align:center;background:conic-gradient(#7da567 calc(var(--score)*1%),#edf1e8 0);position:relative}
+.score-ring::before{content:"";position:absolute;inset:7px;background:#fff;border-radius:50%}
+.score-ring strong,.score-ring span{position:relative;z-index:1;display:block}
+.score-ring strong{font-size:17px;color:#4d6945;line-height:1.05}
+.score-ring span{font-size:7px;color:#9aa690}
+.spec-summary-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.spec-summary-chips span{font-size:8px;color:#728768;background:#f1f6ec;border:1px solid #e2ebdc;border-radius:10px;padding:2px 7px}
+.agent-summary{display:block;background:#f7f9fc;border-color:#e3e7ee}
+.agent-summary-stats{display:flex;gap:18px;margin-top:9px}
+.agent-summary-stats span{font-size:8px;color:#98a39a}
+.agent-summary-stats b{display:block;font-size:16px;color:#58717b;line-height:1.2}
+.agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 16px 16px}
+.agent-card{border:1px solid #e5e9e2;border-radius:8px;background:#fff;padding:12px;min-width:0;border-top:3px solid var(--agent-color)}
+.agent-card-head{display:flex;align-items:center;gap:9px}
+.agent-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--agent-color) 16%,white);color:var(--agent-color);font-size:10px;font-weight:700;border:1px solid color-mix(in srgb,var(--agent-color) 28%,white)}
+.agent-card h3{font-size:12px;margin:0;color:#40533c;font-weight:600}
+.agent-card-head p{font-size:8px;color:#9aa693;margin:2px 0 0}
+.agent-responsibility{font-size:9px;color:#86947f;line-height:1.65;min-height:31px;margin:9px 0 7px}
+.agent-capabilities{display:flex;gap:4px;flex-wrap:wrap}
+.agent-capabilities span{font-size:7px;background:#f3f6f0;color:#7f9075;border-radius:3px;padding:2px 5px}
+.agent-load{height:3px;margin:9px 0;background:#edf1e9;border-radius:2px;overflow:hidden}
+.agent-load span{display:block;height:100%;background:var(--agent-color);border-radius:2px}
+.agent-task-list{display:flex;flex-direction:column;gap:4px;max-height:128px;overflow:auto}
+.agent-task{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:5px;text-align:left;padding:5px 6px;border:1px solid #edf0e9;border-radius:4px;background:#fbfcf9;color:#78896f;font-size:8px}
+.agent-task:hover{background:#f2f7ed;border-color:#dce7d7}
+.agent-task>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-empty{font-size:8px;color:#a7b09f;margin:4px 0}
+.state-label.modeled,.state-label.planned{color:#758b69}
+.state-label.ready{color:#658e70}
+.state-label.paused{color:#a07c45}
+.structured-requirements{margin:0 16px 16px;border-top:1px solid #e8ece4;padding-top:14px}
+.structured-heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:9px}
+.structured-heading h3{font-size:14px;margin:2px 0 0;color:#43583e}
+.structured-heading>span{font-size:8px;color:#9ca794}
+.spec-requirement-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.spec-req-card{border:1px solid #e7ebe3;border-radius:6px;padding:9px 10px;background:#fff}
+.spec-req-head{display:flex;align-items:center;gap:6px;font-size:10px;color:#4d6147}
+.spec-req-head .mono{color:#7c966c;font-size:8px}
+.spec-req-head .priority{margin-left:auto;font-size:7px;color:#9a7f4c;background:#faf4e7;border-radius:3px;padding:1px 5px}
+.spec-req-card p{font-size:8px;color:#9aa692;margin:5px 0}
+.spec-facts,.trace-facts{display:flex;gap:5px;flex-wrap:wrap}
+.spec-facts span,.trace-facts span{font-size:7px;color:#7e9073;background:#f2f6ee;border-radius:3px;padding:2px 5px}
+.agent-inline{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:9px;color:#6f8067}
+.agent-inline i{width:6px;height:6px;border-radius:50%}
+.readonly-banner{padding:9px 11px;margin:10px 0;border-radius:5px;background:#f4f6fb;border:1px solid #e3e7ef;color:#7d8597;font-size:9px;line-height:1.6}
+.empty-execution{min-height:417px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:35px;text-align:center;background:#fbfcf9}
+.empty-kicker{font-size:8px;letter-spacing:1.5px;color:#9ba795;font-weight:600}
+.empty-execution h3{font-size:18px;color:#42573d;margin:7px 0 6px}
+.empty-execution p{font-size:10px;line-height:1.8;color:#929f89;max-width:480px;margin:0 0 14px}
+.time-cursor{position:absolute;top:34px;bottom:12px;width:1px;background:#7e9c6c;z-index:2;pointer-events:none}
+.time-cursor span{position:absolute;top:-13px;transform:translateX(-50%);font-size:7px;color:#68855b;background:#f2f7ed;border:1px solid #dce7d5;border-radius:3px;padding:0 4px;white-space:nowrap}
+.timeline-chart{position:relative}
+.time-bar.status-running{box-shadow:0 0 0 2px #91b97d55;animation:soft-pulse 1.4s ease-in-out infinite}
+.time-bar.status-done{filter:saturate(.55);opacity:.65}
+.time-title small{margin-left:6px;color:#9da996;font-size:7px}
+@keyframes soft-pulse{50%{box-shadow:0 0 0 4px #91b97d22}}
+.node.state-running .node-bg{stroke:#7a9e67;stroke-width:1.5}
+.node.state-done .node-bg{fill:#f7f9f4}
+.node.state-ready .node-bg{stroke:#8eae7d}
+@media(max-width:1250px){.agent-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.agent-overview{grid-template-columns:1fr}.context-item{min-width:135px}.result-heading-actions{align-items:flex-end;flex-direction:column}.mode-switch{order:2}}
+@media(max-width:780px){.result-heading-actions{display:none}.agent-grid,.spec-requirement-grid{grid-template-columns:1fr}.context-bar{padding-left:12px;padding-right:12px}.context-item{min-width:calc(50% - 6px);flex:1}.agent-overview{padding:10px}.result-tabs{overflow-x:auto}.result-tabs button{white-space:nowrap}}
+
+/* v3: gates, evidence, impact, history, linked selection and model API */
+.result-tabs{overflow-x:auto;scrollbar-width:none}
+.result-tabs::-webkit-scrollbar{display:none}
+.model-button{padding:6px 9px;font-size:9px}
+.model-dialog{width:min(520px,calc(100vw - 32px));border:1px solid #dfe6da;border-radius:10px;padding:0;background:#fff;color:var(--ink);box-shadow:0 24px 80px #1c35253d}
+.model-dialog::backdrop{background:#112d2547;backdrop-filter:blur(3px)}
+.model-dialog>.dialog-heading,.model-dialog>h2,.model-dialog>.dialog-intro,.model-form,.model-status,.model-dialog>.dialog-actions{padding-left:20px;padding-right:20px}
+.model-dialog>h2{margin-top:0;color:#374d39}
+.model-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}
+.model-form .field-label:first-child,.model-form .field-label:nth-child(2),.model-form .field-label:nth-child(3),.model-form .field-label:nth-child(4){min-width:0}
+.model-form input,.model-form select{width:100%}
+.model-status{margin-top:12px;padding-top:11px;padding-bottom:11px;border-top:1px solid #edf0e9;font-size:9px;color:#899682;line-height:1.6}
+.model-status.ok{color:#5c8252}.model-status.warn{color:#aa7b39}.model-status.error{color:#b05d54}
+.model-dialog>.dialog-actions{padding-bottom:20px}
+.context-item.gate-context{background:#f7f8fb;border-color:#e3e7ee}
+.context-item.impact-context{background:#fbf6ec;border-color:#eee2c9}
+.context-item.selection-context{background:#f2f7ee;border-color:#dde8d6}
+.gates-view{padding:14px 16px 18px;background:#fbfcf9}
+.gate-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.gate-card{border:1px solid #e5e9e2;border-radius:7px;background:#fff;padding:11px;min-width:0}
+.gate-card>div{display:flex;align-items:center;gap:6px;font-size:10px;color:#52644c}
+.gate-card>div span{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#f0f4ed;color:#7a8d70;font-size:8px;font-weight:700}
+.gate-card>b{display:inline-block;margin-top:9px;font-size:8px;border-radius:10px;padding:2px 6px;background:#f1f4ee;color:#84917c}
+.gate-card p{font-size:8px;color:#99a590;line-height:1.65;margin:6px 0 0}
+.gate-passed{border-color:#dcead7}.gate-passed>b{background:#eaf5e5;color:#688b5c}.gate-passed>div span{background:#eaf5e5;color:#5e8751}
+.gate-conditional{border-color:#eee4ce}.gate-conditional>b{background:#fbf3e3;color:#a17c3f}.gate-conditional>div span{background:#fbf3e3;color:#a17c3f}
+.gate-blocked{border-color:#eed8d5}.gate-blocked>b{background:#faecea;color:#b26359}.gate-blocked>div span{background:#faecea;color:#b26359}
+.gate-pending>b{background:#f0f2f5;color:#828b98}.gate-pending>div span{background:#f0f2f5;color:#828b98}
+.gate-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e8ece4}
+.gate-actions>div{display:flex;flex-direction:column;gap:2px}.gate-actions strong{font-size:11px;color:#42573e}.gate-actions span,.snapshot-label{font-size:8px;color:#94a089}
+.gate-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:10px;margin-top:12px}
+.impact-card,.evidence-summary,.history-card{border:1px solid #e5eae1;border-radius:7px;background:#fff;padding:13px}
+.impact-card h3,.evidence-summary h3,.history-card h3{font-size:13px;margin:3px 0 5px;color:#455943}
+.impact-card p,.evidence-summary p{font-size:9px;color:#929e89;line-height:1.7;margin:0}
+.impact-card.empty{background:#fbfcf9}
+.impact-task-list{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+.impact-chip{border:1px solid #e3e8df;background:#f5f8f2;color:#748669;border-radius:4px;padding:3px 7px;font-size:8px}
+.evidence-list{display:flex;flex-direction:column;gap:4px;margin-top:9px;max-height:175px;overflow:auto}
+.evidence-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:6px;text-align:left;background:#fbfcf9;border:1px solid #edf0e9;border-radius:4px;padding:5px 6px;font-size:8px;color:#7b8b73}
+.evidence-state{font-size:7px;border-radius:3px;padding:1px 5px;color:#8f9a88;background:#f1f4ef;white-space:nowrap}
+.evidence-submitted,.evidence-submitted{color:#9a7d42;background:#fbf3e3}.evidence-verified{color:#628557;background:#eaf5e5}.evidence-rejected{color:#b36258;background:#faecea}
+.history-card{margin-top:10px}
+.section-heading{display:flex;align-items:end;justify-content:space-between}.section-heading>span{font-size:8px;color:#97a28f}
+.history-list{display:flex;flex-direction:column;margin-top:8px;max-height:210px;overflow:auto}
+.history-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #f0f3ed}
+.history-revision{font-size:9px;font-weight:700;color:#688457}
+.history-row strong{display:block;font-size:9px;color:#506149}.history-row small{display:block;font-size:8px;color:#9aa692}.history-row time{font-size:7px;color:#a4ada0;white-space:nowrap}
+.evidence-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px;align-items:center;padding:6px;border:1px solid #edf0e9;border-radius:4px;background:#fbfcf9;margin-bottom:5px}
+.evidence-type{font-size:7px;background:#eef4ea;color:#6e8664;border-radius:3px;padding:2px 5px;white-space:nowrap}.evidence-item strong{display:block;font-size:9px;color:#566650}.evidence-item small{display:block;font-size:8px;color:#9da794}
+.evidence-empty{font-size:8px;color:#a3ad9c}
+.evidence-form{display:grid;grid-template-columns:86px 1fr 1fr 110px;gap:5px;margin-top:8px}.evidence-form select,.evidence-form input{min-width:0;font-size:9px;padding:6px}
+.agent-card,.spec-req-card,.trace-card,.task-table tbody tr,.time-row{transition:background .15s,border-color .15s,box-shadow .15s}
+.agent-card.selected,.spec-req-card.selected,.trace-card.selected,.task-table tbody tr.selected,.time-row.selected{outline:2px solid #a9c398;outline-offset:1px;background:#f8fbf5}
+.agent-card[data-agent],.spec-req-card[data-requirement],.trace-card[data-requirement]{cursor:pointer}
+.node.selected .node-bg{stroke:#5f8e51;stroke-width:2;filter:drop-shadow(0 3px 5px #3f6e2d33)}
+.node.related .node-bg{stroke:#a7bd9c;stroke-width:1.5}
+.task-evidence-dot{display:inline-block;margin-left:6px;font-size:7px;border-radius:3px;padding:1px 4px;background:#f3f5f1;color:#98a291}
+@media(max-width:1100px){.gate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gate-layout{grid-template-columns:1fr}.evidence-form{grid-template-columns:1fr 1fr}.model-form{grid-template-columns:1fr}}
+@media(max-width:780px){.gate-grid{grid-template-columns:1fr}.gate-actions{align-items:flex-start;flex-direction:column}.evidence-form{grid-template-columns:1fr}.history-row{grid-template-columns:38px minmax(0,1fr)}.history-row time{display:none}.model-button{display:none}}
+
+/* real execution and model review */
+.model-review-output{margin:12px 20px 0;padding:12px;border:1px solid #e1e7dc;border-radius:7px;background:#fbfcf9;max-height:280px;overflow:auto;font-size:9px;color:#708069;line-height:1.7}
+.model-review-output h4{font-size:9px;margin:10px 0 4px;color:#4f6349}.model-review-output ul{margin:3px 0;padding-left:18px}.review-score{font-size:13px;font-weight:700;color:#5c7f50}
+.realrun-dialog{width:min(760px,calc(100vw - 32px))}.realrun-form{grid-template-columns:1fr 1fr}.realrun-actions{display:flex;justify-content:flex-end;gap:8px;padding:10px 20px 0}.secondary-actions{justify-content:flex-start;padding-top:8px}.realrun-log{margin:12px 20px 20px;padding:12px;max-height:320px;overflow:auto;background:#17251f;color:#d7e7da;border-radius:7px;font:9px/1.65 Consolas,"Courier New",monospace;white-space:pre-wrap}
+@media(max-width:780px){.realrun-form{grid-template-columns:1fr}.realrun-dialog{width:calc(100vw - 16px)}}
+
+.pm-mode-field{display:block;margin:14px 0 8px}.pm-mode-field select{width:100%;margin-top:7px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}.design-contract-card{padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:18px}.design-contract-card h3{font-size:18px;margin:8px 0}.design-contract-card p{color:var(--muted);font-size:13px;line-height:1.7}.design-contract-card summary{cursor:pointer;font-size:13px;color:var(--ink)}.design-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px;padding-left:18px;font-size:12px}.design-checks .missing{color:#a5683a}.design-checks .passed{color:#5f8065}.design-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.design-module-grid article{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.design-module-grid small{display:block;color:var(--muted);margin-top:6px}.design-module-grid code{display:block;overflow-wrap:anywhere;font-size:11px;margin-bottom:10px}.design-module-grid p{color:var(--ink);font-size:12px}@media(max-width:760px){.design-checks{grid-template-columns:1fr}.design-module-grid{grid-template-columns:1fr}}
+</style>
+<style>
+.c1-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px;padding:14px 18px 0}
+.c1-card{border:1px solid #e4eadb;border-radius:8px;background:#fff;padding:12px}
+.c1-card h3{font-size:11px;margin:0 0 6px;color:#3f5638;font-weight:600}
+.c1-card p{font-size:9px;color:#8c9b80;line-height:1.8;margin:0}
+.c1-card .c1-kicker{font-size:8px;letter-spacing:1px;color:#9aab8d}
+.c1-chip{display:inline-block;font-size:8px;border:1px solid #dce7d5;background:#f4f8ee;color:#718765;border-radius:10px;padding:2px 7px;margin:3px 4px 0 0}
+.c1-gate{border:1px solid #e3e9de;border-radius:8px;background:#fff;padding:14px;margin:0 18px 10px}
+.c1-gate-head{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;color:#43583c}
+.c1-gate-head .c1-state{margin-left:auto;font-size:8px;border-radius:10px;padding:2px 7px}
+.c1-pass{background:#eef6e6;color:#658b53}.c1-block{background:#fbeeea;color:#a26351}
+.c1-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 12px;margin-top:9px;font-size:9px;color:#8fa084}
+.c1-items i{font-style:normal;display:inline-block;width:13px}
+.c1-events{padding:6px 18px 18px}
+.c1-event{border-left:2px solid #c6d7bb;padding:4px 0 9px 11px;margin-left:5px;font-size:9px;color:#8a9b7d;position:relative}
+.c1-event:before{content:"";position:absolute;left:-5px;top:9px;width:7px;height:7px;border-radius:50%;background:#7d9d66}
+.c1-event b{color:#516a49;font-size:10px}
+.c1-event code{font-family:Consolas,monospace;font-size:8px;color:#9ba88e}
+.c1-spec{font:10px/1.75 Consolas,"Microsoft YaHei",monospace;background:#fbfcf9;border:1px solid #e6ebdf;border-radius:7px;padding:14px;color:#627453;white-space:pre-wrap;margin:0;max-height:460px;overflow:auto}
+.c1-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid #edf1e7;background:#fafbf8}
+.c1-flow{display:flex;gap:5px;align-items:stretch;padding:14px 18px 0;overflow-x:auto}
+.c1-stage{flex:1 0 120px;border:1px solid #e3e9de;border-radius:8px;padding:10px;background:#fff;cursor:pointer;text-align:left;min-width:120px}
+.c1-stage:hover{border-color:#8fae7d;background:#fbfdf8}
+.c1-stage.selected{border-color:#6d9357;background:#f3f8ec;box-shadow:0 0 0 2px #e8f1dd}
+.c1-stage.off{opacity:.42;filter:grayscale(.4)}
+.c1-stage small{display:block;font-size:8px;color:#a2ae96}
+.c1-stage strong{display:block;font-size:10px;color:#476040;margin:3px 0 6px}
+.c1-stage em{font-style:normal;font-size:8px;color:#7f9a6c}
+.c1-arrow{display:flex;align-items:center;color:#a9b89e;font-size:12px}
+.c1-loops{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px 0}
+.c1-loop{flex:1 1 220px;border:1px dashed #dbe5d2;border-radius:7px;background:#fbfcf9;padding:9px 11px;font-size:9px;line-height:1.75;color:#8b9c7f}
+.c1-loop b{color:#64804c}
+.c1-note{font-size:9px;color:#9aa78e;background:#f7f9f3;border:1px solid #e8ede1;border-radius:6px;padding:9px 11px;margin:12px 18px 0;line-height:1.8}
+.c1-input textarea{height:154px}
+.c1-warn{color:#a26351;background:#fbf0eb;border:1px solid #eedbd2;border-radius:6px;padding:8px 10px;font-size:9px;margin-top:10px;line-height:1.7}
+.c1-handoff{border:1px solid #d7e5cd;background:#f3f8ee;border-radius:8px;padding:12px 14px;margin:12px 18px 0;font-size:10px;color:#5f7a50;line-height:1.8}
+.c1-handoff b{color:#405a35}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="../dist/index.html" aria-label="序流首页"><span class="brand-icon">↳</span><span>序流<span class="brand-en">SE WORKFLOW</span></span></a>
+  <div class="workspace-switch"><span class="group-avatar">11</span><span>第 11 组工作空间<small>软件工程与项目实践</small></span><span class="switch-arrow">⌄</span></div>
+  <div class="nav-label">工作空间</div>
+  <nav aria-label="主导航">
+    <button class="nav-item active" data-nav="overview">流程总览<span class="nav-active-dot"></span></button>
+    <button class="nav-item" data-nav="gates">阶段门<span id="nav-gate-count" class="nav-count">—</span></button>
+    <button class="nav-item" data-nav="trace">需求追踪</button>
+    <button class="nav-item" data-nav="events">观测事件</button>
+    <button class="nav-item" data-nav="config">流程配置</button>
+    <button class="nav-item" data-nav="spec">设计规格</button>
+  </nav>
+  <div class="sidebar-note"><span class="tiny-pulse"></span>课堂作业 01<span>想法 → 需求 → 交接作业 2</span></div>
+  <div class="sidebar-bottom"><div class="profile"><span class="avatar">G11</span><span>想法到需求原型<small>v1.0 · 规则演示</small></span></div></div>
+</aside>
+<div class="app-shell">
+  <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong>想法到需求</strong></div><div class="topbar-right"><span class="engine-badge"><i></i>规则引擎 · 人工审批</span><button class="button secondary" id="handoff-button">接力到作业 2 ↗</button></div></header>
+  <main>
+    <div class="page-heading"><div><div class="eyebrow">FROM IDEA TO REQUIREMENTS</div><h1>想法到需求<span class="version-tag">课堂作业 1</span></h1><p>五阶段、四阶段门、三条反馈回路；产出需求基线与设计规格，直接作为课堂作业 2 的输入。</p></div><button class="button primary" id="export-spec">导出设计规格<span class="key-hint">MD</span></button></div>
+    <div class="pipeline" id="pipeline" aria-label="五阶段流程"></div>
+    <div class="workbench">
+      <section class="spec-panel c1-input" aria-label="想法输入">
+        <div class="panel-heading"><h2>想法卡</h2><span class="small-tag">INPUT</span></div>
+        <label class="field-label" for="sample-select">案例</label><div class="select-wrap"><select id="sample-select"><option value="campus">校园实验室预约 · Web</option><option value="cli">CSV 去重工具 · CLI</option></select></div>
+        <label class="field-label" for="project-type">项目类型</label><div class="select-wrap"><select id="project-type"><option value="fast">快速通道</option><option value="standard" selected>标准流程</option><option value="major">重大项目</option><option value="poc">POC</option></select></div>
+        <label class="field-label" for="idea-title">想法名称</label><input id="idea-title" class="search-input" style="width:100%">
+        <label class="field-label" for="idea-problem" style="margin-top:12px">问题</label><textarea id="idea-problem"></textarea>
+        <label class="field-label" for="idea-users">目标用户</label><input id="idea-users" class="search-input" style="width:100%">
+        <label class="field-label" for="idea-constraints" style="margin-top:12px">约束</label><input id="idea-constraints" class="search-input" style="width:100%">
+        <div class="config-heading"><h3>流程控制</h3><span>可定制</span></div>
+        <button class="button primary generate-button" id="generate-button">生成案例与证据链 →</button>
+        <button class="button secondary generate-button" id="advance-button" style="margin-top:8px">模拟推进一个阶段</button>
+        <button class="button secondary generate-button" id="reset-button" style="margin-top:8px">恢复默认示例</button>
+        <p class="engine-note">规则演示不调用模型。共识不靠投票：讨论形成候选，评价独立判断，唯一决策人拍板。</p>
+        <div id="input-error" class="c1-warn" hidden></div>
+      </section>
+      <section class="result-panel" aria-label="工作流结果">
+        <div class="result-heading"><div><div class="result-eyebrow"><span class="status-dot"></span><span id="plan-status">设计已就绪</span><span id="run-version" class="run-version"></span></div><h2 id="project-title">校园实验室预约</h2></div><div class="result-heading-actions"><div class="mode-switch" role="group" aria-label="视图"><button type="button" data-view="overview" class="selected">总览</button><button type="button" data-view="gates">阶段门</button></div></div></div>
+        <div class="metrics" id="metrics"></div>
+        <div id="view-content"></div>
+        <div class="result-footer"><span><span class="valid-dot"></span><span id="validation-label">等待生成</span></span><span>第 11 组 · 课堂作业 1</span></div>
+      </section>
+    </div>
+    <div class="below-workbench"><span>所有状态迁移写入观测事件；需求基线经人工确认后才可交接作业 2。</span><span>序流 · 想法到需求 v1.0</span></div>
+  </main>
+</div>
+<div id="toast" role="status" class="toast" hidden></div>
+<script>
+// 课堂作业 1（想法 → 需求）纯逻辑引擎。
+// 不依赖 DOM / Node API：浏览器内联与 Node 测试共用同一份实现。
+// 所有结论均为规则演示产物；方案审批与需求基线必须由人确认。
+
+const PROJECT_TYPES = {
+  fast: { label: '快速通道', stages: ['idea', 'proposal', 'evaluation', 'requirement'], gates: ['G1', 'G4', 'EX'], maxRounds: 1, review: '15 分钟沟通', baseline: '简化确认' },
+  standard: { label: '标准流程', stages: ['idea', 'discussion', 'proposal', 'evaluation', 'requirement'], gates: ['G1', 'G2', 'G3', 'G4', 'EX'], maxRounds: 3, review: '异步 + 短会', baseline: '完整确认' },
+  major: { label: '重大项目', stages: ['idea', 'discussion', 'proposal', 'evaluation', 'requirement'], gates: ['G1', 'G2', 'G3', 'G4', 'GD', 'EX'], maxRounds: 5, review: '正式评审会 + 领域评审', baseline: '完整 + 变更委员会' },
+  poc: { label: 'POC', stages: ['idea', 'discussion', 'proposal'], gates: ['G1', 'G2', 'EX'], maxRounds: 2, review: '结果验收', baseline: '不建基线' }
+};
+
+const STAGES = [
+  { id: 'idea', name: '1 想法', question: '要解决什么问题？', output: '想法卡', gate: 'G1', owner: '事项负责人' },
+  { id: 'discussion', name: '2 多体讨论', question: '值不值得继续？', output: '讨论记录 + 一页简报', gate: 'G2', owner: '事项负责人 / Moderator' },
+  { id: 'proposal', name: '3 建设方案', question: '用什么方式解决？', output: '一页建设方案', gate: 'G3', owner: '事项负责人 + 技术负责人' },
+  { id: 'evaluation', name: '4 多方评价', question: '是否现在投入？', output: '决策记录', gate: 'G4', owner: '唯一决策人' },
+  { id: 'requirement', name: '5 需求', question: '具体做什么？', output: '需求说明 + 需求基线', gate: 'EX', owner: '决策人 + 技术/测试负责人' }
+];
+
+const LOOPS = [
+  { id: 'A', name: 'A 讨论收敛回路', trigger: '问题/假设不清、轮次用尽仍无方向', back: '多体讨论对应议题', end: '形成有依据候选方向，或显式升级为暂缓/不做' },
+  { id: 'B', name: 'B 评价纠偏回路', trigger: '门槛未过、价值不足、风险不可接受或需 POC', back: '建设方案（必要时回讨论）', end: '评价达到预设门槛' },
+  { id: 'C', name: 'C 需求确认回路', trigger: '需求有歧义/不可测或方案方向变化', back: '文本级回需求；方案级回评价与审批', end: '形成带版本号的需求基线' }
+];
+
+const OUTCOMES = ['Go', 'Go with conditions', 'POC', 'Later', 'No'];
+
+const stamp = (n) => '2026-11-28T' + String(8 + Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0') + ':00+08:00';
+const list = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : String(v || '').split(/[、,，;；\n]/).map(x => x.trim()).filter(Boolean);
+const id2 = (prefix, n) => prefix + '-' + String(n).padStart(2, '0');
+
+const SAMPLE_IDEAS = {
+  campus: {
+    id: 'I-01', title: '校园实验室预约', type: 'standard',
+    problem: '学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。',
+    users: '学生、实验室管理员',
+    value: '减少预约冲突与排队，管理员可审批并统计使用情况。',
+    constraints: '复用校园身份；首版不接支付与门禁硬件；Node.js 24 + SQLite + 原生前端。',
+    owner: '第 11 组事项负责人',
+    deliverable: 'web'
+  },
+  cli: {
+    id: 'I-02', title: 'CSV 去重命令行工具', type: 'fast',
+    problem: '同学手动合并实验数据 CSV 时重复行难以发现，也没有可复现的提交流程。',
+    users: '课程助教、需要清洗数据的学生',
+    value: '一条命令输出去重结果与统计，便于复现与审查。',
+    constraints: '本地 CLI，无服务端；只处理 UTF-8 CSV；给出明确退出码。',
+    owner: '第 11 组事项负责人',
+    deliverable: 'cli'
+  }
+};
+
+function campusArtifacts() {
+  return {
+    facts: ['现有预约靠线下登记，无统一可用时段视图', '同一实验室的预约冲突由管理员手工协调'],
+    assumptions: ['校园身份接口可提供稳定 userId', '管理员授权字段可由集成负责人确认'],
+    options: [
+      { name: 'A 全功能平台', summary: '含支付、门禁与消息通知，分 6 个模块' },
+      { name: 'B 最小预约闭环', summary: '查询/提交/审批/取消 + SQLite 事务防冲突' },
+      { name: '不做', summary: '继续线下登记，不投入开发' }
+    ],
+    openQuestions: [{ text: '校园身份接口字段由谁确认', owner: '集成负责人' }],
+    objections: [{ text: '事务外校验仍可能超卖', reason: '读已提交隔离级别下存在并发窗口' }],
+    conclusion: '以 B 为候选方向，候选表明确记录 A 与不做被放弃的理由。',
+    estimate: '约 12 人天（数据 2 / API 4 / 页面 4 / 集成验证 2）',
+    risks: ['并发提交时段冲突', '校园身份接口未确认'],
+    proposalAssumptions: ['首版可用测试会话夹具替代真实身份'],
+    recommendation: '选择 B：先交付可验证的预约闭环，支付与门禁列入范围外。',
+    hardGates: [{ name: '安全与数据', ok: true }, { name: '技术可行性', ok: true }],
+    dimensions: [
+      { name: '价值', verdict: '通过', note: '冲突是真实痛点，可用预约成功率衡量' },
+      { name: '工作量', verdict: '通过', note: '12 人天，可按模块拆分并行' },
+      { name: '风险', verdict: '有条件通过', note: '并发边界需 POC 验证' },
+      { name: '时机', verdict: '通过', note: '本学期实验室使用高峰前可交付' }
+    ],
+    decision: { outcome: 'Go with conditions', owner: '产品负责人（唯一决策人）', due: '2026-12-05', conditions: ['并发冲突 POC 通过后再进入开发'], objection: '开发 Agent 反对仅用事务外校验' },
+    requirements: [
+      { id: 'R01', title: '可用实验室查询', role: '学生', rule: '仅返回开放实验室，时间按 UTC 保存、按校园时区显示', data: '实验室、开放时段、有效预约', api: 'GET /api/labs?date=2026-12-01&building=A&capacity=10', acceptance: ['AC-01'] },
+      { id: 'R02', title: '提交预约', role: '学生', rule: 'startAt < endAt；pending 与 approved 不得重叠', data: '预约单、幂等请求记录', api: 'POST /api/reservations', acceptance: ['AC-02', 'AC-03'], deps: ['R01'] },
+      { id: 'R03', title: '管理员审批', role: '实验室管理员', rule: '只能从 pending 转为 approved 或 rejected；拒绝后释放时段', data: '预约状态、审批人、审批时间与理由', api: 'PATCH /api/reservations/{id}/decision', acceptance: ['AC-04'], deps: ['R02'] },
+      { id: 'R04', title: '查看与取消本人预约', role: '学生', rule: '只能访问本人记录；重复取消不重复释放资源', data: '预约列表、取消原因与时间', api: 'GET /api/me/reservations；DELETE /api/reservations/{id}', acceptance: ['AC-05'], deps: ['R02'] }
+    ],
+    acceptanceTexts: {
+      'AC-01': '给定已有有效预约，查询结果排除重叠时段，保留相邻时段。',
+      'AC-02': '同一学生用同一幂等键提交两次，只产生一条预约，返回同一 id。',
+      'AC-03': '两个学生并发提交同一时段，恰有一条成功、一条 409，数据库中只有一条有效预约。',
+      'AC-04': '学生调用审批接口得到 403；管理员拒绝后该时段重新可用。',
+      'AC-05': '学生不能读取或取消他人预约；本人连续取消两次均得到 cancelled，资源只释放一次。'
+    },
+    modules: [
+      { id: 'M01', name: '预约数据与时间冲突', type: 'data', duty: '维护实验室、预约、审批记录和幂等键；在同一事务内检查时间冲突', files: 'src/store/**、tests/store/**', inputs: '实验室标识、用户身份、UTC 起止时间、幂等键', outputs: '事务结果、预约记录、冲突原因', deps: [], reqs: ['R01', 'R02', 'R03', 'R04'] },
+      { id: 'M02', name: '预约业务 API', type: 'backend', duty: '实现查询、提交、审批和取消，校验会话、权限、字段和状态转换', files: 'src/api/**、tests/api/**', inputs: '已认证请求、过滤参数与 JSON 请求体', outputs: 'HTTP 状态码与结构化响应', deps: ['M01'], reqs: ['R01', 'R02', 'R03', 'R04'] },
+      { id: 'M03', name: '学生与管理员页面', type: 'frontend', duty: '实现筛选、预约表单、本人列表及审批面板；显示提交中、失败和空结果', files: 'src/web/**、tests/web/**', inputs: '用户操作、API 成功响应与错误', outputs: '可操作页面、清晰的反馈', deps: ['M01'], reqs: ['R01', 'R02', 'R03', 'R04'] }
+    ],
+    interfaces: 'POST /api/reservations 输入 {labId,startAt,endAt,idempotencyKey}，身份取自会话；首次成功 201，幂等重放返回原预约，重叠时段 409 TIME_CONFLICT。PATCH decision 成功 200；DELETE 成功与重复取消均返回 200 cancelled。错误统一 {code,message,requestId}。',
+    dataModel: 'Lab: id 主键、building、capacity、open；Reservation: id、labId、userId、startAt、endAt、status、createdAt、version。(userId,idempotencyKey) 唯一；startAt < endAt；重叠定义为 existing.startAt < new.endAt 且 existing.endAt > new.startAt；pending 与 approved 占用时段。',
+    exceptions: '无会话 401；越权 403；不存在 404；冲突与无效状态转换 409；参数无效 400；数据库失败回滚 503。请求超时后先查询本人预约再重试，幂等键保持不变。',
+    goals: '学生查询并预约实验室，管理员审批。首版复用校园身份，不实现注册、支付或门禁硬件。',
+    roles: '学生、实验室管理员',
+    tech: '新建 Node.js 24 本机服务，SQLite 持久化，浏览器页面使用原生 HTML/CSS/JS。写入使用 BEGIN IMMEDIATE 事务，事务内查询冲突后插入。前后端按已确认契约并行开发。',
+    openAssumptions: '校园身份接口和管理员授权字段由集成负责人确认；确认前使用测试会话夹具。目标工程 npm test 必须覆盖全部 AC；本设计文档不是测试已通过的证明。'
+  };
+}
+
+function cliArtifacts() {
+  return {
+    facts: ['重复行靠人工筛查，结果不可复现', '缺少稳定的退出码供脚本判断结果'],
+    assumptions: ['输入为 UTF-8 CSV 且首行为表头', '目标机可运行 Node.js 24'],
+    options: [
+      { name: 'A 带 Web 界面的清洗平台', summary: '需要服务端与登录，超出当前诉求' },
+      { name: 'B 本地 CLI', summary: '单命令去重、统计与稳定退出码' },
+      { name: '不做', summary: '继续手工处理，不投入开发' }
+    ],
+    openQuestions: [{ text: '重复行的判定字段由谁确认', owner: '事项负责人' }],
+    objections: [{ text: '仅按整行去重可能误删合法数据', reason: '重复判定字段需由用户确认' }],
+    conclusion: '以 B 为候选方向；重复判定字段列为开放问题，验收中给出明确规则。',
+    estimate: '约 3 人天（解析 1 / 去重 1 / CLI 与验证 1）',
+    risks: ['表头或编码异常', '大文件内存占用'],
+    proposalAssumptions: ['首版按整行完全一致判定重复'],
+    recommendation: '选择 B：交付可复现的本地命令，Web 平台列入范围外。',
+    hardGates: [{ name: '安全与数据', ok: true }, { name: '技术可行性', ok: true }],
+    dimensions: [
+      { name: '价值', verdict: '通过', note: '重复筛查是高频重复劳动' },
+      { name: '工作量', verdict: '通过', note: '约 3 人天，单模块可完成' },
+      { name: '风险', verdict: '通过', note: '本地工具，失败不影响线上数据' },
+      { name: '时机', verdict: '通过', note: '本周可交付' }
+    ],
+    decision: { outcome: 'Go', owner: '产品负责人（唯一决策人）', due: '2026-12-02', conditions: [], objection: '助教提醒需明确重复判定字段' },
+    requirements: [
+      { id: 'R01', title: '读取并校验 CSV', role: '课程助教', rule: '仅接受 UTF-8 且首行为表头的 CSV，列数不一致时报错', data: 'CSV 文件、表头与行记录', api: 'node cli.mjs dedupe <input.csv>', acceptance: ['AC-01'] },
+      { id: 'R02', title: '去重并输出统计', role: '课程助教', rule: '按整行完全一致去重，输出文件保持原始行顺序', data: '去重后的 CSV、重复计数', api: '--output <path>', acceptance: ['AC-02', 'AC-03'], deps: ['R01'] },
+      { id: 'R03', title: '稳定退出码与错误契约', role: '脚本调用方', rule: '成功 0，参数错误 2，输入错误 3，写入失败 4', data: '错误码与人类可读消息', api: 'stderr JSON {code,message}', acceptance: ['AC-04'], deps: ['R01'] }
+    ],
+    acceptanceTexts: {
+      'AC-01': '给定含 BOM 的 UTF-8 CSV，工具去除 BOM 后正确解析表头。',
+      'AC-02': '同一输入含 3 条完全重复行，输出仅保留 1 条并保持首次出现顺序。',
+      'AC-03': '重复行按整行判定；列数不一致的行终止并报告行号。',
+      'AC-04': '缺失参数返回 2，输入文件不存在返回 3，输出目录不可写返回 4，错误消息为 JSON。'
+    },
+    modules: [
+      { id: 'M01', name: 'CSV 解析与规范化', type: 'library', duty: '读取 UTF-8 CSV，处理 BOM、表头与列数校验', files: 'src/csv/**、tests/csv/**', inputs: '文件路径与编码声明', outputs: '规范化行数组或带行号错误', deps: [], reqs: ['R01', 'R02'] },
+      { id: 'M02', name: '去重与统计', type: 'library', duty: '按整行判定重复并保持首次出现顺序', files: 'src/dedupe/**、tests/dedupe/**', inputs: '规范化行数组', outputs: '去重结果与重复计数', deps: ['M01'], reqs: ['R02'] },
+      { id: 'M03', name: 'CLI 命令与退出码', type: 'cli', duty: '解析参数、输出文件并给出稳定退出码与 JSON 错误', files: 'src/cli.mjs、tests/cli.test.mjs', inputs: '命令行参数与标准输入', outputs: '输出文件、退出码与结构化消息', deps: ['M02'], reqs: ['R01', 'R02', 'R03'] }
+    ],
+    interfaces: 'node cli.mjs dedupe <input.csv> --output <path>；成功 0，参数错误 2，输入错误 3，写入失败 4；错误输出到 stderr，格式 {code,message,row?}。',
+    dataModel: '输入为 UTF-8 CSV，首行为表头；每行字段数必须等于表头字段数；重复定义为整行字符串完全一致；输出保持首次出现顺序。',
+    exceptions: '文件不存在返回 3；列数不一致返回 3 并给出行号；输出目录不可写返回 4；不覆盖已有输出文件，除非显式 --force。',
+    goals: '提供可复现的本地 CSV 去重命令，输出去重结果与统计，不依赖服务端。',
+    roles: '课程助教、需要清洗数据的学生、脚本调用方',
+    tech: 'Node.js 24 原生模块实现，无第三方依赖；测试命令 npm test。',
+    openAssumptions: '重复判定字段由用户确认；首版按整行完全一致判定。本设计文档不是测试已通过的证明。'
+  };
+}
+
+function genericArtifacts(input) {
+  const c = input.deliverable === 'cli' ? cliArtifacts() : campusArtifacts();
+  const suffix = input.title || '产品';
+  return {
+    ...c,
+    facts: [`现状：${input.problem || '问题待补充'}`, '目标用户已由想法发起人说明'],
+    assumptions: ['关键工程约束来自想法卡，尚未由技术负责人复核'],
+    options: [
+      { name: 'A 完整方案', summary: '一次覆盖全部诉求，投入较高' },
+      { name: 'B 最小闭环', summary: '先交付可验证的核心链路' },
+      { name: '不做', summary: '继续现状，不投入开发' }
+    ],
+    openQuestions: [{ text: '方案边界与目标工程由谁确认', owner: input.owner || '事项负责人' }],
+    objections: [{ text: '最小闭环可能遗漏边缘场景', reason: '待讨论阶段用验收标准覆盖' }],
+    conclusion: `以 B 为候选方向，${suffix} 的范围与非范围在方案中显式列出。`,
+    openAssumptions: '示例需求取自内置样例；请以本组真实需求替换后再导入课堂作业 2。'
+  };
+}
+
+function event(state, action, from, to, extra = {}) {
+  const n = state.events.length + 1;
+  state.events.push({ eventId: id2('EVT', n), ts: stamp(n), itemId: state.id, stage: state.stage, action, actor: '事项负责人 / 人', from, to, ...extra });
+  return state;
+}
+
+function createCase(input = {}, options = {}) {
+  const base = SAMPLE_IDEAS[input.sample] || SAMPLE_IDEAS.campus;
+  const idea = {
+    id: input.id || base.id,
+    title: input.title || base.title,
+    type: PROJECT_TYPES[input.type] ? input.type : (base.type || 'standard'),
+    problem: input.problem || base.problem,
+    users: input.users || base.users,
+    value: input.value || base.value,
+    constraints: input.constraints || base.constraints,
+    owner: input.owner || base.owner,
+    deliverable: input.deliverable || base.deliverable || 'web'
+  };
+  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : campusArtifacts();
+  const state = {
+    id: idea.id, title: idea.title, type: idea.type, createdAt: options.at || stamp(0),
+    stage: 'idea', round: 0, idea,
+    brief: { facts: list(a.facts), assumptions: list(a.assumptions), options: a.options, openQuestions: a.openQuestions, objections: a.objections, conclusion: a.conclusion },
+    proposal: { options: a.options, estimate: a.estimate, risks: list(a.risks), assumptions: list(a.proposalAssumptions), recommendation: a.recommendation, version: 'P1' },
+    evaluation: { hardGates: a.hardGates, dimensions: a.dimensions, passed: false },
+    decision: { outcome: '', owner: '', due: '', conditions: [], objection: '', at: null },
+    requirements: a.requirements, acceptanceTexts: a.acceptanceTexts, modules: a.modules,
+    artifacts: a, baseline: options.baseline || id2('BL', 1), designVersion: 'D1', changeRule: '基线后变更须提交变更请求，分析影响并由决策人批准',
+    trace: [], events: []
+  };
+  state.decision = { ...a.decision, at: null };
+  state.trace = state.requirements.map((r, i) => ({
+    idea: idea.id, issue: id2('ISS', i + 1), proposal: state.proposal.version,
+    approval: id2('D', 1), requirement: r.id,
+    acceptance: (r.acceptance || []).join('/'), status: '待确认'
+  }));
+  event(state, 'workflow.created', '-', 'Submitted', { config: idea.type, baseline: state.baseline });
+  return state;
+}
+
+function gateReport(state, gateId) {
+  const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
+  const items = [];
+  const add = (label, ok) => items.push({ label, ok: Boolean(ok) });
+  if (gateId === 'G1') {
+    add('问题能用一句话说清', state.idea.problem.length >= 10);
+    add('目标用户明确', Boolean(state.idea.users));
+    add('负责人明确', Boolean(state.idea.owner));
+    add('非重复事项', true);
+  } else if (gateId === 'G2') {
+    add('事实已记录', state.brief.facts.length >= 2);
+    add('假设已记录', state.brief.assumptions.length >= 1);
+    add('选项不少于 2 个', state.brief.options.length >= 2);
+    add('开放问题有负责人', state.brief.openQuestions.every(q => Boolean(q.owner)));
+    add('反对意见附理由', state.brief.objections.every(o => Boolean(o.reason)));
+    add('至少一个可行方向', Boolean(state.brief.conclusion));
+  } else if (gateId === 'G3') {
+    add('方案可比较（含不做）', state.proposal.options.length >= 2 && state.proposal.options.some(o => o.name.includes('不做')));
+    add('投入有数量级估算', Boolean(state.proposal.estimate));
+    add('关键风险已列出', state.proposal.risks.length >= 1);
+    add('未验证假设已列出', state.proposal.assumptions.length >= 1);
+    add('推荐理由明确', Boolean(state.proposal.recommendation));
+  } else if (gateId === 'G4') {
+    add('决策结论在五种之内', OUTCOMES.includes(state.decision.outcome));
+    add('决策人明确', Boolean(state.decision.owner));
+    add('截止日期明确', Boolean(state.decision.due));
+    add('强制门槛已处理', state.evaluation.hardGates.every(g => g.ok));
+    add('四维评价齐全', state.evaluation.dimensions.length === 4);
+    add('反对意见已留痕', Boolean(state.decision.objection));
+  } else if (gateId === 'GD') {
+    add('领域评审已完成', Boolean(state.artifacts.domainReview));
+    add('预算与资源已授权', Boolean(state.artifacts.budgetApproved));
+  } else if (gateId === 'EX') {
+    add('每条需求有验收编号', state.requirements.every(r => (r.acceptance || []).length > 0));
+    add('模块覆盖全部需求', state.requirements.every(r => state.artifacts.modules.some(m => m.reqs.includes(r.id))));
+    add('需求基线已编号', Boolean(state.baseline));
+    add('变更规则明确', Boolean(state.changeRule));
+  }
+  const name = { G1: 'G1 想法可讨论', G2: 'G2 讨论可评价', G3: 'G3 方案可决策', G4: 'G4 需求可确认', GD: 'GD 领域门', EX: '出口 需求确认' }[gateId] || gateId;
+  const checked = items.filter(i => i.ok).length;
+  return { id: gateId, name, items, checked, total: items.length, passed: items.length > 0 && checked === items.length, applicable: cfg.gates.includes(gateId) };
+}
+
+function allGates(state) {
+  return ['G1', 'G2', 'G3', 'G4', 'GD', 'EX'].map(id => gateReport(state, id)).filter(g => g.applicable);
+}
+
+function advance(state) {
+  const next = JSON.parse(JSON.stringify(state));
+  const cfg = PROJECT_TYPES[next.type] || PROJECT_TYPES.standard;
+  const idx = cfg.stages.indexOf(next.stage);
+  const current = STAGES.find(s => s.id === next.stage);
+  const gate = gateReport(next, current.gate);
+  if (!gate.passed) {
+    event(next, 'gate.blocked', current.name, current.name, { gate: gate.id, result: 'blocked', missing: gate.items.filter(i => !i.ok).map(i => i.label) });
+    return { state: next, ok: false, message: gate.id + ' 未通过：' + gate.items.filter(i => !i.ok).map(i => i.label).join('、') };
+  }
+  event(next, 'gate.check', gate.id, gate.id, { gate: gate.id, result: 'pass' });
+  if (idx < 0 || idx >= cfg.stages.length - 1) {
+    next.trace.forEach(t => { t.status = '已基线'; });
+    event(next, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: next.baseline, version: next.designVersion });
+    return { state: next, ok: true, message: '需求基线 ' + next.baseline + ' 已形成，可导出设计规格并进入课堂作业 2。' };
+  }
+  const to = cfg.stages[idx + 1];
+  next.stage = to;
+  next.round += to === 'discussion' ? 1 : 0;
+  if (to === 'discussion') event(next, 'discussion.round', 'Decomposed', 'In Discussion', { round: next.round, maxRounds: cfg.maxRounds });
+  event(next, 'stage.advanced', current.id, to, { gate: gate.id });
+  return { state: next, ok: true, message: '已进入 ' + (STAGES.find(s => s.id === to)?.name || to) + '。' };
+}
+
+function toDesignSpec(state) {
+  const a = state.artifacts, r = state.requirements;
+  const reqText = r.map(x => [
+    x.id + ' ' + x.title + '：' + x.rule + (x.deps?.length ? '。依赖 ' + x.deps.join('、') : ''),
+    '- 角色：' + x.role,
+    '- 规则：' + x.rule,
+    '- 数据：' + x.data,
+    '- 接口：' + x.api,
+    '- 验收：' + x.acceptance.join('、')
+  ].join('\n')).join('\n\n');
+  const modText = a.modules.map(m => [
+    '### ' + m.id + ' ' + m.name,
+    '- 类型：' + m.type,
+    '- 职责：' + m.duty,
+    '- 文件范围：' + m.files,
+    '- 输入：' + m.inputs,
+    '- 输出：' + m.outputs,
+    ...(m.deps.length ? ['- 依赖模块：' + m.deps.join('、')] : []),
+    '- 关联需求：' + m.reqs.join('、')
+  ].join('\n')).join('\n\n');
+  const acText = r.flatMap(x => x.acceptance.map(ac => '- ' + ac + ' ' + x.id + '：' + (a.acceptanceTexts[ac] || '按讨论记录中的验收条件验证。'))).join('\n');
+  return [
+    '# ' + state.title + '设计规格',
+    '设计版本：' + state.designVersion,
+    '需求基线：' + state.baseline,
+    '交付形态：' + state.idea.deliverable,
+    '',
+    '## 产品目标',
+    a.goals,
+    '',
+    '## 用户角色',
+    a.roles,
+    '',
+    '## 功能需求',
+    reqText,
+    '',
+    '## 技术方案与约束',
+    a.tech + ' ' + state.idea.constraints,
+    '',
+    '## 模块设计',
+    modText,
+    '',
+    '## 接口契约',
+    a.interfaces,
+    '',
+    '## 数据模型与不变量',
+    a.dataModel,
+    '',
+    '## 异常与失败处理',
+    a.exceptions,
+    '',
+    '## 验收标准',
+    acText,
+    '',
+    '## 待确认假设',
+    a.openAssumptions + ' 方案决策：' + state.decision.outcome + '；条件：' + (state.decision.conditions.join('；') || '无') + '；变更规则：' + state.changeRule + '。',
+    ''
+  ].join('\n');
+}
+
+// ---------- UI ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+let state = null, view = 'overview', selectedStage = 'idea', toastTimer;
+const STORE = 'se-workflow-classroom1-v1';
+
+function toast(msg){ const el=$('#toast'); el.textContent=msg; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.hidden=true,2600); }
+function readInput(){
+  return {
+    sample: $('#sample-select').value,
+    type: $('#project-type').value,
+    title: $('#idea-title').value.trim(),
+    problem: $('#idea-problem').value.trim(),
+    users: $('#idea-users').value.trim(),
+    constraints: $('#idea-constraints').value.trim()
+  };
+}
+function fillInput(cfg){
+  $('#sample-select').value = cfg.sample || 'campus';
+  $('#project-type').value = cfg.type || 'standard';
+  $('#idea-title').value = cfg.title;
+  $('#idea-problem').value = cfg.problem;
+  $('#idea-users').value = cfg.users;
+  $('#idea-constraints').value = cfg.constraints;
+}
+function generate(save=true){
+  const cfg=readInput();
+  try{ state=createCase(cfg); }catch(e){ $('#input-error').hidden=false; $('#input-error').textContent=e.message; return; }
+  $('#input-error').hidden=true;
+  selectedStage=state.stage;
+  if(save) localStorage.setItem(STORE,JSON.stringify({cfg,state}));
+  render(); toast('已生成：'+state.title+'（'+PROJECT_TYPES[state.type].label+'）');
+}
+function render(){
+  if(!state)return;
+  const cfg=PROJECT_TYPES[state.type]||PROJECT_TYPES.standard;
+  $('#project-title').textContent=state.title;
+  $('#plan-status').textContent='当前阶段 · '+STAGES.find(s=>s.id===state.stage).name;
+  $('#run-version').textContent=state.baseline;
+  $('#pipeline').innerHTML=STAGES.map((s,i)=>{
+    const off=!cfg.stages.includes(s.id);
+    return '<button class="c1-stage'+(selectedStage===s.id?' selected':'')+(off?' off':'')+'" data-stage="'+s.id+'"><small>0'+(i+1)+'</small><strong>'+esc(s.name)+'</strong><em>'+esc(s.gate)+'</em></button>'+(i<STAGES.length-1?'<span class="c1-arrow">→</span>':'');
+  }).join('');
+  document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{selectedStage=b.dataset.stage;render();});
+  const gates=allGates(state), passed=gates.filter(g=>g.passed).length;
+  $('#nav-gate-count').textContent=passed+'/'+gates.length;
+  $('#metrics').innerHTML=[
+    ['阶段',STAGES.findIndex(s=>s.id===state.stage)+1+' / '+cfg.stages.length],
+    ['阶段门',passed+' / '+gates.length],
+    ['需求条目',state.requirements.length],
+    ['观测事件',state.events.length]
+  ].map(([k,v])=>'<div class="metric"><div class="metric-top">'+k+'</div><div class="metric-value">'+esc(v)+'</div></div>').join('');
+  $('#validation-label').textContent=passed===gates.length?'全部阶段门通过 · 可导出交接':'阶段门未全部通过 · 请补齐证据';
+  $('#view-content').innerHTML=view==='overview'?renderOverview():view==='gates'?renderGates():view==='trace'?renderTrace():view==='events'?renderEvents():view==='config'?renderConfig():renderSpec();
+  bindView();
+}
+function renderOverview(){
+  const s=STAGES.find(x=>x.id===selectedStage)||STAGES[0];
+  const g=gateReport(state,s.gate);
+  const handoffReady=allGates(state).every(x=>x.passed);
+  return '<div class="c1-grid">'
+    +'<div class="c1-card"><span class="c1-kicker">当前阶段</span><h3>'+esc(s.name)+'</h3><p><b>核心问题：</b>'+esc(s.question)+'<br><b>产出：</b>'+esc(s.output)+'<br><b>责任：</b>'+esc(s.owner)+'</p></div>'
+    +'<div class="c1-card"><span class="c1-kicker">讨论与共识</span><h3>收敛机制</h3><p>'+esc(state.brief.conclusion)+'<br>反对意见：'+esc(state.brief.objections.map(o=>o.text).join('；'))+'</p></div>'
+    +'<div class="c1-card"><span class="c1-kicker">人类决策</span><h3>'+esc(state.decision.outcome||'待决策')+'</h3><p>'+esc(state.decision.owner||'尚未指定决策人')+'｜'+(state.decision.due||'截止待定')+'<br>条件：'+esc(state.decision.conditions.join('；')||'无')+'</p></div>'
+    +'</div>'
+    +'<div class="c1-loops">'+LOOPS.map(l=>'<div class="c1-loop"><b>'+esc(l.name)+'</b><br>触发：'+esc(l.trigger)+'<br>回到：'+esc(l.back)+'<br>结束：'+esc(l.end)+'</div>').join('')+'</div>'
+    +'<div class="c1-note">当前门 <b>'+esc(g.id)+'</b>：'+g.checked+'/'+g.total+' 项证据满足。'+esc(g.passed?'可以进入下一阶段。':'未满足项见“阶段门”视图。')+'</div>'
+    +'<div class="c1-handoff"><b>与课堂作业 2 的交接：</b>'+(handoffReady?'阶段门已全部通过，可在“设计规格”视图导出 Markdown，导入序流作业 2 的规格编辑器。':'先补齐阶段门证据，再导出设计规格；基线 '+esc(state.baseline)+' 只在人工确认后冻结。')+'</div>';
+}
+function renderGates(){
+  return '<div style="height:12px"></div>'+allGates(state).map(g=>
+    '<div class="c1-gate"><div class="c1-gate-head"><span>'+esc(g.name)+'</span><span class="c1-state '+(g.passed?'c1-pass':'c1-block')+'">'+(g.passed?'通过':'待补证据')+' '+g.checked+'/'+g.total+'</span></div>'
+    +'<div class="c1-items">'+g.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('');
+}
+function renderTrace(){
+  return '<div class="view-scroll" style="height:auto"><table class="task-table"><thead><tr><th>Idea</th><th>Issue</th><th>Proposal</th><th>Approval</th><th>Requirement</th><th>Acceptance</th><th>状态</th></tr></thead><tbody>'
+    +state.trace.map(t=>'<tr><td class="mono">'+esc(t.idea)+'</td><td class="mono">'+esc(t.issue)+'</td><td class="mono">'+esc(t.proposal)+'</td><td class="mono">'+esc(t.approval)+'</td><td class="mono">'+esc(t.requirement)+'</td><td class="mono">'+esc(t.acceptance)+'</td><td><span class="state-label '+(t.status==='已基线'?'done':'')+'">'+esc(t.status)+'</span></td></tr>').join('')
+    +'</tbody></table></div>';
+}
+function renderEvents(){
+  return '<div class="c1-events">'+state.events.map(e=>
+    '<div class="c1-event"><b>'+esc(e.action)+'</b> <code>'+esc(e.eventId)+'</code> · '+esc(e.itemId)+' · '+esc(e.stage)+' · '+esc(e.from)+' → '+esc(e.to)+'<br>'+esc(e.ts)+' ｜ '+esc(e.actor)+(e.gate?' ｜ '+esc(e.gate)+' '+esc(e.result||''):'')+'</div>').join('')+'</div>';
+}
+function renderConfig(){
+  const cfg=PROJECT_TYPES[state.type];
+  const json=JSON.stringify({type:state.type,stages:cfg.stages,gates:cfg.gates,maxRounds:cfg.maxRounds,reviewMode:cfg.review,baseline:cfg.baseline},null,2);
+  return '<div style="padding:14px 18px"><pre class="c1-spec" style="max-height:260px">'+esc(json)+'</pre>'
+    +'<div class="c1-note" style="margin:12px 0 0">项目类型在左侧切换；不同裁剪决定启用阶段、门、讨论轮次与基线策略。该 JSON 可作为作业 2 执行引擎的流程参数。</div></div>';
+}
+function renderSpec(){
+  const text=toDesignSpec(state);
+  return '<div class="c1-actions" style="border-top:0"><button class="button secondary" id="copy-spec">复制 Markdown</button><button class="button secondary" id="download-spec">下载 .md</button></div>'
+    +'<div style="padding:0 18px 18px"><pre class="c1-spec" id="spec-text">'+esc(text)+'</pre></div>';
+}
+function bindView(){
+  const specText=()=>toDesignSpec(state);
+  const copy=$('#copy-spec'); if(copy)copy.onclick=()=>{navigator.clipboard.writeText(specText()).then(()=>toast('设计规格已复制，可粘贴到作业 2 的规格编辑器'));};
+  const dl=$('#download-spec'); if(dl)dl.onclick=()=>{
+    const blob=new Blob([specText()],{type:'text/markdown;charset=utf-8'}), a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=state.title+'-设计规格.md'; a.click(); URL.revokeObjectURL(a.href);
+  };
+}
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active')); b.classList.add('active'); view=b.dataset.nav;
+  document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x.dataset.view===view||(view!=='overview'&&view!=='gates'&&x.dataset.view==='overview'&&false)));
+  render();
+});
+document.querySelectorAll('.mode-switch button').forEach(b=>b.onclick=()=>{
+  view=b.dataset.view; document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x===b));
+  document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===view)); render();
+});
+$('#sample-select').onchange=e=>{
+  const base=SAMPLE_IDEAS[e.target.value]; $('#project-type').value=base.type; fillInput({...base,sample:e.target.value});
+};
+$('#generate-button').onclick=()=>generate();
+$('#advance-button').onclick=()=>{ if(!state)return generate(false); const r=advance(state); state=r.state; selectedStage=state.stage; localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state})); render(); toast(r.message); };
+$('#reset-button').onclick=()=>{ fillInput({...SAMPLE_IDEAS.campus,sample:'campus'}); generate(); };
+const download=(text,name)=>{const blob=new Blob([text],{type:'text/markdown;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);};
+$('#export-spec').onclick=()=>{ if(!state)return toast('请先生成案例'); download(toDesignSpec(state),state.title+'-设计规格.md'); toast('已导出；可直接导入课堂作业 2'); };
+$('#handoff-button').onclick=()=>{ if(!state)return toast('请先生成案例'); download(toDesignSpec(state),state.title+'-设计规格.md'); toast('已下载设计规格，打开 ../dist/index.html 导入即可接力作业 2'); };
+try{
+  const saved=JSON.parse(localStorage.getItem(STORE)||'null');
+  if(saved?.state?.idea){ fillInput(saved.cfg||saved.state.idea); state=saved.state; }
+}catch(e){ /* ignore corrupted local state */ }
+if(!state) fillInput({...SAMPLE_IDEAS.campus,sample:'campus'});
+render();
+</script>
+</body>
+</html>

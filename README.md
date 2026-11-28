@@ -1,7 +1,14 @@
-# 序流：设计规格到开发任务与编排工作台 v3.2
+# 序流：从想法到开发任务的工作台 v3.3
 
-当前交付课堂作业 2：产品 Design Spec → PM 任务候选 → 程序校验 → 依赖与资源排程 → 可视化、调整及导出。
-后续再接入想法讨论、建设方案、独立评价与需求确认。设计保留需求基线、版本和 R/M/AC 编号。
+课堂作业 1（想法 → 需求）与课堂作业 2（设计规格 → 任务编排）已串联：作业 1 导出的设计规格可直接导入作业 2 的规格编辑器。
+作业 1 提供五阶段、G1–G4/EX 阶段门、三条反馈回路、唯一决策人与观测事件；作业 2 提供 PM 候选、程序校验、依赖与资源排程、可视化与导出。
+设计保留需求基线、版本和 R/M/AC 编号。**两阶段均为规则演示与人工审批，不代表目标产品已实现或通过测试。**
+
+## 课堂作业 1（上游）
+- 离线原型：双击 `classroom1/offline.html`（无需 Node/模型/联网）。
+- 设计说明与验收：`docs/课堂作业1-想法到需求-验收.md`。
+- 可复现验证：`npm run verify:classroom1`，产物写入 `.orchestrator/classroom1-demo/`。
+- 交接演示：在作业 1 的“设计规格”页下载 Markdown → 打开 `dist/index.html` 导入 → 规则引擎生成任务。
 
 ## 直接运行
 离线查看：双击 offline.html 或 启动原型.cmd，无需 Node.js、模型或联网。离线版明确使用规则演示。
@@ -33,11 +40,14 @@ API：POST /api/plans/generate，输入 {specText,config}；成功 201 返回 {p
 
 ## 验证与演示
 npm test
+npm run verify:classroom1
 npm run verify:classroom2
 npm run build:offline
+npm run build:classroom1
 
+verify:classroom1 验证作业 1 的阶段门、需求基线与“导出规格 → 作业 2 解析/编排”的完整交接。
 verify:classroom2 生成两类产品的 JSON 计划、Mermaid 图和汇总，保存于 .orchestrator/classroom2-demo/。
-完整演示与验收步骤、对外部项目的实跑记录见 docs/课堂作业2验收.md。
+完整演示与验收步骤见 docs/课堂作业1-想法到需求-验收.md 与 docs/课堂作业2验收.md。
 
 ## 实现边界
 - 真实模型目前用于规格审查和 PM 任务分解；角色卡片表示任务分配，不代表已启动多个自治编码 Agent。
@@ -49,6 +59,10 @@ verify:classroom2 生成两类产品的 JSON 计划、Mermaid 图和汇总，保
 - 暂停验证运行会在当前命令完成后停止后续派发，不强行中断在途命令。
 
 ## 文件
+classroom1/engine.mjs：作业 1 五阶段、阶段门、需求追踪与设计规格导出（纯逻辑，浏览器/测试共用）。
+classroom1/index.template.html、build-classroom1.mjs：作业 1 界面模板与单文件离线构建。
+classroom1/offline.html：作业 1 离线原型（双击即用）。
+scripts/verify-classroom1.mjs、tests/classroom1.test.mjs：作业 1 验证与单元测试。
 dist/design.mjs：结构化设计、模块规则与候选任务契约。
 dist/engine.mjs：规格解析、计划装配、依赖校验、关键路径和资源排程。
 server/model.mjs：模型配置、规格审查、真实 PM、一次修复与拒绝机制。
