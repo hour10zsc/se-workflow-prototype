@@ -145,23 +145,26 @@ async function handleApi(req, res, pathname, url) {
     const [,runId,action] = actionMatch;
     const run = store.getRun(runId);
     if (!run) { json(res,404,{ error:'运行不存在' }); return true; }
-    if (action === 'start') {
-      if (!['ready','paused'].includes(run.status)) { json(res,409,{ error:`当前状态不能启动：${run.status}` }); return true; }
-      executeRun(runId).catch(() => {});
-    } else if (action === 'pause') {
+    if (action === 'start' || action === 'resume') {
+      const allowed = action === 'start' ? ['ready','paused'] : ['paused'];
+      if (!allowed.includes(run.status)) { json(res,409,{ error:`当前状态不能${action === 'start' ? '启动' : '继续'}：${run.status}` }); return true; }
+      const control = controls.get(runId);
+      if (control?.active) {
+        control.paused = false;
+        store.setRunStatus(runId,'running');
+        broadcast(runId,{ type:'run.resumed', run:store.getRun(runId) });
+        if (control.resume) { const resume = control.resume; control.resume = null; resume(); }
+      } else {
+        if (control) { control.paused = false; control.resume = null; }
+        executeRun(runId).catch(() => {});
+      }
+    } else {
+      if (run.status !== 'running') { json(res,409,{ error:`当前状态不能暂停：${run.status}` }); return true; }
       const control = controls.get(runId) || { paused:false };
       control.paused = true;
       controls.set(runId, control);
       store.setRunStatus(runId,'paused');
       broadcast(runId,{ type:'run.paused', run:store.getRun(runId) });
-    } else if (action === 'resume') {
-      const control = controls.get(runId);
-      if (control) {
-        control.paused = false;
-        if (control.resume) { control.resume(); control.resume = null; }
-      } else {
-        executeRun(runId).catch(() => {});
-      }
     }
     json(res,200,store.getRun(runId));
     return true;
@@ -192,6 +195,16 @@ const server = http.createServer(async (req, res) => {
     const requestUrl = new URL(req.url, 'http://localhost');
     const pathname = decodeURIComponent(requestUrl.pathname);
     if (pathname.startsWith('/api/')) {
+      const origin = new URL('http://' + (req.headers.host || 'invalid'));
+      if (!['127.0.0.1','localhost','[::1]'].includes(origin.hostname)) {
+        json(res,403,{error:'仅允许本机地址访问 API'}); return;
+      }
+      if (req.headers.origin && req.headers.origin !== origin.origin) {
+        json(res,403,{error:'禁止跨站访问本机 API'}); return;
+      }
+      if (req.method === 'POST' && (req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
+        json(res,415,{error:'API 请求必须使用 application/json'}); return;
+      }
       const handled = await handleApi(req, res, pathname, requestUrl);
       if (handled) return;
       json(res,404,{ error:'API 不存在' });
@@ -209,9 +222,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const port = Number(process.env.PORT) || 4173;
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Local: http://127.0.0.1:${server.address().port}`);
-  console.log(`Data: ${path.join(dataDir,'orchestrator.sqlite')}`);
-});
+export { server, store };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT) || 4173;
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`Local: http://127.0.0.1:${server.address().port}`);
+    console.log(`Data: ${path.join(dataDir,'orchestrator.sqlite')}`);
+  });
+}
 

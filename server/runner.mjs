@@ -28,7 +28,7 @@ export function validateCommand(command) {
 function cleanEnv() {
   const env = { ...process.env };
   for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_CONFIG_') || key === 'GIT_DIR' || key === 'GIT_WORK_TREE') delete env[key];
+    if (key.startsWith('GIT_CONFIG_') || key === 'GIT_DIR' || key === 'GIT_WORK_TREE' || key === 'NODE_TEST_CONTEXT') delete env[key];
   }
   env.GIT_CONFIG_COUNT = '0';
   env.GIT_TERMINAL_PROMPT = '0';

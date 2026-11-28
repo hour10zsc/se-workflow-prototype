@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { Readable, Writable } from 'node:stream';
+import { randomUUID } from 'node:crypto';
 import { OrchestratorStore } from '../server/db.mjs';
 import { validateCommand, createIsolatedWorktree } from '../server/runner.mjs';
 
@@ -54,4 +56,82 @@ test('isolated Git worktree is created from committed base revision', async () =
   assert.equal(result.baseCommit.length, 40);
   assert.ok(existsSync(path.join(worktreePath,'README.md')));
   assert.equal(readFileSync(path.join(worktreePath,'README.md'),'utf8').trim(),'base');
+});
+
+async function apiFixture(t) {
+  const root = mkdtempSync(path.join(tmpdir(), 'orch-api-test-'));
+  const workspacePath = path.join(root, 'workspace');
+  mkdirSync(workspacePath);
+  writeFileSync(path.join(workspacePath, 'slow.test.mjs'), "import test from 'node:test';\ntest('verification fixture', async () => { await new Promise(resolve => setTimeout(resolve, 600)); });\n");
+  const previousDataDir = process.env.ORCH_DATA_DIR;
+  let service;
+  try {
+    process.env.ORCH_DATA_DIR = path.join(root,'data');
+    service = await import('../server.mjs?fixture=' + randomUUID());
+  } finally {
+    if (previousDataDir === undefined) delete process.env.ORCH_DATA_DIR;
+    else process.env.ORCH_DATA_DIR = previousDataDir;
+  }
+  const {server,store} = service;
+  const workspace = store.createWorkspace({name:'API fixture',rootPath:workspacePath});
+  const design = store.createDesign({title:'API fixture',plan:{tasks:[]}});
+  store.approveDesign(design.id);
+  const makeRun = () => store.createRun({
+    designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:workspacePath,
+    nodes:[{name:'Slow test',kind:'tool',command:'node --test slow.test.mjs'},{name:'Syntax check',kind:'tool',command:'node --check slow.test.mjs'}],
+  });
+  const run=makeRun(),readyRun=makeRun();
+  const request = (route,body,headers={}) => new Promise((resolve,reject) => {
+    const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);
+    req.url=route;req.method=body===undefined?'GET':'POST';
+    req.headers={host:'127.0.0.1:4173',...(body===undefined?{}:{'content-type':'application/json'})};
+    for(const [key,value] of Object.entries(headers)) req.headers[key.toLowerCase()]=value;
+    const chunks=[];
+    const res=new Writable({write(chunk,encoding,callback){chunks.push(Buffer.from(chunk));callback();}});
+    res.statusCode=200;
+    res.writeHead=(status,responseHeaders)=>{res.statusCode=status;res.headers=responseHeaders;return res;};
+    res.on('error',reject);
+    res.on('finish',()=>{try{resolve({status:res.statusCode,data:JSON.parse(Buffer.concat(chunks).toString())});}catch(error){reject(error);}});
+    server.emit('request',req,res);
+  });
+  const wait = async predicate => {
+    const deadline=Date.now()+5000;
+    do{if(await predicate())return;await new Promise(resolve=>setTimeout(resolve,30));}while(Date.now()<deadline);
+    throw new Error('Run did not reach the expected state');
+  };
+  t.after(async()=>{
+    if(store.getRun(run.id).status==='paused')await request('/api/runs/'+run.id+'/resume',{});
+    await wait(()=>!['running','paused'].includes(store.getRun(run.id).status));
+    store.close();
+  });
+  return {request,wait,run,readyRun};
+}
+
+test('API rejects cross-origin writes, simple-form writes and foreign Host headers', async t => {
+  const {request}=await apiFixture(t);
+  const initial=await request('/api/model/status');
+  assert.equal((await request('/api/model/config',{provider:'untrusted-origin'},{Origin:'https://untrusted.invalid'})).status,403);
+  assert.equal((await request('/api/model/status')).data.provider,initial.data.provider);
+  assert.equal((await request('/api/model/config',{provider:'simple-form'},{'Content-Type':'text/plain'})).status,415);
+  assert.equal((await request('/api/health',undefined,{Host:'untrusted.invalid'})).status,403);
+  assert.equal((await request('/api/model/config',{model:'fixture-model'})).status,200);
+});
+
+test('API restarts paused runs and rejects invalid lifecycle transitions', async t => {
+  const {request,wait,run,readyRun}=await apiFixture(t);
+  const route='/api/runs/'+run.id;
+  assert.equal((await request(route+'/start',{})).status,200);
+  await wait(async()=>(await request(route)).data.nodes[0].status==='running');
+  assert.equal((await request(route+'/pause',{})).status,200);
+  await wait(async()=>{
+    const state=(await request(route)).data;
+    return state.status==='paused'&&state.nodes[0].status==='succeeded'&&state.nodes[1].status==='pending';
+  });
+  assert.equal((await request(route+'/start',{})).status,200);
+  await wait(async()=>(await request(route)).data.status==='succeeded');
+  const completed=(await request(route)).data;
+  assert.ok(completed.nodes.every(node=>node.status==='succeeded'&&node.exitCode===0));
+  assert.match(completed.nodes[0].stdout,/verification fixture/);
+  for(const action of ['start','pause','resume'])assert.equal((await request(route+'/'+action,{})).status,409);
+  for(const action of ['pause','resume'])assert.equal((await request('/api/runs/'+readyRun.id+'/'+action,{})).status,409);
 });
