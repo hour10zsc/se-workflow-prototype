@@ -1,3 +1,4 @@
+import { parseSpec, planFromCandidate, schedule } from '../dist/engine.mjs';
 const runtimeModel = {
   provider: process.env.MODEL_PROVIDER || 'deepseek',
   baseUrl: process.env.MODEL_BASE_URL || 'https://api.deepseek.com',
@@ -79,4 +80,31 @@ export async function reviewSpec(specText) {
     raw: String(content).slice(0,10000),
     status: modelStatus(),
   };
+}
+
+export async function generateModelPlan(specText, config = {}) {
+  const spec = parseSpec(specText);
+  if(spec.quality.score<80){
+    const error=new Error('设计规格尚未达到生成门槛：'+spec.quality.missing.join('、'));
+    error.statusCode=422;error.issues=spec.quality.missing;throw error;
+  }
+  if(!runtimeModel.apiKey){const error=new Error('未配置 PM 模型，请先设置模型 API；也可明确选择规则演示模式');error.statusCode=409;throw error;}
+  const state=modelStatus();
+  const messages=[
+    {role:'system',content:'你是通用软件开发 PM。依据本次设计提出任务，不增加未要求的前端、服务或数据库。仅返回 JSON 对象 {"tasks":[任务]}。每项任务必须含 id(T+数字)、title、description(写清具体动作)、kind(design/backend/frontend/feature/qa/review/release)、deps(任务编号数组)、hours(正数)、requirementIds(输入中的 R 编号数组)、moduleIds(输入中的 M 编号数组)、deliverable、acceptance(可验证标准字符串或数组)、rationale。每个需求和模块必须由 feature/backend/frontend 实现任务覆盖；QA、设计和交付任务不能代替实现。任务之间是 DAG。CLI 没有 frontend 任务。不要计算时间排程，由程序校验与调度。'},
+    {role:'user',content:JSON.stringify({design:spec.original,projectKind:spec.design.projectKind,modules:spec.design.modules,requirements:spec.requirements.map(r=>({id:r.id,title:r.title,dependencies:r.dependencies})),config})}
+  ];
+  let raw='',candidate=null,issues=[];
+  for(let attempt=1;attempt<=2;attempt++){
+    raw=await chat(messages,6000);
+    try{
+      candidate=extractJson(raw);
+      const plan=planFromCandidate(spec,candidate,config,{provider:state.provider,model:state.model,attempts:attempt,generatedAt:new Date().toISOString()});
+      return {plan,planning:schedule(plan.tasks,plan.config.concurrency)};
+    }catch(error){
+      issues=error.issues||[error.message];
+      if(attempt===2){const failed=new Error('PM 输出未通过校验：'+issues.join('；'));failed.statusCode=422;failed.issues=issues;failed.candidate=candidate;throw failed;}
+      messages.push({role:'assistant',content:raw},{role:'user',content:'程序校验失败：'+JSON.stringify(issues)+'。保持原设计边界，只返回修正后的完整任务 JSON。'});
+    }
+  }
 }

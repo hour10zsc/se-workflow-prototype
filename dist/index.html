@@ -33,13 +33,14 @@
       <div class="workbench">
         <section class="spec-panel" aria-label="设计规格与配置">
           <div class="panel-heading"><h2><span data-icon="document"></span>设计规格</h2><span class="small-tag">INPUT</span></div>
-          <label class="field-label" for="sample-select">产品案例</label><div class="select-wrap"><select id="sample-select"><option value="social">轻聊 · 即时通讯产品</option><option value="notes">拾光 · 内容分享社区</option><option value="custom">自定义产品规格</option></select></div>
+          <label class="field-label" for="sample-select">产品案例</label><div class="select-wrap"><select id="sample-select"><option value="campus">校园实验室预约 · 完整 Web 设计</option><option value="cli">CSV 去重工具 · 完整 CLI 设计</option><option value="social">轻聊 · 即时通讯产品</option><option value="notes">拾光 · 内容分享社区</option><option value="custom">自定义产品规格</option></select></div>
           <div class="editor-heading"><label class="field-label" for="spec-editor">规格正文</label><label class="upload-link" for="file-input"><span data-icon="upload"></span>导入文件<input type="file" id="file-input" accept=".md,.txt,.docx" hidden></label></div>
           <textarea id="spec-editor" spellcheck="false" aria-label="产品设计规格正文"></textarea><div class="editor-footer"><span>TXT / Markdown / DOCX</span><span id="char-count"></span></div>
           <div class="config-heading"><h3><span data-icon="settings"></span>流程配置</h3><span>可定制</span></div>
           <div class="config-grid"><label class="field-label">任务粒度<select id="granularity"><option value="coarse">模块级</option><option value="standard" selected>开发任务级</option><option value="fine">详细任务级</option></select></label><label class="field-label">流程模板<select id="template"><option value="parallel">依赖驱动并行</option><option value="serial">顺序交付</option></select></label><label class="field-label">并发上限<select id="concurrency"><option value="1">1 个任务</option><option value="2">2 个任务</option><option value="3" selected>3 个任务</option><option value="4">4 个任务</option><option value="6">6 个任务</option></select></label><label class="field-label">质量策略<select id="quality"><option value="standard">标准验收</option><option value="strict">增加质量复核</option></select></label></div>
+          <label class="field-label pm-mode-field">任务生成方式<select id="pm-mode"><option value="rule">规则演示 · 不调用模型</option><option value="model">真实 PM 模型 · 本机服务</option></select></label>
           <button class="button primary generate-button" id="generate-button"><span data-icon="sparkles"></span>生成任务与编排<span>→</span></button>
-          <p class="engine-note">规则引擎模拟多 Agent；设计态可编辑，执行态使用冻结快照，不调用真实模型。</p>
+          <p class="engine-note" id="pm-note">规则演示根据模块与契约拆分；连接本机模型 API 后可选择真实 PM。结构检查不等于设计正确性。</p>
           <div id="input-error" class="error-box" role="alert" hidden></div>
         </section>
         <section class="result-panel" aria-label="编排结果">

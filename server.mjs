@@ -1,3 +1,4 @@
+import { parseSpec, planFromCandidate } from './dist/engine.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { OrchestratorStore } from './server/db.mjs';
 import { validateCommand, runCommand, createIsolatedWorktree } from './server/runner.mjs';
-import { configureModel, modelStatus, reviewSpec, testModel } from './server/model.mjs';
+import { configureModel, modelStatus, reviewSpec, testModel, generateModelPlan } from './server/model.mjs';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const staticRoot = path.join(projectRoot, 'dist');
@@ -84,10 +85,17 @@ async function executeRun(runId) {
 }
 
 async function handleApi(req, res, pathname, url) {
-  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.1.0', database:path.join(dataDir,'orchestrator.sqlite') }); return true; }
+  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.2.0', database:path.join(dataDir,'orchestrator.sqlite') }); return true; }
   if (pathname === '/api/model/status' && req.method === 'GET') { json(res, 200, modelStatus()); return true; }
   if (pathname === '/api/model/config' && req.method === 'POST') { json(res, 200, configureModel(await readJson(req))); return true; }
   if (pathname === '/api/model/test' && req.method === 'POST') { json(res, 200, await testModel()); return true; }
+  if (pathname === '/api/plans/generate' && req.method === 'POST') {
+    const body=await readJson(req);
+    const result=await generateModelPlan(body.specText||'',body.config||{});
+    const design=store.createDesign({title:result.plan.title,revision:1,spec:result.plan.spec,plan:result.plan,schedule:result.planning});
+    store.audit(null,'plan.generated',{designId:design.id,mode:'model',model:result.plan.generation.model});
+    json(res,201,{...result,designId:design.id});return true;
+  }
   if (pathname === '/api/model/review-spec' && req.method === 'POST') {
     const body = await readJson(req);
     json(res, 200, await reviewSpec(body.specText || ''));
@@ -105,7 +113,16 @@ async function handleApi(req, res, pathname, url) {
 
   if (pathname === '/api/designs' && req.method === 'POST') { json(res, 201, store.createDesign(await readJson(req))); return true; }
   const approveMatch = pathname.match(/^\/api\/designs\/([^/]+)\/approve$/);
-  if (approveMatch && req.method === 'POST') { json(res, 200, store.approveDesign(approveMatch[1])); return true; }
+  if (approveMatch && req.method === 'POST') {
+    const design=store.getDesign(approveMatch[1]);
+    if(!design){json(res,404,{error:'设计不存在'});return true;}
+    try{
+      const spec=parseSpec(design.spec?.original||design.plan?.spec?.original||'');
+      if(spec.quality.score<80)throw new Error('设计结构尚未就绪：'+spec.quality.missing.join('、'));
+      planFromCandidate(spec,{tasks:design.plan?.tasks},design.plan?.config||{});
+    }catch(error){error.statusCode=422;throw error;}
+    json(res,200,store.approveDesign(approveMatch[1]));return true;
+  }
   const designMatch = pathname.match(/^\/api\/designs\/([^/]+)$/);
   if (designMatch && req.method === 'GET') {
     const item = store.getDesign(designMatch[1]);
@@ -217,7 +234,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type':types[path.extname(candidate)] || 'application/octet-stream', 'Cache-Control':'no-store' });
     res.end(data);
   } catch (error) {
-    if (req.url?.startsWith('/api/')) json(res,400,{ error:error.message });
+    if (req.url?.startsWith('/api/')) json(res,error.statusCode||400,{ error:error.message, ...(error.issues?{issues:error.issues}:{}) });
     else res.writeHead(404).end('Not found');
   }
 });

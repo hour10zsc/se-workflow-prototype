@@ -25,15 +25,15 @@ const paths = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.document}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
-const STORE = 'se-workflow-prototype-v4';
+const STORE = 'se-workflow-prototype-v5';
 let plan, planning, execution = null;
 let mode = 'design', view = 'gates', zoom = 1, timer = null, toastTimer, lastFocus;
 let search = '', roleFilter = '';
 let selectedTaskId = '', selectedRequirementId = '', selectedAgentId = '';
-let draftTitle = SAMPLES.social.title, baseline = '', restored = false;
+let draftTitle = SAMPLES.campus.title, baseline = '', restored = false;
 const kindColors = { design:['#f0ecf7','#a08eb6'], backend:['#edf5ef','#7ba28b'], frontend:['#edf2f9','#8b9fba'], qa:['#faf3e5','#b6a06b'], review:['#faf3e5','#b6a06b'], release:['#eff5e8','#91a576'], feature:['#edf5ef','#7ba28b'] };
 const getConfig = () => Object.fromEntries(Object.keys(DEFAULT_CONFIG).map(key => [key, key === 'concurrency' ? Number($('#'+key).value) : $('#'+key).value]));
-const fingerprint = () => JSON.stringify([$('#spec-editor').value, getConfig()]);
+const fingerprint = () => JSON.stringify([$('#spec-editor').value, getConfig(), $('#pm-mode').value]);
 const applyConfig = config => { for (const key of Object.keys(DEFAULT_CONFIG)) $('#'+key).value = config[key] ?? DEFAULT_CONFIG[key]; };
 const currentPlan = () => mode === 'execution' && execution ? execution.plan : plan;
 const currentSchedule = () => mode === 'execution' && execution ? execution.planning : planning;
@@ -46,7 +46,7 @@ function gateState(source = currentPlan(), run = execution) {
   const evidenceReady = source.tasks.filter(task => (task.evidence || []).length > 0).length;
   const acceptedEvidence = source.tasks.filter(task => task.evidenceStatus === 'verified').length;
   return [
-    { id:'G1', name:'规格门', status: quality >= 80 ? 'passed' : 'blocked', detail:`规格完整度 ${quality}% · ${source.spec.requirements.length} 项需求` },
+    { id:'G1', name:'规格门', status: quality >= 80 ? 'passed' : 'blocked', detail:`设计结构检查 ${quality}% · ${source.spec.requirements.length} 项需求` },
     { id:'G2', name:'设计确认', status: source.designApproved ? 'passed' : quality >= 80 ? 'pending' : 'blocked', detail:source.designApproved ? `已由人类确认 · ${new Date(source.designApprovedAt).toLocaleString()}` : '需要人类负责人确认设计范围与任务计划' },
     { id:'G3', name:'执行冻结', status: run ? 'passed' : 'pending', detail: run ? `${run.id} 使用设计修订 D${run.designRevision}` : '发布执行时生成只读快照' },
     { id:'G4', name:'验收证据', status: run?.status === 'completed' ? (acceptedEvidence === source.tasks.length ? 'passed' : 'conditional') : 'pending', detail:`已验证证据 ${acceptedEvidence}/${source.tasks.length} · 已提交证据 ${evidenceReady}/${source.tasks.length}` },
@@ -99,7 +99,7 @@ function updateDirty() {
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ schemaVersion:3, plan, planning, execution, mode, view, selectedTaskId, selectedRequirementId, selectedAgentId, draft:$('#spec-editor').value, config:getConfig(), sample:$('#sample-select').value, draftTitle, baseline }));
+    localStorage.setItem(STORE, JSON.stringify({ schemaVersion:4, pmMode:$('#pm-mode').value, plan, planning, execution, mode, view, selectedTaskId, selectedRequirementId, selectedAgentId, draft:$('#spec-editor').value, config:getConfig(), sample:$('#sample-select').value, draftTitle, baseline }));
     $('#save-label').textContent = mode === 'design' ? '设计已保存到本机浏览器' : '执行快照已保存到本机浏览器';
   } catch { $('#save-label').textContent = '浏览器存储不可用，请导出计划保存'; }
 }
@@ -109,22 +109,38 @@ function stopSimulation(reset = true) {
   execution.status = execution.time >= execution.planning.makespan ? 'completed' : 'paused';
   if (reset) { execution.time = 0; execution.status = 'ready'; resetTaskStates(execution); }
 }
-function generate() {
-  const button = $('#generate-button');
-  $('#input-error').hidden = true;
-  try {
-    const spec = parseSpec($('#spec-editor').value, draftTitle);
-    const nextPlan = decompose(spec, getConfig());
-    const nextSchedule = schedule(nextPlan.tasks, nextPlan.config.concurrency);
-    closeTask(); stopSimulation(true);
-    ensurePlanV3(nextPlan);
-    nextPlan.designApproved = false; nextPlan.designApprovedAt = null;
-    nextPlan.designHistory = [{ revision:1, at:new Date().toISOString(), type:'generate', title:'生成初始设计', detail:`${nextPlan.tasks.length} 项任务 · ${nextSchedule.makespan} 工时`, taskCount:nextPlan.tasks.length, makespan:nextSchedule.makespan }];
-    plan = nextPlan; planning = nextSchedule; baseline = fingerprint(); zoom = 1; mode = 'design'; view = 'gates';
-    $('#char-count').textContent = `${$('#spec-editor').value.length} 字`;
-    search = ''; roleFilter = ''; selectedTaskId = ''; selectedRequirementId = ''; selectedAgentId = ''; $('#dirty-badge').hidden = true;
-    renderResult(); save(); notify(`已生成 ${plan.tasks.length} 项任务，显式建模 ${plan.agents.length} 个 Agent`);
-  } catch (e) { $('#input-error').textContent = e.message; $('#input-error').hidden = false; button.scrollIntoView({ block:'nearest' }); }
+let pmBusy=false;
+async function generate() {
+  if(pmBusy)return;
+  const button=$('#generate-button'),submitted=fingerprint(),text=$('#spec-editor').value,config=getConfig(),pmMode=$('#pm-mode').value;
+  $('#input-error').hidden=true;pmBusy=true;button.disabled=true;button.setAttribute('aria-busy','true');
+  try{
+    let nextPlan,nextSchedule;
+    if(pmMode==='model'){
+      if(location.protocol==='file:'||location.hostname.endsWith('.chatgpt.site'))throw new Error('真实 PM 需要本机服务：请运行 npm start 后打开本机网址；当前页面可使用规则演示。');
+      const response=await requestJson('/api/plans/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({specText:text,config})});
+      nextPlan=response.plan;nextSchedule=response.planning;
+    }else{
+      nextPlan=decompose(parseSpec(text,draftTitle),config);nextSchedule=schedule(nextPlan.tasks,nextPlan.config.concurrency);
+    }
+    closeTask();stopSimulation(true);ensurePlanV3(nextPlan);
+    nextPlan.designApproved=false;nextPlan.designApprovedAt=null;
+    nextPlan.designHistory=[{revision:1,at:new Date().toISOString(),type:'generate',title:'生成初始计划',detail:nextPlan.tasks.length+' 项任务 · '+nextSchedule.makespan+' 工时',taskCount:nextPlan.tasks.length,makespan:nextSchedule.makespan}];
+    plan=nextPlan;planning=nextSchedule;baseline=submitted;zoom=1;mode='design';view='gates';
+    search='';roleFilter='';selectedTaskId='';selectedRequirementId='';selectedAgentId='';
+    renderResult();updateDirty();save();
+    notify((pmMode==='model'?'真实 PM 生成并通过程序校验':'规则演示生成')+'：'+plan.tasks.length+' 项任务'+(fingerprint()!==submitted?'；输入已变化，请重新生成':''));
+  }catch(error){
+    $('#input-error').textContent=error.message;$('#input-error').hidden=false;
+    button.scrollIntoView({block:'nearest'});
+  }finally{pmBusy=false;button.disabled=false;button.removeAttribute('aria-busy');}
+}
+function designSummary() {
+  const source=currentPlan(),design=source.spec.design||{},generation=source.generation||{mode:'rule'},mods=design.modules||[],quality=source.spec.quality||{};
+  const origin=generation.mode==='model'?'真实 PM · '+(generation.model||'已配置模型'):'规则演示 · 未调用模型';
+  const checks=(quality.checks||[]).map(c=>'<li class="'+(c.passed?'passed':'missing')+'">'+(c.passed?'✓ ':'待补充：')+esc(c.name)+'</li>').join('');
+  const cards=mods.map(m=>'<article><strong>'+esc(m.id+' '+m.name)+'</strong><small>'+esc(m.type+' · '+m.requirementIds.join('、'))+'</small><p>'+esc(m.description)+'</p><code>'+esc(m.files.join('，'))+'</code><div>'+source.tasks.filter(t=>(t.moduleIds||[]).includes(m.id)).map(t=>'<button class="impact-chip" data-task="'+esc(t.id)+'">'+esc(t.id)+'</button>').join('')+'</div></article>').join('');
+  return '<section class="design-contract-card"><div class="section-kicker">DESIGN → TASK PLAN</div><h3>'+esc(origin)+'</h3><p>交付形态：'+esc(design.projectKind||'未声明')+' · 设计版本：'+esc(design.version||'待补充')+' · 模块 '+mods.length+' 个。结构检查只验证字段、引用和图，不保证业务设计正确；请在 G2 人工复核。</p><details><summary>设计结构检查 '+quality.score+'% · '+(quality.missing||[]).length+' 项待补充</summary><ul class="design-checks">'+checks+'</ul></details><div class="design-module-grid">'+(cards||'<p>尚未定义模块、文件范围和输入输出；当前仅供规则预览。</p>')+'</div></section>';
 }
 function metric(label, value, unit, name) { return `<div class="metric"><div class="metric-top">${icon(name)}${label}</div><div class="metric-value">${value}<small>${unit}</small></div></div>`; }
 function renderContextBar() {
@@ -134,7 +150,7 @@ function renderContextBar() {
       return;
     }
     const finished = execution.plan.tasks.filter(task => runtimeState(task.id) === 'done').length;
-    const stale = execution.designRevision !== plan.designRevision;
+    const stale = execution.designRevision !== plan.designRevision || execution.sourceFingerprint !== baseline;
     $('#context-bar').innerHTML = `<div class="context-item execution-context"><span>执行快照</span><strong>${esc(execution.id)}</strong><small>冻结自设计修订 D${execution.designRevision} · ${finished}/${execution.plan.tasks.length} 完成${stale ? ' · 设计态已有新版本' : ''}</small></div>`;
     return;
   }
@@ -143,7 +159,7 @@ function renderContextBar() {
   const gates = gateState(plan,null);
   const impact = plan.lastImpact ? `<div class="context-item impact-context"><span>最近变更影响</span><strong>${plan.lastImpact.downstreamCount} 个下游任务</strong><small>计划时长 ${plan.lastImpact.makespanDelta>=0?'+':''}${plan.lastImpact.makespanDelta}h${plan.lastImpact.criticalChanged?' · 关键路径变化':''}</small></div>` : '';
   const selection = selectedTaskId ? `<div class="context-item selection-context"><span>当前选中</span><strong>${esc(selectedTaskId)}</strong><small>${esc(plan.tasks.find(task=>task.id===selectedTaskId)?.title||'')}</small></div>` : '';
-  $('#context-bar').innerHTML = `<div class="context-item spec-context"><span>规格完整度</span><strong>${quality.score}%</strong><small>${quality.missing.length ? `待补充：${quality.missing.join('、')}` : '结构化要点完整'}</small></div>${channels.map(([name,value]) => `<div class="context-chip ${value ? 'filled' : ''}">${name}<b>${value}</b></div>`).join('')}<div class="context-item gate-context"><span>阶段门</span><strong>G1 ${gateLabel(gates[0].status)}</strong><small>G2 ${gateLabel(gates[1].status)} · G3 ${gateLabel(gates[2].status)}</small></div><div class="context-item agent-context"><span>Agent 模型</span><strong>${plan.agents.length}</strong><small>显式负责人 · 输入输出 · 证据链</small></div>${impact}${selection}`;
+  $('#context-bar').innerHTML = `<div class="context-item spec-context"><span>设计结构检查</span><strong>${quality.score}%</strong><small>${quality.missing.length ? `待补充：${quality.missing.join('、')}` : '结构化要点完整'}</small></div>${channels.map(([name,value]) => `<div class="context-chip ${value ? 'filled' : ''}">${name}<b>${value}</b></div>`).join('')}<div class="context-item gate-context"><span>阶段门</span><strong>G1 ${gateLabel(gates[0].status)}</strong><small>G2 ${gateLabel(gates[1].status)} · G3 ${gateLabel(gates[2].status)}</small></div><div class="context-item agent-context"><span>Agent 模型</span><strong>${plan.agents.length}</strong><small>显式负责人 · 输入输出 · 证据链</small></div>${impact}${selection}`;
 }
 function renderResult() {
   const sourcePlan = currentPlan();
@@ -155,7 +171,7 @@ function renderResult() {
     $('#dirty-badge').hidden = !dirty; $('#run-version').hidden = true;
     $('#simulate-label').textContent = '发布执行'; $('#simulate-button [data-icon]').innerHTML = icon('play');
     $('#metrics').innerHTML = metric('开发任务',plan.tasks.length,'项','list') + metric('显式 Agent',plan.agents.length,'个','agent') + metric('依赖关系',plan.tasks.reduce((sum,task)=>sum+task.deps.length,0),'条','link') + metric('计划时长',planning.makespan,'工时','clock');
-    $('#validation-label').textContent = `设计校验通过 · ${plan.spec.requirements.length} 项需求已结构化`;
+    $('#validation-label').textContent = (plan.generation?.mode==='model'?'真实 PM · 程序结构校验通过':'规则演示 · 未调用 PM 模型') + ' · '+plan.spec.requirements.length+' 项需求';
     $('.result-tabs [data-view="timeline"]').hidden = true;
     if (!['gates','agents','graph','list','trace'].includes(view)) view = 'gates';
   } else if (!execution) {
@@ -188,7 +204,7 @@ function renderView() {
     return;
   }
   const renderers = { gates:renderGates, agents:renderAgents, graph:renderGraph, list:renderList, timeline:renderTimeline, trace:renderTrace };
-  $('#view-content').innerHTML = (renderers[view] || renderGates)();
+  $('#view-content').innerHTML = (view==='gates'?designSummary():'') + (renderers[view] || renderGates)();
 }
 function renderGates() {
   const source=currentPlan(),gates=gateState(source,mode==='execution'?execution:null);
@@ -310,6 +326,7 @@ function applySimulation(){
 }
 function approveDesign(){
   if(mode!=='design'||!plan)return;
+  if(fingerprint()!==baseline){notify('输入或生成方式已变化，请先重新生成计划');return;}
   if((plan.spec.quality?.score??0)<80){view='gates';renderResult();notify('G1 未通过：请先补全结构化规格');return;}
   plan.designApproved=true;plan.designApprovedAt=new Date().toISOString();
   pushDesignHistory(plan,{type:'approval',title:'人类确认设计',detail:`设计修订 D${plan.designRevision} 已确认，可进入发布执行`});
@@ -318,7 +335,7 @@ function approveDesign(){
 function publishExecution(){
   if(!plan)return;
   if(fingerprint()!==baseline){notify('输入或配置已修改，请先重新生成设计计划');return;}
-  if((plan.spec.quality?.score??0)<80){mode='design';view='gates';renderResult();save();notify('G1 未通过：规格完整度不足 80%');return;}
+  if((plan.spec.quality?.score??0)<80){mode='design';view='gates';renderResult();save();notify('G1 未通过：设计结构检查不足 80%');return;}
   if(!plan.designApproved){mode='design';view='gates';renderResult();save();notify('G2 未通过：请先确认设计');return;}
   closeTask();stopSimulation(true);
   const versionNo=(execution?.versionNo||0)+1;
@@ -334,7 +351,7 @@ function toggleSimulation(){
   renderResult();
 }
 function exportPlan(){
-  const output={...plan,designSchedule:planning,executionSnapshot:execution?{id:execution.id,createdAt:execution.createdAt,designRevision:execution.designRevision,status:execution.status,time:execution.time,taskStates:execution.taskStates,plan:execution.plan,schedule:execution.planning}:null,stateModel:{designState:'editable',executionState:'frozen-snapshot',snapshotIsolation:true},prototypeNotice:'Agent 与工时为规则模拟；执行态只推进状态，不调用模型或运行真实代码。',draftHasChanges:fingerprint()!==baseline};
+  const output={...plan,designSchedule:planning,executionSnapshot:execution?{id:execution.id,createdAt:execution.createdAt,designRevision:execution.designRevision,status:execution.status,time:execution.time,taskStates:execution.taskStates,plan:execution.plan,schedule:execution.planning}:null,stateModel:{designState:'editable',executionState:'frozen-snapshot',snapshotIsolation:true},prototypeNotice:(plan.generation?.mode==='model'?'任务由真实 PM 模型生成并经程序校验。':'任务由模块规则演示生成。')+' 执行快照为状态模拟；真实验证运行需单独选择本机工作区。',draftHasChanges:fingerprint()!==baseline};
   const blob=new Blob([JSON.stringify(output,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${plan.title.replace(/[\\/:*?"<>|]/g,'_')}-任务编排-v2.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('已导出设计计划与独立执行快照');
 }
 function setModelStatus(message, kind = '') {
@@ -445,6 +462,7 @@ async function saveWorkspace(){
   }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`保存失败：${error.message}`;}
 }
 async function createRealRun(){
+  if(fingerprint()!==baseline){notify('输入已变化，请先重新生成并确认计划');return;}
   if(!plan.designApproved){notify('请先在设计态确认 G2');return;}
   const workspaceId=$('#workspace-select').value;if(!workspaceId){notify('请先保存并选择工作区');return;}
   try{
@@ -475,7 +493,7 @@ $('#file-input').addEventListener('change',async event=>{
 });
 $('#simulate-button').addEventListener('click',()=>mode==='design'?publishExecution():toggleSimulation());
 $('#reset-button').addEventListener('click',()=>{
-  closeTask();stopSimulation(true);execution=null;mode='design';$('#sample-select').value='social';$('#spec-editor').value=SAMPLES.social.text;draftTitle=SAMPLES.social.title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
+  closeTask();stopSimulation(true);execution=null;mode='design';$('#sample-select').value='campus';$('#spec-editor').value=SAMPLES.campus.text;draftTitle=SAMPLES.campus.title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
 });
 $('#drawer-backdrop').addEventListener('click',closeTask);
 $('#model-button').addEventListener('click',openModelDialog);
@@ -531,11 +549,11 @@ try{
     mode=saved.mode==='execution'&&execution?'execution':'design';
     view=mode==='execution'?(['gates','agents','graph','list','timeline','trace'].includes(saved.view)?saved.view:'timeline'):(['gates','agents','graph','list','trace'].includes(saved.view)?saved.view:'gates');
     selectedTaskId=saved.selectedTaskId||'';selectedRequirementId=saved.selectedRequirementId||'';selectedAgentId=saved.selectedAgentId||'';
-    $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline||fingerprint();restored=true;
+    $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';$('#pm-mode').value=saved.pmMode||'rule';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline||fingerprint();restored=true;
   }
 }catch{/* Fall back to the structured default sample. */}
 if(!restored){
-  $('#spec-editor').value=SAMPLES.social.text;applyConfig(DEFAULT_CONFIG);plan=decompose(parseSpec(SAMPLES.social.text),DEFAULT_CONFIG);syncAgents(plan);planning=schedule(plan.tasks,3);ensurePlanV3(plan);
+  $('#spec-editor').value=SAMPLES.campus.text;applyConfig(DEFAULT_CONFIG);plan=decompose(parseSpec(SAMPLES.campus.text),DEFAULT_CONFIG);syncAgents(plan);planning=schedule(plan.tasks,3);ensurePlanV3(plan);
   plan.designHistory=[{revision:1,at:new Date().toISOString(),type:'generate',title:'生成初始设计',detail:`${plan.tasks.length} 项任务 · ${planning.makespan} 工时`,taskCount:plan.tasks.length,makespan:planning.makespan}];
   baseline=fingerprint();
 }
@@ -543,3 +561,5 @@ renderResult();updateDirty();
 
 
 
+
+$('#pm-mode').addEventListener('change',updateDirty);
