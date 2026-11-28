@@ -107,6 +107,7 @@
     <button class="nav-item" data-nav="governance">审批与变更</button>
     <button class="nav-item" data-nav="control">闭环控制</button>
     <button class="nav-item" data-nav="trace">需求追踪</button>
+    <button class="nav-item" data-nav="clarify">待澄清清单</button>
     <button class="nav-item" data-nav="events">观测事件</button>
     <button class="nav-item" data-nav="config">流程配置</button>
     <button class="nav-item" data-nav="spec">设计规格</button>
@@ -132,6 +133,7 @@
         <button class="button primary generate-button" id="generate-button">生成案例与证据链 →</button>
         <button class="button secondary generate-button" id="advance-button" style="margin-top:8px">模拟推进一个阶段</button>
         <button class="button secondary generate-button c1-auto" id="auto-demo-button">▶ 一键自动演示全流程</button>
+        <button class="button secondary generate-button c1-auto" id="anomaly-demo-button">▶ 异常闭环演练</button>
         <button class="button secondary generate-button" id="reset-button" style="margin-top:8px">恢复默认示例</button>
         <p class="engine-note">规则演示不调用模型。三道人门（共识校对、方案审批、需求确认）在推进时按示例人审动作留痕，可到“审批与变更”修改。</p>
         <div id="input-error" class="c1-warn" hidden></div>
@@ -155,6 +157,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 let state = null, view = 'overview', selectedStage = 'intake', toastTimer;
 let replayIndex = 0, replayTimer = null, autoTimer = null;
+const eventFilter = { query: '', type: 'all' };
 const STORE = 'se-workflow-classroom1-v2';
 const stageName = id => (STAGES.find(s => s.id === id) || {name: id}).name;
 
@@ -207,7 +210,7 @@ function render(){
   $('#nav-gate-count').textContent=passed+'/'+gates.length;
   $('#metrics').innerHTML=qualityMetrics(state).map(([k,v])=>'<div class="metric"><div class="metric-top">'+k+'</div><div class="metric-value">'+esc(v)+'</div></div>').join('');
   $('#validation-label').textContent=passed===gates.length?'全部 7 道门通过 · 可导出交接':'阶段门未全部通过 · 请补齐证据或完成人审';
-  const views={overview:renderOverview,gates:renderGates,handoffs:renderHandoffs,replay:renderReplay,timeline:renderTimeline,roles:renderRoles,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,control:renderControl,trace:renderTrace,events:renderEvents,config:renderConfig,spec:renderSpec};
+  const views={overview:renderOverview,gates:renderGates,handoffs:renderHandoffs,replay:renderReplay,timeline:renderTimeline,clarify:renderClarify,roles:renderRoles,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,control:renderControl,trace:renderTrace,events:renderEvents,config:renderConfig,spec:renderSpec};
   $('#view-content').innerHTML=(views[view]||renderOverview)();
   bindView();
 }
@@ -277,19 +280,54 @@ function renderRoles(){
     +'<div class="c1-sec"><h3>阶段交接质量门</h3><div class="c1-scroll" style="padding:0"><table class="c1-table"><thead><tr><th>交接点</th><th>必要交付物</th><th>最低质量要求</th><th>下一责任方</th></tr></thead><tbody>'+authority+'</tbody></table></div></div>';
 }
 function renderTrace(){
+  const tc=traceCoverage(state), mg=metricGate(state);
   const deps=state.requirements.map(r=>(r.deps||[]).map(d=>d+' → '+r.id)).flat();
   const modDeps=(state.artifacts.modules||[]).map(m=>(m.deps||[]).map(d=>d+' → '+m.id)).flat();
   return '<div class="c1-scroll" style="padding-top:14px"><table class="c1-table"><thead><tr><th>Idea</th><th>Issue</th><th>Proposal</th><th>Approval</th><th>Requirement</th><th>业务价值 / 优先级</th><th>状态</th><th>Acceptance</th></tr></thead><tbody>'
     +state.trace.map((t,i)=>{const r=state.requirements[i]||{};return '<tr><td>'+esc(t.idea)+'</td><td>'+esc(t.issue)+'</td><td>'+esc(t.proposal)+'</td><td>'+esc(t.approval)+'</td><td>'+esc(t.requirement)+'</td><td>'+esc(r.priority||'—')+'｜'+esc((r.value||'').slice(0,24))+'</td><td>'+esc(r.status||t.status)+'</td><td>'+esc(t.acceptance)+'</td></tr>';}).join('')
     +'</tbody></table></div>'
     +'<div class="c1-sec"><h3>依赖图（需求 / 模块）</h3><div class="c1-dep">'+esc([...deps,...modDeps].join('\n')||'（无显式依赖）')+'</div></div>'
-    +'<div class="c1-note">追踪矩阵覆盖 Idea → Issue → Proposal → Approval → Requirement → Acceptance；状态来自制品状态机，每次迁移有操作者、原因、版本和时间。</div>';
+    +'<div class="c1-sec"><h3>双向覆盖与指标硬门槛</h3><div class="c1-row">正向 '+tc.forwardPercent+'｜反向 '+tc.backwardPercent+'｜合计 '+tc.percent+'；缺口 '+(tc.gaps.join('、')||'无')+'</div><div class="c1-row">指标硬门槛：'+(mg.failures.join('、')||'全部达标')+'；不达标会拉低交接质量门 H6。</div></div>'
+    +'<div class="c1-note">追踪矩阵覆盖 Idea → Issue → Proposal → Approval → Requirement → Acceptance；反向还要求设计规格里的每条需求被模块承接、每个模块指回已存在的需求。状态来自制品状态机，每次迁移有操作者、原因、版本和时间。</div>';
+}
+function filterEvents(){
+  const q=(eventFilter.query||'').trim().toLowerCase(), t=eventFilter.type||'all';
+  return (state.events||[]).filter(e=>{
+    if(t!=='all' && !String(e.action||'').startsWith(t)) return false;
+    if(!q) return true;
+    return [e.action,e.eventId,e.itemId,e.stage,e.from,e.to,e.actor,e.reason,e.gate,e.result,e.loop,e.change,e.anomaly,e.detail,e.condition,e.verification]
+      .some(v=>String(v??'').toLowerCase().includes(q));
+  });
+}
+function eventListHTML(){
+  const rows=filterEvents();
+  return '<div class="c1-note" id="event-count" style="margin:0 0 10px">共 '+state.events.length+' 条，当前显示 '+rows.length+' 条。</div>'
+    +(rows.length?'<div class="c1-events">'+rows.map(e=>{
+      const extra=[e.reason?'原因 '+e.reason:'',e.change?'变更 '+e.change:'',e.loop?'回路 '+e.loop:'',e.detail?'详情 '+e.detail:'',e.condition?'条件 '+e.condition:'',e.verification?'验证 '+e.verification:''].filter(Boolean).join('｜');
+      return '<div class="c1-event"><b>'+esc(e.action)+'</b> <code>'+esc(e.eventId)+'</code> · '+esc(e.itemId)+' · '+esc(e.stage)+' · '+esc(e.from)+' → '+esc(e.to)+'<br>'+esc(e.ts)+' ｜ '+esc(e.actor)+(e.gate?' ｜ '+esc(e.gate)+' '+esc(e.result||''):'')+(extra?'<br>'+esc(extra):'')+'</div>';
+    }).join('')+'</div>':'<div class="c1-row">没有匹配的事件，试试切换类型或清空关键词。</div>');
 }
 function renderEvents(){
-  return '<div class="c1-events">'+state.events.map(e=>{
-    const extra=[e.reason?'原因 '+e.reason:'',e.change?'变更 '+e.change:'',e.loop?'回路 '+e.loop:'',e.detail?'详情 '+e.detail:'',e.condition?'条件 '+e.condition:''].filter(Boolean).join('｜');
-    return '<div class="c1-event"><b>'+esc(e.action)+'</b> <code>'+esc(e.eventId)+'</code> · '+esc(e.itemId)+' · '+esc(e.stage)+' · '+esc(e.from)+' → '+esc(e.to)+'<br>'+esc(e.ts)+' ｜ '+esc(e.actor)+(e.gate?' ｜ '+esc(e.gate)+' '+esc(e.result||''):'')+(extra?'<br>'+esc(extra):'')+'</div>';
-  }).join('')+'</div>';
+  const types=[['all','全部事件'],['gate','门检 gate'],['human','人门 human'],['loop','回路 loop'],['anomaly','异常 anomaly'],['change','变更 change'],['stage','阶段 stage'],['requirement','需求 requirement'],['workflow','创建 workflow']];
+  return '<div class="c1-sec" style="padding:14px 18px 0"><div class="c1-form" style="padding:0">'
+    +'<input id="event-query" placeholder="搜索事件内容 / 编号 / 操作者" value="'+esc(eventFilter.query)+'">'
+    +'<select id="event-type">'+types.map(([v,l])=>'<option value="'+v+'"'+(eventFilter.type===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'
+    +'</div></div><div id="event-list" style="padding:0 18px 14px">'+eventListHTML()+'</div>';
+}
+function refreshEventsOnly(){ const box=$('#event-list'); if(box) box.innerHTML=eventListHTML(); }
+function renderClarify(){
+  const rows=[];
+  (state.brief?.openQuestions||[]).forEach(q=>{ if(!q.owner) rows.push(['开放问题',q.text,'未指定责任人']); });
+  (state.discussionRounds||[]).forEach(r=>(r.rejected||[]).forEach(x=>rows.push(['未采纳意见','第 '+r.round+' 轮：'+x.opinion,x.reason])));
+  (state.requirements||[]).forEach(r=>{ if(['待澄清','返工'].includes(r.status)) rows.push(['需求状态',r.id+' '+r.title,r.status]); });
+  (state.anomalies||[]).forEach(a=>{ if(a.status!=='已关闭') rows.push(['未关闭异常',a.id+' '+a.name,a.status+'｜责任 '+(a.assignee||a.owner)]); });
+  (state.issues||[]).forEach(i=>{ if(['Escalated','Blocked'].includes(i.status)) rows.push(['升级议题',i.id+' '+i.title,i.status+'｜决策 '+(i.decisionOwner||'待指定')]); });
+  const tc=traceCoverage(state), mg=metricGate(state);
+  return '<div class="c1-sec"><h3>待澄清清单（'+rows.length+' 项）</h3>'
+    +(rows.length?'<div class="c1-scroll" style="padding:0"><table class="c1-table"><thead><tr><th>类别</th><th>事项</th><th>原因 / 状态 / 责任</th></tr></thead><tbody>'
+      +rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td></tr>').join('')+'</tbody></table></div>':'<div class="c1-row">当前没有未决项</div>')+'</div>'
+    +'<div class="c1-sec"><h3>硬门槛自检</h3><div class="c1-row">双向追踪：正向 '+tc.forwardPercent+'｜反向 '+tc.backwardPercent+'｜缺口 '+(tc.gaps.join('、')||'无')+'</div><div class="c1-row">指标硬门槛：'+(mg.failures.join('、')||'全部达标')+'</div></div>'
+    +'<div class="c1-note">分歧、未采纳意见和未关闭异常都显式记账；它们会计入「未解决冲突数」，并在交接质量门前被拦住。冲突不会被静默吞掉。</div>';
 }
 function renderConfig(){
   const cfg=PROJECT_TYPES[state.type];
@@ -394,6 +432,8 @@ function bindView(){
       },620);
     };
   }
+  const eq=$('#event-query'); if(eq)eq.oninput=e=>{eventFilter.query=e.target.value;refreshEventsOnly();};
+  const et=$('#event-type'); if(et)et.onchange=e=>{eventFilter.type=e.target.value;refreshEventsOnly();};
   const mdBtn=$('#export-evidence-md'); if(mdBtn)mdBtn.onclick=()=>{download(evidenceChain(state,'md'),state.title+'-全过程证据链.md');toast('证据链已导出（Markdown）');};
   const jsonBtn=$('#export-evidence-json'); if(jsonBtn)jsonBtn.onclick=()=>{download(evidenceChain(state,'json'),state.title+'-全过程证据链.json','application/json');toast('证据链已导出（JSON）');};
 }
@@ -439,6 +479,32 @@ $('#auto-demo-button').onclick=()=>{
     }
   };
   autoTimer=setInterval(tick,620);
+  tick();
+};
+$('#anomaly-demo-button').onclick=()=>{
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';}
+  if(!state){ generate(false); if(!state) return; }
+  const btn=$('#anomaly-demo-button'); if(btn.disabled) return;
+  btn.disabled=true;
+  const lastId=s=>s.anomalies[s.anomalies.length-1].id;
+  const steps=[
+    s=>logAnomaly(s,{type:'X6',detail:'验收标准不可观察：「结果及时返回」未定义时间边界'}),
+    s=>assignAnomaly(s,{id:lastId(s),owner:'测试负责人'}),
+    s=>resolveAnomaly(s,{id:lastId(s),action:'改写为可观测行为并补充边界条件',evidence:'AC-02 / AC-03 已给出状态码与并发结果'}),
+    s=>closeAnomaly(s,{id:lastId(s),verifier:'测试负责人',verification:'按 AC-02 / AC-03 复核，结论可复现'})
+  ];
+  let i=0;
+  const tick=()=>{
+    if(i>=steps.length){
+      btn.disabled=false; view='control';
+      document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav==='control'));
+      render(); toast('异常闭环演练完成：登记 → 指派 → 处理 → 验证 → 关闭'); return;
+    }
+    const r=steps[i++](state);
+    if(!r.ok){ btn.disabled=false; toast(r.message); return; }
+    state=r.state; localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state})); render();
+    setTimeout(tick,420);
+  };
   tick();
 };
 $('#reset-button').onclick=()=>{ if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';} fillInput({...SAMPLE_IDEAS.campus,sample:'campus'}); generate(); };

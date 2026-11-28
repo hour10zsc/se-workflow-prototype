@@ -4,7 +4,7 @@ import {
   createCase, gateReport, allGates, advance, toDesignSpec, confirmBaseline, requestChange,
   approveProposal, reviewConsensus, triggerLoop, logAnomaly, qualityMetrics,
   assignAnomaly, resolveAnomaly, closeAnomaly, handoffReport, versionTimeline,
-  replayFrames, evidenceChain,
+  replayFrames, evidenceChain, traceCoverage, metricGate, METRIC_THRESHOLDS,
   PROJECT_TYPES, STAGES, AGENTS, AUTHORITY, DISCUSSION_PROTOCOL, HANDOFFS, ANOMALIES,
   ARTIFACT_STATES, LOOPS, OUTCOMES, APPROVAL_RESULTS, REQUIREMENT_STATUSES
 } from '../classroom1/engine.mjs';
@@ -297,4 +297,33 @@ test('质量指标按七个口径输出', () => {
   assert.equal(metrics['需求来源可追溯率'], '100%');
   assert.equal(metrics['需求确认后变更率'], '0%');
   assert.ok(Number(metrics['人工干预次数']) >= 3);
+});
+
+test('双向追踪覆盖：样例 100%，反向缺口会拉低交接门', () => {
+  const tc = traceCoverage(createCase({ sample: 'campus' }));
+  assert.equal(tc.passed, true);
+  assert.equal(tc.percent, '100%');
+  assert.equal(tc.gaps.length, 0);
+  const broken = createCase({ sample: 'campus' });
+  broken.modules[0].reqs = ['R99'];
+  const bad = traceCoverage(broken);
+  assert.equal(bad.passed, false);
+  assert.ok(bad.gaps.some(g => g.includes('反向')));
+  assert.equal(handoffReport(broken)[5].passed, false);
+});
+
+test('质量指标硬阈值：达标才允许交接，失败原因写入证据链', () => {
+  const done = toBaseline(createCase({ sample: 'campus' }));
+  assert.equal(metricGate(done).passed, true);
+  assert.equal(Object.keys(METRIC_THRESHOLDS).length, 7);
+  const broken = toBaseline(createCase({ sample: 'campus' }));
+  broken.anomalies.push({ id: 'AN-99', type: 'X6', name: '验收标准无法验证', status: '处理中', owner: '测试负责人', detail: '未关闭' });
+  const mg = metricGate(broken);
+  assert.equal(mg.passed, false);
+  assert.ok(mg.failures.some(f => f.includes('未解决冲突数')));
+  assert.equal(handoffReport(broken)[5].passed, false);
+  assert.ok(evidenceChain(broken, 'md').includes('指标阈值判定：未达标'));
+  const json = JSON.parse(evidenceChain(broken, 'json'));
+  assert.equal(json.metricGate.passed, false);
+  assert.equal(json.traceCoverage.passed, true);
 });

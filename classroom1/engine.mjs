@@ -624,6 +624,50 @@ export function qualityMetrics(state) {
   ];
 }
 
+// 双向追踪覆盖：正向看每条需求能否回溯到想法/审批/验收，反向看设计规格里的需求与模块能否回溯到原始需求。
+export function traceCoverage(state) {
+  const reqs = state.requirements || [], mods = state.modules || [], trace = state.trace || [];
+  const acTexts = state.acceptanceTexts || {}, items = [];
+  const add = (direction, label, ok) => items.push({ direction, label, ok: Boolean(ok) });
+  reqs.forEach(r => {
+    const t = trace.find(x => x.requirement === r.id);
+    add('正向', r.id + ' 有完整来源链', Boolean(t && t.idea && t.issue && t.proposal && t.approval && t.requirement));
+    const acs = r.acceptance || [];
+    add('正向', r.id + ' 验收标准可观察且进入追踪链', acs.length > 0 && acs.every(ac => acTexts[ac] && String(t?.acceptance || '').includes(ac)));
+  });
+  reqs.forEach(r => add('反向', r.id + ' 被至少一个模块承接', mods.some(m => (m.reqs || []).includes(r.id))));
+  mods.forEach(m => add('反向', m.id + ' 关联需求均存在', (m.reqs || []).length > 0 && m.reqs.every(id => reqs.some(r => r.id === id))));
+  const pct = arr => arr.length ? Math.round(arr.filter(x => x.ok).length / arr.length * 100) + '%' : '0%';
+  const forward = items.filter(i => i.direction === '正向'), backward = items.filter(i => i.direction === '反向');
+  return {
+    items, covered: items.filter(i => i.ok).length, total: items.length,
+    percent: pct(items), forwardPercent: pct(forward), backwardPercent: pct(backward),
+    gaps: items.filter(i => !i.ok).map(i => i.direction + '：' + i.label),
+    passed: items.length > 0 && items.every(i => i.ok)
+  };
+}
+
+// 七项指标的硬阈值：指标不再只是展示，不达标会拉低交接质量门并写入证据链。
+export const METRIC_THRESHOLDS = {
+  '需求来源可追溯率': { rule: '= 100%', hard: true, test: v => v === '100%' },
+  '评审缺陷发现率': { rule: '观察项，不阻断', hard: false, test: () => true },
+  '未解决冲突数': { rule: '= 0', hard: true, test: v => Number(v) === 0 },
+  '需求确认后变更率': { rule: '≤ 20%', hard: true, test: v => parseFloat(v) <= 20 },
+  '人工干预次数': { rule: '≥ 3', hard: true, test: v => Number(v) >= 3 },
+  '方案循环轮次': { rule: '≤ 类型上限 + 2', hard: true, test: (v, cfg) => Number(v) <= cfg.maxRounds + 2 },
+  '需求返工率': { rule: '≤ 20%', hard: true, test: v => parseFloat(v) <= 20 }
+};
+
+export function metricGate(state) {
+  const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
+  const items = qualityMetrics(state).map(([name, value]) => {
+    const rule = METRIC_THRESHOLDS[name];
+    return { name, value, rule: rule?.rule || '无阈值', hard: Boolean(rule?.hard), ok: rule ? Boolean(rule.test(value, cfg)) : true };
+  });
+  const failures = items.filter(i => i.hard && !i.ok).map(i => i.name + ' ' + i.value + '（要求 ' + i.rule + '）');
+  return { items, failures, passed: failures.length === 0 };
+}
+
 // ---------- 第二层：异常闭环、交接质量门、版本时间轴 ----------
 
 // 异常登记后必须走完「指派 → 处理 → 验证 → 关闭」，不能只登记不处理。
@@ -699,6 +743,8 @@ export function handoffReport(state) {
   add('追踪矩阵覆盖 Idea→AC', state.trace.every(t => t.idea && t.issue && t.proposal && t.approval && t.requirement && t.acceptance));
   add('验收标准可观察', state.requirements.every(r => (r.acceptance || []).every(ac => Boolean(state.acceptanceTexts[ac]))));
   add('无未关闭的高风险异常', state.anomalies.every(a => a.status === '已关闭'));
+  add('双向追踪覆盖率 100%（含反向模块回溯）', traceCoverage(state).passed);
+  add('质量指标硬门槛达标', metricGate(state).passed);
   const h6 = items.splice(0);
 
   add('需求基线已冻结', Boolean(state.approvals.baseline.approver && state.baseline && !/POC/.test(state.baseline)));
@@ -759,7 +805,8 @@ export function evidenceChain(state, format = 'md') {
     return JSON.stringify({
       title: state.title, type: state.type, stage: state.stage, baseline: state.baseline,
       designVersion: state.designVersion, createdAt: state.createdAt,
-      metrics: qualityMetrics(state), gates: allGates(state), handoffs: handoffReport(state),
+      metrics: qualityMetrics(state), metricGate: metricGate(state), traceCoverage: traceCoverage(state),
+      gates: allGates(state), handoffs: handoffReport(state),
       timeline: versionTimeline(state), replay: replayFrames(state),
       requirements: state.requirements, trace: state.trace, issues: state.issues,
       discussionRounds: state.discussionRounds, evaluationReports: state.evaluationReports,
@@ -767,7 +814,7 @@ export function evidenceChain(state, format = 'md') {
       changeRequests: state.changeRequests, events: state.events
     }, null, 2);
   }
-  const gates = allGates(state), handoffs = handoffReport(state);
+  const gates = allGates(state), handoffs = handoffReport(state), tc = traceCoverage(state), mg = metricGate(state);
   const line = (s) => String(s ?? '').replace(/\n/g, ' ');
   return [
     '# ' + state.title + ' · 作业 1 全过程证据链',
@@ -775,6 +822,8 @@ export function evidenceChain(state, format = 'md') {
     '',
     '## 一、质量指标',
     '| 指标 | 值 |', '| --- | --- |', ...qualityMetrics(state).map(([k, v]) => '| ' + k + ' | ' + v + ' |'),
+    '指标阈值判定：' + (mg.passed ? '全部硬门槛达标' : '未达标 → ' + mg.failures.join('；')),
+    '双向追踪覆盖率：正向 ' + tc.forwardPercent + '｜反向 ' + tc.backwardPercent + '｜合计 ' + tc.percent + '；缺口 ' + (tc.gaps.join('、') || '无'),
     '',
     '## 二、阶段门（' + gates.filter(g => g.passed).length + '/' + gates.length + ' 通过）',
     ...gates.map(g => '- [' + (g.passed ? 'x' : ' ') + '] ' + g.name + '：' + g.items.filter(i => i.ok).length + '/' + g.total + '；缺项 ' + (g.items.filter(i => !i.ok).map(i => i.label).join('、') || '无')),
