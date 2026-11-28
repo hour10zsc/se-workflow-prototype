@@ -6,6 +6,7 @@ import {
   assignAnomaly, resolveAnomaly, closeAnomaly, handoffReport, versionTimeline,
   performSecondCheck, recordRuling, releaseCondition, satisfyLoopExit,
   replayFrames, evidenceChain, traceCoverage, metricGate, METRIC_THRESHOLDS,
+  metricTrend, gateEvidence, replayTrack, replayTrackSummary, METRIC_TREND_KEYS, REPLAY_TRACKS,
   PROJECT_TYPES, STAGES, AGENTS, AUTHORITY, DISCUSSION_PROTOCOL, HANDOFFS, ANOMALIES,
   ARTIFACT_STATES, LOOPS, OUTCOMES, APPROVAL_RESULTS, REQUIREMENT_STATUSES
 } from '../classroom1/engine.mjs';
@@ -438,4 +439,55 @@ test('证据链包含新机制：裁决 / 条件放行 / 二次核查 / 回路�
   assert.equal(json.secondChecks.length, 1);
   assert.equal(json.conditionReleases.length, 1);
   assert.ok(Array.isArray(json.pendingLoops));
+});
+
+test('指标趋势：按阶段节点累计、增量可回溯并写入证据链', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const mt = metricTrend(state);
+  assert.ok(mt.snapshots.length >= 5, '阶段节点数量不足');
+  assert.equal(mt.snapshots.length, mt.deltas.length);
+  assert.equal(METRIC_TREND_KEYS.length, 7);
+  mt.snapshots.forEach((s, i) => {
+    assert.ok(s.eventId && s.ts && s.stage, '快照缺定位信息');
+    assert.ok(METRIC_TREND_KEYS.every(k => Number.isFinite(s[k])), '快照缺趋势指标');
+    assert.ok(METRIC_TREND_KEYS.every(k => Number.isFinite(mt.deltas[i][k])), '增量缺趋势指标');
+  });
+  assert.ok(mt.summary.humanActions >= 3);
+  assert.ok(mt.summary.gatesPassed >= 7);
+  assert.equal(mt.current.length, 7);
+  const md = evidenceChain(state, 'md');
+  assert.ok(md.includes('指标趋势（按阶段节点累计）'));
+  assert.ok(md.includes('回放轨道分布：'));
+  const json = JSON.parse(evidenceChain(state, 'json'));
+  assert.equal(json.metricTrend.snapshots.length, mt.snapshots.length);
+  assert.ok(Array.isArray(json.replayTracks));
+});
+
+test('门检证据指针：每一项都指向事件动作或制品字段', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  allGates(state).forEach(g => g.items.forEach(i => {
+    assert.ok(i.evidence && i.evidence.length > 4, g.id + ' 的「' + i.label + '」缺证据指针');
+  }));
+  assert.equal(gateEvidence('G2', '二次核查已真实签署'), 'state.secondChecks / evaluationReports[].secondCheckRecord');
+  assert.ok(gateEvidence('GI', '依赖无环').includes('hasCycle'));
+  assert.ok(gateEvidence('G0', '问题能用一句话说清').includes('Idea Brief'));
+  const json = JSON.parse(evidenceChain(state, 'json'));
+  assert.ok(json.gates.every(g => g.items.every(i => i.evidence)));
+});
+
+test('回放分轨：每帧有轨道，轨道统计与事件总数一致', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const frames = replayFrames(state);
+  assert.ok(frames.length > 0);
+  assert.ok(frames.every(f => REPLAY_TRACKS.includes(f.track)));
+  assert.equal(replayTrack('gate.blocked'), '门检');
+  assert.equal(replayTrack('human.approval'), '人门与裁决');
+  assert.equal(replayTrack('loop.triggered'), '回路');
+  assert.equal(replayTrack('anomaly.closed'), '异常');
+  assert.equal(replayTrack('stage.advanced'), '阶段推进');
+  const summary = replayTrackSummary(state);
+  assert.equal(summary.length, REPLAY_TRACKS.length);
+  assert.equal(summary.reduce((n, t) => n + t.count, 0), frames.length);
+  assert.ok(summary.find(t => t.track === '人门与裁决').count >= 3);
+  assert.ok(evidenceChain(state, 'md').includes('｜轨道 '));
 });

@@ -371,10 +371,42 @@ export function createCase(input = {}, options = {}) {
   return state;
 }
 
+// 门检证据指针：每个检查项都指向具体的事件动作或制品字段，避免只有 ✓/○ 却无法复核。
+const GATE_DEFAULT_SOURCE = {
+  G0: 'Idea Brief（state.idea）· workflow.created 事件',
+  G1: 'Issue Board / Discussion Log / Proposal Drafts / Dependency Map（state.issues、state.discussionRounds）',
+  GI: 'Consensus Proposal（state.proposal，带 version）· consensus.reviewed 事件',
+  G2: 'Evaluation Reports（state.evaluationReports）· evaluation.secondcheck 事件',
+  G3: 'Approval Record（state.approvals.proposal）· human.approval / condition.released 事件',
+  GD: 'state.artifacts（domainReview / budgetApproved）',
+  G4: 'PRD 草案与追踪矩阵（state.trace、state.acceptanceTexts）· prd.drafted 事件',
+  EX: 'Requirements Baseline（state.baseline、state.approvals.baseline）· human.confirmation 事件'
+};
+const GATE_SPECIFIC_SOURCE = [
+  [/依赖与冲突初图|依赖与冲突/, 'state.issues[].blocker / state.requirements[].deps'],
+  [/关键未知项已标记/, 'state.brief.openQuestions'],
+  [/依赖无环/, 'hasCycle(state.requirements) 实时校验结果'],
+  [/技术负责人复核|PO 校对业务/, 'consensus.reviewed 事件（techReviewed / poReviewed）'],
+  [/二次核查已真实签署/, 'state.secondChecks / evaluationReports[].secondCheckRecord'],
+  [/硬性否决项已处理/, 'state.evaluation.hardGates'],
+  [/附条件已逐条放行/, 'state.conditionReleases / condition.released 事件'],
+  [/退回 \/ 否决未进入 PRD/, 'state.approvals.proposal.result'],
+  [/验收标准可观察/, 'state.acceptanceTexts / state.trace[].acceptance'],
+  [/追踪矩阵覆盖/, 'state.trace[]'],
+  [/冲突与不可测项已标识/, 'state.anomalies（X2 / X6）'],
+  [/需求基线已编号|变更规则明确/, 'state.baseline / state.changeRule'],
+  [/PO 已确认范围|技术负责人已复核边界|测试负责人已核验验收|用户代表已核实场景/, 'human.confirmation 事件 / state.approvals.baseline.reviewers'],
+  [/人工干预|循环轮次|未解决冲突/, 'state.events 人门与回路事件计数']
+];
+export function gateEvidence(gateId, label) {
+  for (const [re, src] of GATE_SPECIFIC_SOURCE) if (re.test(label)) return src;
+  return GATE_DEFAULT_SOURCE[gateId] || 'state.events 观测事件';
+}
+
 export function gateReport(state, gateId) {
   const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
   const items = [];
-  const add = (label, ok) => items.push({ label, ok: Boolean(ok) });
+  const add = (label, ok) => items.push({ label, ok: Boolean(ok), evidence: gateEvidence(gateId, label) });
   if (gateId === 'G0') {
     add('问题能用一句话说清', state.idea.problem.length >= 10);
     add('目标用户明确', Boolean(state.idea.users));
@@ -772,6 +804,57 @@ export function metricGate(state) {
   return { items, failures, passed: failures.length === 0 };
 }
 
+// 指标趋势：按阶段推进节点给出累计快照与相邻变化，回答「哪一阶段开始失控」。
+// 只统计能从观测事件真实累积的量，不对历史状态做事后猜测。
+export const METRIC_TREND_KEYS = ['humanActions', 'loops', 'anomaliesOpened', 'anomaliesClosed', 'gatesPassed', 'blocked', 'changes'];
+const HUMAN_EVENT_ACTIONS = new Set([
+  'consensus.reviewed', 'human.approval', 'human.confirmation', 'evaluation.secondcheck',
+  'human.ruling', 'condition.released', 'loop.triggered', 'loop.satisfied'
+]);
+export function metricTrend(state) {
+  const events = state.events || [];
+  let human = 0, loops = 0, opened = 0, closed = 0, passed = 0, blocked = 0, changes = 0;
+  const snapshots = [];
+  const zero = { humanActions: 0, loops: 0, anomaliesOpened: 0, anomaliesClosed: 0, gatesPassed: 0, blocked: 0, changes: 0 };
+  events.forEach((e, i) => {
+    const a = e.action || '';
+    if (HUMAN_EVENT_ACTIONS.has(a)) human++;
+    if (a.startsWith('loop.')) loops++;
+    if (a === 'anomaly.logged') opened++;
+    if (a === 'anomaly.closed') closed++;
+    if (a === 'gate.check' && e.result === 'pass') passed++;
+    if (a === 'gate.blocked') blocked++;
+    if (['requirement.baseline', 'change.requested', 'prd.drafted'].includes(a)) changes++;
+    const isStageNode = ['stage.advanced', 'handoff.ready', 'poc.completed'].includes(a) || i === events.length - 1;
+    if (isStageNode) snapshots.push({
+      index: snapshots.length + 1, eventId: e.eventId, ts: e.ts,
+      stage: e.to || e.stage || state.stage, trigger: a,
+      humanActions: human, loops, anomaliesOpened: opened, anomaliesClosed: closed,
+      gatesPassed: passed, blocked, changes
+    });
+  });
+  const deltas = snapshots.map((s, i) => {
+    const prev = i ? snapshots[i - 1] : zero;
+    const d = { index: s.index, ts: s.ts, stage: s.stage };
+    METRIC_TREND_KEYS.forEach(k => { d[k] = s[k] - prev[k]; });
+    return d;
+  });
+  const first = snapshots[0], last = snapshots[snapshots.length - 1];
+  const peak = deltas.reduce((best, d) => (!best || d.blocked > best.blocked) ? d : best, null);
+  return {
+    snapshots, deltas, current: qualityMetrics(state),
+    summary: {
+      nodes: snapshots.length,
+      humanActions: last?.humanActions || 0, loops: last?.loops || 0,
+      anomaliesOpen: (last?.anomaliesOpened || 0) - (last?.anomaliesClosed || 0),
+      anomaliesClosed: last?.anomaliesClosed || 0,
+      gatesPassed: last?.gatesPassed || 0, blocked: last?.blocked || 0,
+      firstAt: first?.ts || '', lastAt: last?.ts || '',
+      peakBlockedStage: peak && peak.blocked > 0 ? peak.stage : ''
+    }
+  };
+}
+
 // ---------- 第二层：异常闭环、交接质量门、版本时间轴 ----------
 
 // 异常登记后必须走完「指派 → 处理 → 验证 → 关闭」，不能只登记不处理。
@@ -923,6 +1006,23 @@ export function versionTimeline(state) {
   })).sort((a, b) => a.at.localeCompare(b.at));
 }
 
+// 回放分轨：把阶段推进、门检、人门、回路、异常、制品变更分开，复盘时可直接定位。
+export const REPLAY_TRACKS = ['阶段推进', '门检', '人门与裁决', '回路', '异常', '制品与变更', '其他'];
+export function replayTrack(action) {
+  const a = String(action || '');
+  if (['workflow.created', 'stage.advanced', 'discussion.round', 'poc.completed', 'handoff.ready'].includes(a)) return '阶段推进';
+  if (a.startsWith('gate.')) return '门检';
+  if (['consensus.reviewed', 'human.approval', 'human.confirmation', 'evaluation.secondcheck', 'human.ruling', 'condition.released'].includes(a)) return '人门与裁决';
+  if (a.startsWith('loop.')) return '回路';
+  if (a.startsWith('anomaly.')) return '异常';
+  if (['requirement.baseline', 'change.requested', 'prd.drafted'].includes(a) || a.startsWith('state.') || a.startsWith('artifact.')) return '制品与变更';
+  return '其他';
+}
+export function replayTrackSummary(state) {
+  const frames = replayFrames(state);
+  return REPLAY_TRACKS.map(track => ({ track, count: frames.filter(f => f.track === track).length }));
+}
+
 // 第一层：从观测事件生成回放帧，供「事后追溯复盘」逐帧查看当时的门检与人审状态。
 export function replayFrames(state) {
   const gates = allGates(state);
@@ -939,7 +1039,7 @@ export function replayFrames(state) {
       (e.missing || []).length ? '缺项：' + e.missing.join('、') : ''
     ].filter(Boolean).join('；');
     return {
-      index: i + 1, eventId: e.eventId, ts: e.ts, action: e.action,
+      index: i + 1, eventId: e.eventId, ts: e.ts, action: e.action, track: replayTrack(e.action),
       stage: e.stage, from: e.from, to: e.to, actor: e.actor, detail,
       gatesPassed: new Set(checks.map(x => x.gate)).size, gatesTotal: total,
       blockedCount: blocked.length,
@@ -955,6 +1055,7 @@ export function evidenceChain(state, format = 'md') {
       title: state.title, type: state.type, stage: state.stage, baseline: state.baseline,
       designVersion: state.designVersion, createdAt: state.createdAt,
       metrics: qualityMetrics(state), metricGate: metricGate(state), traceCoverage: traceCoverage(state),
+      metricTrend: metricTrend(state), replayTracks: replayTrackSummary(state),
       gates: allGates(state), handoffs: handoffReport(state),
       timeline: versionTimeline(state), replay: replayFrames(state),
       requirements: state.requirements, trace: state.trace, issues: state.issues,
@@ -965,7 +1066,7 @@ export function evidenceChain(state, format = 'md') {
       changeRequests: state.changeRequests, events: state.events
     }, null, 2);
   }
-  const gates = allGates(state), handoffs = handoffReport(state), tc = traceCoverage(state), mg = metricGate(state);
+  const gates = allGates(state), handoffs = handoffReport(state), tc = traceCoverage(state), mg = metricGate(state), mt = metricTrend(state);
   const line = (s) => String(s ?? '').replace(/\n/g, ' ');
   return [
     '# ' + state.title + ' · 作业 1 全过程证据链',
@@ -975,6 +1076,8 @@ export function evidenceChain(state, format = 'md') {
     '| 指标 | 值 |', '| --- | --- |', ...qualityMetrics(state).map(([k, v]) => '| ' + k + ' | ' + v + ' |'),
     '指标阈值判定：' + (mg.passed ? '全部硬门槛达标' : '未达标 → ' + mg.failures.join('；')),
     '双向追踪覆盖率：正向 ' + tc.forwardPercent + '｜反向 ' + tc.backwardPercent + '｜合计 ' + tc.percent + '；缺口 ' + (tc.gaps.join('、') || '无'),
+    '指标趋势（按阶段节点累计）：' + (mt.snapshots.length ? mt.snapshots.map(s => s.stage + '（人工 ' + s.humanActions + '｜回路 ' + s.loops + '｜门通过 ' + s.gatesPassed + '｜阻断 ' + s.blocked + '）').join(' → ') : '暂无阶段节点'),
+    '回放轨道分布：' + replayTrackSummary(state).map(t => t.track + ' ' + t.count + ' 帧').join('｜'),
     '',
     '## 二、阶段门（' + gates.filter(g => g.passed).length + '/' + gates.length + ' 通过）',
     ...gates.map(g => '- [' + (g.passed ? 'x' : ' ') + '] ' + g.name + '：' + g.items.filter(i => i.ok).length + '/' + g.total + '；缺项 ' + (g.items.filter(i => !i.ok).map(i => i.label).join('、') || '无')),
@@ -1004,7 +1107,7 @@ export function evidenceChain(state, format = 'md') {
     ...versionTimeline(state).map(c => '- ' + c.at + '｜' + c.id + ' ' + c.item + '：' + c.from + ' → ' + c.to + '｜版本 ' + c.version + '｜操作者 ' + c.actor + '｜' + line(c.reason)),
     '',
     '## 九、观测事件（' + state.events.length + ' 条，可逐帧回放）',
-    ...replayFrames(state).map(f => '- ' + f.index + '. ' + f.ts + '｜' + f.action + '｜' + f.from + ' → ' + f.to + '｜门 ' + f.gatesPassed + '/' + f.gatesTotal + '｜' + f.detail),
+    ...replayFrames(state).map(f => '- ' + f.index + '. ' + f.ts + '｜轨道 ' + f.track + '｜' + f.action + '｜' + f.from + ' → ' + f.to + '｜门 ' + f.gatesPassed + '/' + f.gatesTotal + '｜' + f.detail),
     '',
     '## 十、需求追踪与基线后变更',
     ...state.trace.map(t => '- ' + t.idea + ' → ' + t.issue + ' → ' + t.proposal + ' → ' + t.approval + ' → ' + t.requirement + ' → ' + t.acceptance + '：' + t.status),

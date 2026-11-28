@@ -8,6 +8,8 @@ const html = await readFile(new URL('classroom1/offline.html', root), 'utf8');
 const appJs = (html.match(/<script>([\s\S]*?)<\/script>/) || [, ''])[1];
 assert.ok(appJs.includes('function renderClarify('), '离线页缺少待澄清清单视图');
 assert.ok(html.includes('id="anomaly-demo-button"'), '离线页缺少异常闭环演练按钮');
+assert.ok(appJs.includes('const TOUR = ['), '离线页缺少导览配置');
+assert.ok(html.includes('id="tour-start"'), '离线页缺少导览入口');
 
 function makeElement() {
   return {
@@ -47,7 +49,14 @@ function boot() {
   const ctx = vm.createContext(sandbox);
   const expose = `;globalThis.__ui = {
     generate, render, renderClarify, renderEvents, renderTrace, refreshEventsOnly,
-    traceCoverage, metricGate, handoffReport, getState: () => state,
+    renderOverview, renderGates, renderHandoffs, renderReplay, renderTimeline,
+    renderRoles, renderDiscussion, renderEvaluation, renderGovernance, renderControl,
+    renderConfig, renderSpec,
+    traceCoverage, metricGate, handoffReport, metricTrend, gateEvidence, gateReport,
+    replayFrames, replayTrackSummary, replayTrack, currentFrames, evidenceChain,
+    TOUR, gotoView, renderTour, tourStep,
+    startTour: () => { tourIndex = 0; gotoView(TOUR[0].view); },
+    getView: () => view, getTourIndex: () => tourIndex, getState: () => state,
     logAnomaly, assignAnomaly, resolveAnomaly, closeAnomaly,
     step: () => { ensureHumanGates(); const r = advance(state); state = r.state; return r; }
   };`;
@@ -94,4 +103,65 @@ test('页面可走完流程，交接门与指标硬门槛全部达标', () => {
   assert.equal(ui.metricGate(state).passed, true);
   assert.equal(ui.traceCoverage(state).passed, true);
   assert.equal(ui.handoffReport(state).every(h => h.passed), true);
+});
+
+function finished(ui) {
+  ui.generate(false);
+  for (let i = 0; i < 14; i++) {
+    const r = ui.step();
+    if (!r.ok) throw new Error('推进失败：' + r.message);
+    if (r.message.includes('已冻结')) break;
+  }
+  return ui.getState();
+}
+
+test('15 个视图在完整流程后均可渲染', () => {
+  const ui = boot();
+  finished(ui);
+  const names = ['renderOverview', 'renderGates', 'renderHandoffs', 'renderReplay', 'renderTimeline',
+    'renderClarify', 'renderRoles', 'renderDiscussion', 'renderEvaluation', 'renderGovernance',
+    'renderControl', 'renderTrace', 'renderEvents', 'renderConfig', 'renderSpec'];
+  names.forEach(name => {
+    assert.doesNotThrow(() => ui[name](), name + ' 渲染抛异常');
+    const out = ui[name]();
+    assert.ok(typeof out === 'string' && out.length > 20, name + ' 输出为空');
+  });
+  assert.ok(ui.renderOverview().includes('指标趋势（按阶段节点累计）'));
+  assert.ok(ui.renderGates().includes('证据：'));
+  assert.ok(ui.renderReplay().includes('data-track='));
+});
+
+test('离线页暴露指标趋势、证据指针与回放分轨', () => {
+  const ui = boot();
+  const state = finished(ui);
+  const mt = ui.metricTrend(state);
+  assert.ok(mt.snapshots.length >= 5, '指标趋势缺少阶段节点');
+  assert.equal(mt.snapshots.length, mt.deltas.length);
+  assert.ok(mt.summary.humanActions >= 3);
+  assert.equal(ui.gateEvidence('G2', '二次核查已真实签署'), 'state.secondChecks / evaluationReports[].secondCheckRecord');
+  assert.ok(ui.gateReport(state, 'G3').items.every(i => i.evidence && i.evidence.length > 4));
+  const frames = ui.replayFrames(state);
+  assert.ok(frames.length > 0 && frames.every(f => f.track), '回放帧缺轨道');
+  assert.equal(ui.currentFrames().length, frames.length);
+  assert.ok(ui.replayTrackSummary(state).some(t => t.track === '人门与裁决' && t.count > 0));
+  assert.ok(ui.evidenceChain(state, 'md').includes('指标趋势（按阶段节点累计）'));
+});
+
+test('导览按讲解顺序切换视图并可退出', () => {
+  const ui = boot();
+  ui.generate(false);
+  assert.equal(ui.TOUR.length, 15);
+  ui.gotoView('spec');
+  assert.equal(ui.getView(), 'spec');
+  ui.startTour();
+  assert.equal(ui.getView(), 'overview');
+  assert.equal(ui.getTourIndex(), 0);
+  ui.tourStep(1);
+  assert.equal(ui.getView(), 'gates');
+  assert.equal(ui.getTourIndex(), 1);
+  ui.tourStep(1);
+  assert.equal(ui.getView(), 'handoffs');
+  ui.tourStep(-1);
+  assert.equal(ui.getView(), 'gates');
+  assert.doesNotThrow(() => ui.renderTour());
 });

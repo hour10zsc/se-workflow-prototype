@@ -88,6 +88,15 @@
 .c1-ho-items{font-size:9px;color:#8fa084;margin-top:7px;line-height:1.8}
 .c1-ho-items i{font-style:normal;display:inline-block;width:13px}
 .c1-auto{width:100%;margin-top:8px}
+.c1-ev{display:block;margin:2px 0 0 13px;font-size:8px;color:#a3b098;line-height:1.5}
+.c1-tourbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin:0 0 14px;border:1px solid #cfdcc4;border-radius:9px;background:#f3f8ec;font-size:10px;color:#4a5f40}
+.c1-tourbar[hidden]{display:none}
+.c1-tourstep{font-weight:700;color:#2f4a29;white-space:nowrap}
+.c1-tourbtns{margin-left:auto;display:flex;gap:6px}
+.c1-tourbtns .button{padding:5px 9px;font-size:9px}
+.c1-trackbar{display:flex;flex-wrap:wrap;gap:5px;padding:0 0 10px;font-size:8px}
+.c1-track{cursor:pointer;border:1px solid #dce7d5;background:#f4f8ee;color:#718765;border-radius:10px;padding:3px 8px}
+.c1-track.on{background:#dceccb;color:#3f5b34;border-color:#a9c497;font-weight:700}
 </style>
 </head>
 <body>
@@ -112,6 +121,8 @@
     <button class="nav-item" data-nav="config">流程配置</button>
     <button class="nav-item" data-nav="spec">设计规格</button>
   </nav>
+  <div class="nav-label">演示辅助</div>
+  <nav aria-label="演示辅助"><button class="nav-item" id="tour-start">▶ 开始导览讲解</button></nav>
   <div class="sidebar-note"><span class="tiny-pulse"></span>课堂作业 01<span>HAMA-Loop · 想法 → 需求</span></div>
   <div class="sidebar-bottom"><div class="profile"><span class="avatar">G11</span><span>想法到需求原型<small>v2.0 · 7 阶段规则演示</small></span></div></div>
 </aside>
@@ -120,6 +131,7 @@
   <main>
     <div class="page-heading"><div><div class="eyebrow">HUMAN–AI MULTI-AGENT ALIGNMENT LOOP</div><h1>想法到需求<span class="version-tag">课堂作业 1</span></h1><p>HAMA-Loop：7 阶段、12 角色、四轮讨论协议、四维独立评价、三道人门；产出需求基线与设计规格，交接作业 2。</p></div><button class="button primary" id="export-spec">导出设计规格<span class="key-hint">MD</span></button></div>
     <div class="pipeline" id="pipeline" aria-label="七阶段流程"></div>
+    <div id="tour-bar" class="c1-tourbar" hidden><span class="c1-tourstep" id="tour-step"></span><span id="tour-tip"></span><span class="c1-tourbtns"><button class="button secondary" id="tour-prev">← 上一步</button><button class="button primary" id="tour-next">下一步 →</button><button class="button secondary" id="tour-exit">退出导览</button></span></div>
     <div class="workbench">
       <section class="spec-panel c1-input" aria-label="想法输入">
         <div class="panel-heading"><h2>想法卡</h2><span class="small-tag">INPUT</span></div>
@@ -156,9 +168,27 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 let state = null, view = 'overview', selectedStage = 'intake', toastTimer;
-let replayIndex = 0, replayTimer = null, autoTimer = null;
+let replayIndex = 0, replayTimer = null, autoTimer = null, tourIndex = -1;
 const eventFilter = { query: '', type: 'all' };
+const replayFilter = { track: '全部' };
 const STORE = 'se-workflow-classroom1-v2';
+const TOUR = [
+  { view: 'overview', name: '流程总览', tip: '看 7 阶段骨架与三条回路：每个阶段都有门、责任方与产出' },
+  { view: 'gates', name: '阶段门', tip: '每项检查都带证据指针；找一条 ○ 回总览现场演示被阻断' },
+  { view: 'handoffs', name: '交接质量门', tip: 'H1–H7 检查「交出去够不够格」，重点看 H6 的双向追踪与指标硬门槛' },
+  { view: 'replay', name: '回放复盘', tip: '逐帧还原当时的门检；按轨道筛选快速定位人门 / 回路 / 异常' },
+  { view: 'timeline', name: '版本演变', tip: '四条制品状态链，每次迁移含操作者、原因、版本与时间' },
+  { view: 'clarify', name: '待澄清清单', tip: '开放问题、未采纳意见、未关闭异常都显式记账，不被静默吞掉' },
+  { view: 'roles', name: '组织与权限', tip: '12 个角色分层；AI 权限与最终责任方在表中分开' },
+  { view: 'discussion', name: '讨论过程', tip: '四轮协议、未采纳意见附原因、超轮次上限后升级' },
+  { view: 'evaluation', name: '评价报告', tip: '四维独立评价、硬性否决项、二次核查真实签署' },
+  { view: 'governance', name: '审批与变更', tip: '四种审批结果、附条件逐条放行、人工裁决、变更请求' },
+  { view: 'control', name: '闭环控制', tip: '三条回路结束条件、X1–X8 异常专属校验；可点「异常闭环演练」' },
+  { view: 'trace', name: '需求追踪', tip: '正向来源链与反向模块回溯覆盖率，缺口会拉低 H6' },
+  { view: 'events', name: '观测事件', tip: '全量事件按类型筛选、按关键词搜索，可复核每条结论' },
+  { view: 'config', name: '流程配置', tip: '四种项目类型裁剪门、轮次与评价严格度' },
+  { view: 'spec', name: '设计规格', tip: '导出 Markdown 接力作业 2，解析与结构检查满分' }
+];
 const stageName = id => (STAGES.find(s => s.id === id) || {name: id}).name;
 
 function toast(msg){ const el=$('#toast'); el.textContent=msg; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.hidden=true,3400); }
@@ -213,6 +243,28 @@ function render(){
   const views={overview:renderOverview,gates:renderGates,handoffs:renderHandoffs,replay:renderReplay,timeline:renderTimeline,clarify:renderClarify,roles:renderRoles,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,control:renderControl,trace:renderTrace,events:renderEvents,config:renderConfig,spec:renderSpec};
   $('#view-content').innerHTML=(views[view]||renderOverview)();
   bindView();
+  renderTour();
+}
+function renderTour(){
+  const bar=$('#tour-bar'); if(!bar)return;
+  if(tourIndex<0){ bar.hidden=true; return; }
+  bar.hidden=false;
+  const t=TOUR[tourIndex];
+  const st=$('#tour-step'); if(st)st.textContent='导览 '+(tourIndex+1)+'/'+TOUR.length+' · '+t.name;
+  const tp=$('#tour-tip'); if(tp)tp.textContent=t.tip;
+  const p=$('#tour-prev'); if(p)p.disabled=tourIndex===0;
+  const n=$('#tour-next'); if(n)n.textContent=tourIndex===TOUR.length-1?'完成 ✓':'下一步 →';
+}
+function tourStep(delta){
+  tourIndex=Math.min(TOUR.length-1,Math.max(0,tourIndex+delta));
+  gotoView(TOUR[tourIndex].view);
+}
+function gotoView(v){
+  if(replayTimer){clearInterval(replayTimer);replayTimer=null;}
+  view=v;
+  document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===v));
+  document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x.dataset.view==='overview'&&v==='overview'));
+  render();
 }
 function renderOverview(){
   const s=STAGES.find(x=>x.id===selectedStage)||STAGES[0];
@@ -225,12 +277,25 @@ function renderOverview(){
     +'</div>'
     +'<div class="c1-loops">'+LOOPS.map(l=>'<div class="c1-loop"><b>'+esc(l.name)+'</b><br>触发：'+esc(l.trigger)+'<br>回到：'+esc(stageName(l.back))+'<br>结束：'+esc(l.end)+'</div>').join('')+'</div>'
     +'<div class="c1-note">当前门 <b>'+esc(g.id)+'</b>：'+g.checked+'/'+g.total+' 项证据满足。'+esc(g.passed?'可以进入下一阶段。':'未满足项见“阶段门”视图。')+'</div>'
-    +'<div class="c1-handoff"><b>与课堂作业 2 的交接：</b>'+(handoffReady?'7 道门通过且需求基线已冻结，可在“设计规格”视图导出 Markdown，导入序流作业 2 的规格编辑器。':'先补齐阶段门证据并完成人审；基线 '+esc(state.baseline)+' 只在四角色确认后冻结。')+'</div>';
+    +'<div class="c1-handoff"><b>与课堂作业 2 的交接：</b>'+(handoffReady?'7 道门通过且需求基线已冻结，可在“设计规格”视图导出 Markdown，导入序流作业 2 的规格编辑器。':'先补齐阶段门证据并完成人审；基线 '+esc(state.baseline)+' 只在四角色确认后冻结。')+'</div>'
+    +trendHTML();
+}
+function trendHTML(){
+  const mt=metricTrend(state);
+  if(!mt.snapshots.length) return '';
+  const rows=['节点｜阶段｜人工｜回路｜门通过｜阻断｜异常开/关｜制品变更｜Δ人工｜Δ阻断',
+    ...mt.snapshots.map((s,i)=>{const d=mt.deltas[i];
+      return s.index+'｜'+s.stage+'｜'+s.humanActions+'｜'+s.loops+'｜'+s.gatesPassed+'｜'+s.blocked+'｜'+s.anomaliesOpened+'/'+s.anomaliesClosed+'｜'+s.changes+'｜+'+d.humanActions+'｜+'+d.blocked;})];
+  return '<div class="c1-sec"><h3>指标趋势（按阶段节点累计）</h3>'
+    +'<div class="c1-note" style="margin:0 0 8px">每到达一个阶段节点记一次累计快照；Δ 列是与上一节点相比的增量，用于定位「哪一阶段开始失控」。当前 7 项指标见左侧指标卡，导出的证据链含完整趋势。</div>'
+    +'<div class="c1-dep">'+esc(rows.join('\n'))+'</div>'
+    +'<div class="c1-note">累计：人工动作 '+mt.summary.humanActions+'｜回路 '+mt.summary.loops+'｜门通过 '+mt.summary.gatesPassed+'｜阻断 '+mt.summary.blocked+'｜未关闭异常 '+mt.summary.anomaliesOpen+(mt.summary.peakBlockedStage?'｜阻断最多阶段 '+esc(mt.summary.peakBlockedStage):'')+'。</div></div>';
 }
 function renderGates(){
-  return '<div style="height:12px"></div>'+allGates(state).map(g=>
+  return '<div class="c1-note" style="margin:12px 18px 0">每项检查都附证据指针，写明由哪个事件动作或制品字段证明；缺证据显示 ○ 且推进被 <code>gate.blocked</code> 拒绝。</div>'
+    +allGates(state).map(g=>
     '<div class="c1-gate"><div class="c1-gate-head"><span>'+esc(g.name)+'</span><span class="c1-state '+(g.passed?'c1-pass':'c1-block')+'">'+(g.passed?'通过':'待补证据')+' '+g.checked+'/'+g.total+'</span></div>'
-    +'<div class="c1-items">'+g.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('');
+    +'<div class="c1-items">'+g.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+(i.evidence?'<small class="c1-ev">证据：'+esc(i.evidence)+'</small>':'')+'</div>').join('')+'</div></div>').join('');
 }
 function renderHandoffs(){
   const hs=handoffReport(state).filter(h=>h.applicable);
@@ -239,19 +304,26 @@ function renderHandoffs(){
     +'<div class="c1-ho-items">必要交付物：'+esc(h.artifacts)+'<br>最低质量要求：'+esc(h.quality)+'<br>下一责任方：'+esc(h.next)+'<br>'
     +h.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('')+'</div>';
 }
+function currentFrames(){
+  const all=replayFrames(state);
+  const picked=replayFilter.track==='全部'?all:all.filter(f=>f.track===replayFilter.track);
+  return picked.map((f,i)=>Object.assign({},f,{index:i+1}));
+}
 function frameHTML(f,total){
-  return '<div class="c1-play-frame"><span class="c1-frame-idx">帧 '+f.index+' / '+total+' · '+esc(f.ts)+'</span><br><b>'+esc(f.action)+'</b>　'+esc(f.stage)+'：'+esc(f.from)+' → '+esc(f.to)+(f.detail?'<br>'+esc(f.detail):'')+'<br>操作者：'+esc(f.actor)+'</div>'
+  return '<div class="c1-play-frame"><span class="c1-frame-idx">帧 '+f.index+' / '+total+' · '+esc(f.ts)+'</span> <span class="c1-chip">轨道 '+esc(f.track||'其他')+'</span><br><b>'+esc(f.action)+'</b>　'+esc(f.stage)+'：'+esc(f.from)+' → '+esc(f.to)+(f.detail?'<br>'+esc(f.detail):'')+'<br>操作者：'+esc(f.actor)+'</div>'
     +'<div class="c1-play-stat"><span>已通过门 <b>'+f.gatesPassed+'/'+f.gatesTotal+'</b></span><span>阻断次数 <b>'+f.blockedCount+'</b></span><span>人工动作 <b>'+f.humanCount+'</b></span></div>';
 }
 function renderReplay(){
-  const frames=replayFrames(state);
-  if(!frames.length) return '<div class="c1-note">暂无观测事件，请先生成案例。</div>';
+  const frames=currentFrames();
+  if(!frames.length) return '<div class="c1-note">该轨道暂无观测事件，请切换轨道或先生成案例。</div>';
   replayIndex=Math.min(replayIndex,frames.length-1);
-  return '<div class="c1-play"><div class="c1-play-head"><b>事件回放 · 事后追溯复盘</b><span>逐帧还原当时的门检、人审与状态</span><button class="button secondary" id="replay-toggle" style="margin-left:auto;font-size:9px">▶ 播放</button></div>'
+  const totals=replayTrackSummary(state);
+  const legend='<div class="c1-trackbar">'+[['全部',state.events.length],...totals.map(t=>[t.track,t.count])].map(([n,c])=>'<span class="c1-track'+(replayFilter.track===n?' on':'')+'" data-track="'+esc(n)+'">'+esc(n)+' '+c+'</span>').join('')+'</div>';
+  return legend+'<div class="c1-play"><div class="c1-play-head"><b>事件回放 · 事后追溯复盘</b><span>逐帧还原当时的门检、人审与状态</span><button class="button secondary" id="replay-toggle" style="margin-left:auto;font-size:9px">▶ 播放</button></div>'
     +'<input class="c1-play-bar" type="range" id="replay-range" min="0" max="'+(frames.length-1)+'" value="'+replayIndex+'">'
     +'<div id="replay-frame-box">'+frameHTML(frames[replayIndex],frames.length)+'</div></div>'
     +'<div class="c1-actions" style="border-top:0"><button class="button secondary" id="export-evidence-md">导出证据链 .md</button><button class="button secondary" id="export-evidence-json">导出证据链 .json</button><button class="button secondary" data-nav="events">查看完整事件表 →</button></div>'
-    +'<div class="c1-note">回放基于观测事件逐帧重建，不是重新计算当前状态；因此可以看到「当时门没过」「当时还没人审」等历史瞬间。播放不会打断其他视图。</div>';
+    +'<div class="c1-note">回放基于观测事件逐帧重建，不是重新计算当前状态；因此可以看到「当时门没过」「当时还没人审」等历史瞬间。点上方轨道标签可只看该轨道（阶段推进 / 门检 / 人门与裁决 / 回路 / 异常 / 制品与变更），复盘时能快速定位；播放不会打断其他视图。</div>';
 }
 function renderTimeline(){
   const rows=versionTimeline(state);
@@ -435,12 +507,12 @@ function bindView(){
   // 回放：拖动/播放只更新回放卡片，不重绘整页，避免打断播放。
   const range=$('#replay-range');
   if(range){
-    range.oninput=e=>{replayIndex=+e.target.value;const frames=replayFrames(state),f=frames[replayIndex];
-      const box=$('#replay-frame-box'); if(box) box.innerHTML=frameHTML(f,frames.length);};
+    range.oninput=e=>{replayIndex=+e.target.value;const frames=currentFrames(),f=frames[replayIndex];
+      const box=$('#replay-frame-box'); if(box&&f) box.innerHTML=frameHTML(f,frames.length);};
     const toggle=$('#replay-toggle');
     toggle.onclick=()=>{
       if(replayTimer){clearInterval(replayTimer);replayTimer=null;toggle.textContent='▶ 播放';return;}
-      const frames=replayFrames(state);
+      const frames=currentFrames();
       if(replayIndex>=frames.length-1) replayIndex=0;
       toggle.textContent='❚❚ 暂停';
       replayTimer=setInterval(()=>{
@@ -451,21 +523,22 @@ function bindView(){
       },620);
     };
   }
+  document.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
+    replayFilter.track=b.dataset.track; replayIndex=0;
+    if(replayTimer){clearInterval(replayTimer);replayTimer=null;}
+    render();
+  });
   const eq=$('#event-query'); if(eq)eq.oninput=e=>{eventFilter.query=e.target.value;refreshEventsOnly();};
   const et=$('#event-type'); if(et)et.onchange=e=>{eventFilter.type=e.target.value;refreshEventsOnly();};
   const mdBtn=$('#export-evidence-md'); if(mdBtn)mdBtn.onclick=()=>{download(evidenceChain(state,'md'),state.title+'-全过程证据链.md');toast('证据链已导出（Markdown）');};
   const jsonBtn=$('#export-evidence-json'); if(jsonBtn)jsonBtn.onclick=()=>{download(evidenceChain(state,'json'),state.title+'-全过程证据链.json','application/json');toast('证据链已导出（JSON）');};
 }
-document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{
-  if(replayTimer){clearInterval(replayTimer);replayTimer=null;}
-  document.querySelectorAll('[data-nav]').forEach(x=>x.classList.remove('active')); b.classList.add('active'); view=b.dataset.nav;
-  document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x.dataset.view==='overview'&&view==='overview'));
-  render();
-});
-document.querySelectorAll('.mode-switch button').forEach(b=>b.onclick=()=>{
-  view=b.dataset.view; document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x===b));
-  document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===view)); render();
-});
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{ if(tourIndex>=0)tourIndex=-1; gotoView(b.dataset.nav); });
+document.querySelectorAll('.mode-switch button').forEach(b=>b.onclick=()=>{ if(tourIndex>=0)tourIndex=-1; gotoView(b.dataset.view); });
+$('#tour-start').onclick=()=>{ tourIndex=0; gotoView(TOUR[0].view); toast('已进入导览：按讲解顺序共 '+TOUR.length+' 步，点「下一步」逐个视图讲'); };
+$('#tour-prev').onclick=()=>tourStep(-1);
+$('#tour-next').onclick=()=>{ if(tourIndex>=TOUR.length-1){ tourIndex=-1; render(); toast('导览结束，可自由查看任意视图'); return; } tourStep(1); };
+$('#tour-exit').onclick=()=>{ tourIndex=-1; render(); toast('已退出导览'); };
 $('#sample-select').onchange=e=>{
   const base=SAMPLE_IDEAS[e.target.value]; $('#project-type').value=base.type; fillInput({...base,sample:e.target.value});
 };
