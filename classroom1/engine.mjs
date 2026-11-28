@@ -6,7 +6,7 @@ export const PROJECT_TYPES = {
   fast: { label: '快速通道', stages: ['idea', 'proposal', 'evaluation', 'requirement'], gates: ['G1', 'G4', 'EX'], maxRounds: 1, review: '15 分钟沟通', baseline: '简化确认' },
   standard: { label: '标准流程', stages: ['idea', 'discussion', 'proposal', 'evaluation', 'requirement'], gates: ['G1', 'G2', 'G3', 'G4', 'EX'], maxRounds: 3, review: '异步 + 短会', baseline: '完整确认' },
   major: { label: '重大项目', stages: ['idea', 'discussion', 'proposal', 'evaluation', 'requirement'], gates: ['G1', 'G2', 'G3', 'G4', 'GD', 'EX'], maxRounds: 5, review: '正式评审会 + 领域评审', baseline: '完整 + 变更委员会' },
-  poc: { label: 'POC', stages: ['idea', 'discussion', 'proposal'], gates: ['G1', 'G2', 'EX'], maxRounds: 2, review: '结果验收', baseline: '不建基线' }
+  poc: { label: 'POC', stages: ['idea', 'discussion', 'proposal'], gates: ['G1', 'G2'], maxRounds: 2, review: '结果验收', baseline: '不建基线' }
 };
 
 export const STAGES = [
@@ -179,16 +179,18 @@ function event(state, action, from, to, extra = {}) {
 
 export function createCase(input = {}, options = {}) {
   const base = SAMPLE_IDEAS[input.sample] || SAMPLE_IDEAS.campus;
+  // 显式传入的空字符串表示用户确实清空了字段，不能回退到样例值掩盖缺失证据。
+  const pick = (key) => input[key] !== undefined && input[key] !== null ? input[key] : base[key];
   const idea = {
     id: input.id || base.id,
-    title: input.title || base.title,
+    title: pick('title'),
     type: PROJECT_TYPES[input.type] ? input.type : (base.type || 'standard'),
-    problem: input.problem || base.problem,
-    users: input.users || base.users,
-    value: input.value || base.value,
-    constraints: input.constraints || base.constraints,
-    owner: input.owner || base.owner,
-    deliverable: input.deliverable || base.deliverable || 'web'
+    problem: pick('problem'),
+    users: pick('users'),
+    value: pick('value'),
+    constraints: pick('constraints'),
+    owner: pick('owner'),
+    deliverable: pick('deliverable') || 'web'
   };
   const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : campusArtifacts();
   const state = {
@@ -199,7 +201,7 @@ export function createCase(input = {}, options = {}) {
     evaluation: { hardGates: a.hardGates, dimensions: a.dimensions, passed: false },
     decision: { outcome: '', owner: '', due: '', conditions: [], objection: '', at: null },
     requirements: a.requirements, acceptanceTexts: a.acceptanceTexts, modules: a.modules,
-    artifacts: a, baseline: options.baseline || id2('BL', 1), designVersion: 'D1', changeRule: '基线后变更须提交变更请求，分析影响并由决策人批准',
+    artifacts: a, baseline: options.baseline || (idea.type === 'poc' ? '未建基线（POC）' : id2('BL', 1)), designVersion: 'D1', changeRule: '基线后变更须提交变更请求，分析影响并由决策人批准',
     trace: [], events: []
   };
   state.decision = { ...a.decision, at: null };
@@ -271,6 +273,10 @@ export function advance(state) {
   }
   event(next, 'gate.check', gate.id, gate.id, { gate: gate.id, result: 'pass' });
   if (idx < 0 || idx >= cfg.stages.length - 1) {
+    if (next.type === 'poc') {
+      event(next, 'poc.completed', current.id, 'POC Closed', { gate: gate.id, baseline: next.baseline });
+      return { state: next, ok: true, message: 'POC 在方案阶段结束，不建立需求基线，也不交接作业 2。' };
+    }
     next.trace.forEach(t => { t.status = '已基线'; });
     event(next, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: next.baseline, version: next.designVersion });
     return { state: next, ok: true, message: '需求基线 ' + next.baseline + ' 已形成，可导出设计规格并进入课堂作业 2。' };

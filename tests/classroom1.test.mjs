@@ -24,12 +24,30 @@ test('classroom1 阶段门会阻止缺证据的事项推进', () => {
   assert.equal(result.state.events.at(-1).action, 'gate.blocked');
 });
 
+test('classroom1 显式清空输入不再回退样例值，界面推进会被 G1 阻断', () => {
+  const state = createCase({ sample: 'campus', problem: '', users: '' });
+  assert.equal(state.idea.problem, '');
+  assert.equal(state.idea.users, '');
+  assert.equal(gateReport(state, 'G1').passed, false);
+  const result = advance(state);
+  assert.equal(result.ok, false);
+  assert.equal(result.state.stage, 'idea');
+  assert.equal(result.state.events.at(-1).action, 'gate.blocked');
+});
+
 test('classroom1 项目类型裁剪阶段与门', () => {
   const fast = createCase({ sample: 'campus', type: 'fast' });
   assert.deepEqual(PROJECT_TYPES.fast.stages, ['idea', 'proposal', 'evaluation', 'requirement']);
   assert.equal(allGates(fast).some(g => g.id === 'G2'), false);
   const poc = createCase({ sample: 'campus', type: 'poc' });
   assert.equal(allGates(poc).some(g => g.id === 'G4'), false);
+  assert.equal(allGates(poc).some(g => g.id === 'EX'), false);
+  assert.match(poc.baseline, /POC/);
+  let state = poc;
+  for (let i = 0; i < 6; i++) state = advance(state).state;
+  assert.equal(state.stage, 'proposal');
+  assert.equal(state.trace.every(t => t.status === '待确认'), true);
+  assert.equal(state.events.some(e => e.action === 'poc.completed'), true);
 });
 
 test('classroom1 五种决策结论均被接受，非法结论被拒绝', () => {
