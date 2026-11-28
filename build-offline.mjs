@@ -4,11 +4,11 @@ import { Script } from 'node:vm';
 
 const root = new URL('./', import.meta.url);
 const read = name => readFile(new URL(name, root), 'utf8');
-const [index, css, engine, importer, app, favicon] = await Promise.all([
-  read('dist/index.html'), read('dist/style.css'), read('dist/engine.mjs'),
+const [index, css, design, engine, importer, app, favicon] = await Promise.all([
+  read('dist/index.html'), read('dist/style.css'), read('dist/design.mjs'), read('dist/engine.mjs'),
   read('dist/importer.mjs'), read('dist/app.mjs'), read('dist/favicon.svg')
 ]);
-const inline = [engine, importer, app]
+const inline = [design, engine, importer, app]
   .map(source => source.replace(/^import .+;[\r\n]*/gm, '').replace(/^export\s+/gm, ''))
   .join('\n\n');
 const script = "(() => {\n'use strict';\n" + inline + '\n})();';

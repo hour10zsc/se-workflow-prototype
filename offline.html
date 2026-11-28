@@ -4,7 +4,7 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="从产品设计规格到开发任务与执行编排，课堂作业 2 交互原型。">
   <meta name="theme-color" content="#153e36"><title>序流 · 离线原型</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMxNzNmMzYiLz48cGF0aCBkPSJNMTggMTd2MThjMCA2IDQgMTAgMTAgMTBoMThNMzYgMzRsMTEgMTEtMTEgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JjZTdjYiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4NCg==" type="image/svg+xml"><style>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMxNzNmMzYiLz48cGF0aCBkPSJNMTggMTd2MThjMCA2IDQgMTAgMTAgMTBoMThNMzYgMzRsMTEgMTEtMTEgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JjZTdjYiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K" type="image/svg+xml"><style>
 :root{--bg:#f6f7f4;--surface:#fff;--ink:#22332e;--muted:#849089;--line:#e7ebe6;--green:#24664e;--mint:#eaf3ec;--nav:#173b33;--font:Inter,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;color:var(--ink);font:13px/1.6 var(--font);background:var(--bg)}button,input,textarea,select{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:wait;opacity:.55}button{transition:background .15s,box-shadow .15s,transform .15s}button:focus-visible,a:focus-visible{outline:3px solid #93bb9e;outline-offset:3px}button svg,span[data-icon] svg{width:18px;height:18px;vertical-align:middle;flex-shrink:0}button span[data-icon],h2 span[data-icon],h3 span[data-icon]{display:inline-flex}button{border:0;background:none;color:inherit}a{color:inherit;text-decoration:none}[hidden]{display:none!important}.sidebar{position:fixed;left:0;top:0;bottom:0;width:208px;background:var(--nav);color:#d9e3de;padding:31px 16px 20px;display:flex;flex-direction:column;z-index:20}.brand{display:flex;align-items:center;gap:10px;padding:0 12px;color:#fff;font-weight:650;font-size:24px;letter-spacing:2px;line-height:1.2}.brand-icon{display:grid;place-items:center;background:#c8e7ad;color:#173b33;border-radius:12px;font-size:38px;font-weight:400;width:43px;height:43px;letter-spacing:0}.brand-en{display:block;font-size:8px;font-weight:500;letter-spacing:2.3px;margin-top:5px;color:#a0b8aa}.workspace-switch{border:1px solid #3c584c;border-radius:8px;display:flex;align-items:center;gap:8px;padding:11px 9px;margin:30px 0 28px;font-size:11px;line-height:1.4}.group-avatar{background:#35564b;width:28px;height:30px;border-radius:5px;display:grid;place-items:center;font-weight:650}.workspace-switch small{display:block;font-size:9px;margin-top:4px;color:#95aa9c}.switch-arrow{margin-left:auto;color:#8ba291}.nav-label{font-size:10px;color:#8eab9b;letter-spacing:1px;padding:0 13px;margin-bottom:12px}.nav-item{display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px;border-radius:7px;color:#b1c2b7;margin-bottom:6px;font-size:12px;text-align:left}.nav-item svg{width:17px}.nav-item:hover{background:#284b40}.nav-item.active{color:#eef8ec;background:#365747}.nav-active-dot{width:5px;height:5px;border-radius:50%;background:#c6e6ae;margin-left:auto}.nav-count{font-size:10px;margin-left:auto;background:#456451;color:#def0cf;padding:0 6px;border-radius:4px}.sidebar-note{font-size:11px;color:#b5cebb;margin:35px 11px;position:relative;padding-left:16px}.sidebar-note>span:last-child{display:block;font-size:10px;color:#82a28d;margin-top:4px}.tiny-pulse{position:absolute;width:6px;height:6px;border-radius:50%;left:0;top:6px;background:#b5d494}.sidebar-bottom{margin-top:auto}.sidebar-bottom>button{display:flex;align-items:center;gap:9px;color:#a9beb0;width:100%;padding:12px;font-size:11px}.sidebar-bottom>button>span:last-child{margin-left:auto}.profile{margin-top:13px;border-top:1px solid #315145;padding:20px 7px 0;display:flex;gap:9px;align-items:center;font-size:11px}.avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#d2dec9;color:var(--nav);font-size:10px;font-weight:700}.profile small{display:block;font-size:9px;color:#8aa391;margin-top:3px}.app-shell{margin-left:208px}.topbar{height:66px;padding:0 34px;border-bottom:1px solid var(--line);background:#ffffffb0;display:flex;align-items:center;justify-content:space-between}.breadcrumb{color:#8c9690;font-size:11px}.breadcrumb span{margin:0 12px;color:#c3cac4}.breadcrumb strong{font-weight:500;color:#4d5e54}.topbar-right{display:flex;align-items:center;gap:18px}.engine-badge{font-size:10px;color:#6d7e71;display:flex;align-items:center;gap:7px}.engine-badge i{width:5px;height:5px;background:#81a979;border-radius:50%}.icon-button{height:30px;min-width:30px;display:inline-flex;justify-content:center;align-items:center;border-radius:6px;color:#718278}.icon-button:hover{background:#edf1eb}.icon-button svg{width:16px}main{padding:30px 32px 20px;max-width:1880px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.eyebrow{font-size:9px;letter-spacing:1.8px;color:#6e8875;font-weight:650}h1{font-size:25px;line-height:1.5;letter-spacing:-.5px;font-weight:650;margin:5px 0 6px;display:flex;align-items:center;gap:12px}.version-tag{font-size:10px;font-weight:500;border:1px solid #dbe3d7;color:#788b70;background:#f1f5eb;padding:2px 7px;border-radius:4px;letter-spacing:0}.page-heading p{color:#859087;font-size:11px;margin:0}.button{border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;font-size:11px;font-weight:550;white-space:nowrap}.button svg{width:15px;height:15px}.button.secondary{border:1px solid #dbe3d9;background:#fff;color:#54675a}.button.secondary:hover{background:#eef4ec}.key-hint{font-size:8px;color:#96a491;background:#f0f3ee;padding:1px 4px;border-radius:3px;margin-left:5px}.button.primary{background:#28664e;color:#fff;border:1px solid #28664e;box-shadow:0 2px 3px #153e3614}.button.primary:hover{background:#1e533f;transform:translateY(-1px)}.pipeline{display:flex;align-items:center;gap:12px;margin-bottom:24px}.pipeline-step{background:#fff;border:1px solid var(--line);border-radius:8px;padding:13px 15px;flex:1;display:flex;align-items:center;gap:11px;min-width:0}.step-number{background:#edf4eb;color:#5c7e5a;display:grid;place-items:center;width:30px;height:32px;border-radius:6px;font:12px var(--font);flex-shrink:0}.pipeline-step strong{display:block;font-size:11px;font-weight:600}.pipeline-step small{font-size:9px;color:#939e93;display:block;margin-top:3px}.step-check{color:#82a876;margin-left:auto;font-size:12px}.pipeline-arrow{font-size:15px;color:#aab7a6}.pipeline-step.current{border-color:#bdceaa;background:#f2f6ed}.current .step-number{background:#dce8cd;color:#527146}.step-spark{margin-left:auto;color:#799d5b;font-size:20px}.workbench{display:grid;grid-template-columns:284px minmax(0,1fr);gap:20px;align-items:start}.spec-panel,.result-panel{border:1px solid #e1e7df;background:#fff;border-radius:10px;box-shadow:0 3px 15px #273c2803;overflow:hidden}.spec-panel{padding:18px}.panel-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px}.panel-heading h2{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;margin:0}.panel-heading svg{width:16px;color:#66826c}.small-tag{font-size:8px;letter-spacing:1px;color:#93a087}.field-label{display:block;font-size:10px;color:#7a887b;margin-bottom:7px}select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='m1 1 4 4 4-4' stroke='%23899585' fill='none'/%3E%3C/svg%3E") no-repeat right 11px center;border:1px solid #e2e7df;border-radius:5px;padding:9px 26px 9px 10px;color:#4f6454;outline:none;width:100%;font-size:10px;cursor:pointer}select:focus{border-color:#85ab83;box-shadow:0 0 0 2px #edf4e8}.editor-heading{display:flex;align-items:center;justify-content:space-between;margin-top:19px}.upload-link{color:#698063;display:flex;align-items:center;gap:4px;font-size:9px;cursor:pointer;margin-bottom:7px}.upload-link svg{width:12px!important;height:12px!important}textarea{resize:vertical;border:1px solid #e3e8e0;border-radius:6px;background:#fafbf8;color:#65715f;font:10px/1.95 "Consolas","Microsoft YaHei",monospace;padding:12px;width:100%;height:286px;outline:none;tab-size:2}textarea:focus{border-color:#8fa984;box-shadow:0 0 0 2px #eff4eb}.editor-footer{display:flex;justify-content:space-between;color:#a2aa9d;font-size:8px;margin:5px 0 18px}.config-heading{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding-top:15px;margin-bottom:13px}.config-heading h3{font-size:11px;font-weight:600;display:flex;gap:6px;align-items:center;margin:0}.config-heading svg{width:14px;height:14px;color:#788974}.config-heading>span{font-size:8px;color:#a0ab99}.config-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px}.config-grid label{font-size:9px;margin:0}.config-grid select{margin-top:5px;font-size:9px;padding:7px 22px 7px 8px;background-position:right 8px center}.generate-button{width:100%;margin-top:18px;font-size:11px;padding:11px}.generate-button>span:last-child{margin-left:auto;font-size:16px;font-weight:400}.engine-note{font-size:9px;color:#9aa391;margin:10px 0 0;line-height:1.7}.error-box{font-size:10px;color:#9b4839;background:#fcf1ec;border:1px solid #eedbd2;padding:10px;border-radius:5px;margin-top:10px}.result-heading{padding:18px 20px 13px;display:flex;justify-content:space-between;align-items:center;gap:10px}.result-eyebrow{display:flex;align-items:center;gap:5px;font-size:9px;color:#85957b;margin-bottom:5px}.status-dot{width:5px;height:5px;background:#7d9e65;border-radius:50%}#dirty-badge{color:#b38640;margin-left:8px;font-size:9px}.result-heading h2{font-size:16px;font-weight:600;margin:0}.simulate{background:#f4f7f0;color:#608152;border:1px solid #dce5d5;font-size:10px;padding:7px 10px}.simulate:hover{background:#eaf1e1}.simulate svg{width:13px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:3px 20px 18px;gap:8px}.metric{padding:10px 12px;background:#f7f9f4;border-radius:6px;border:1px solid #edf0e8}.metric-top{display:flex;align-items:center;gap:6px;font-size:9px;color:#92a087}.metric-top svg{width:12px;height:12px}.metric-value{font-size:22px;font-weight:550;color:#3b5038;line-height:1.35;margin-top:5px;font-variant-numeric:tabular-nums}.metric-value small{font-size:9px;font-weight:400;margin-left:4px;color:#a0ac94}.metric:nth-child(2){background:#f4f7f8;border-color:#e9eef0}.metric:nth-child(2) .metric-value{color:#55717b}.metric:nth-child(3){background:#f9f6ef;border-color:#f0eadd}.metric:nth-child(3) .metric-value{color:#9b8051}.result-tabs{display:flex;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 16px;gap:18px}.result-tabs button{display:flex;align-items:center;gap:5px;font-size:10px;padding:12px 2px;border-bottom:2px solid transparent;position:relative;bottom:-1px;color:#98a08f}.result-tabs button svg{width:13px;height:13px}.result-tabs button.selected{border-bottom-color:#62824e;color:#4d6b43}.tab-count{margin-left:auto;font-size:8px;color:#a9b29d;white-space:nowrap}.graph-toolbar{height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 17px;gap:6px;font-size:9px;color:#8e9d83}.graph-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.legend-item{display:flex;align-items:center;gap:4px}.legend-swatch{width:6px;height:6px;border-radius:2px;background:#77a98f}.legend-swatch.frontend{background:#91a9c4}.legend-swatch.qa{background:#d5b77e}.legend-swatch.design{background:#a698bb}.critical-key{display:flex;align-items:center;gap:5px;color:#9d8663}.critical-key:before{content:'';width:16px;height:0;border-top:2px solid #d0ab6a}.graph-actions{display:flex;align-items:center;gap:3px;border:1px solid #e7ebe1;background:#fff;border-radius:5px;padding:1px 4px;white-space:nowrap}.graph-actions button{width:23px;height:23px;font-size:14px;color:#859678;border-radius:3px}.graph-actions button:hover{background:#f0f4eb}.graph-actions span{min-width:30px;font-size:8px;text-align:center}.graph-viewport{height:417px;position:relative;overflow:auto;background-color:#fafbf8;background-image:radial-gradient(#cfdac6 .7px,transparent .7px);background-size:15px 15px;border-top:1px solid #eff2e9;scrollbar-width:thin;scrollbar-color:#d2ddcb transparent}.graph-viewport svg{display:block;min-width:100%;min-height:100%}.graph-hint{position:absolute;pointer-events:none;bottom:10px;left:16px;font-size:8px;background:#fafbf8dc;padding:3px 7px;border:1px solid #e6ebdf;border-radius:4px;color:#9aa78c}.graph-wrap{position:relative}.edge{stroke:#c9d8c2;stroke-width:1.6;fill:none}.edge.critical{stroke:#c5a367;stroke-width:2.2}.node{cursor:pointer;outline:none}.node .node-bg{fill:white;stroke:#dce5d6;stroke-width:1;filter:drop-shadow(0 2px 3px #1e382308)}.node:hover .node-bg,.node:focus .node-bg{stroke:#7e9f6a;stroke-width:1.8;fill:#fefffc}.node-title{font-size:13px;fill:#485740;font-weight:550}.node-meta{font-size:9px;fill:#97a28e}.node-tag{font-size:8px;font-weight:500}.node-id{font-size:9px;fill:#a5ae9d;font-family:Consolas,monospace}.node-status{font-size:8px;fill:#94a386}.node.state-running .node-bg{stroke:#7fa366;stroke-width:2;fill:#f5fbed}.node.state-done .node-bg{stroke:#a3b99a;fill:#f0f6eb}.node.state-done .node-status{fill:#6b8a55}.stage-label{font-size:10px;fill:#a5b09b;letter-spacing:1px}.result-footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;font-size:8px;color:#a2ad98;gap:8px}.result-footer>span:first-child{display:flex;align-items:center;gap:5px;color:#89a176}.valid-dot{width:5px;height:5px;border-radius:50%;background:#89aa73}.below-workbench{display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#a4af9a;margin-top:14px;gap:12px}.below-workbench>span:first-child{display:flex;align-items:center;gap:5px}.below-workbench svg{width:12px!important;height:12px!important}.view-scroll{height:463px;overflow:auto;scrollbar-width:thin;scrollbar-color:#d2ddcb transparent}.view-toolbar{padding:12px 18px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #edf1e7;background:#fafbf8}.search-input{border:1px solid #e1e7da;outline:none;border-radius:5px;padding:7px 10px;font-size:10px;min-width:0;flex:1;color:#5e7051;background:#fff}.view-toolbar select{width:115px;padding:7px 22px 7px 9px;font-size:9px}.task-table{width:100%;border-collapse:collapse;text-align:left;font-size:10px}.task-table th{font-size:9px;color:#9ba790;font-weight:500;padding:9px 12px;border-bottom:1px solid var(--line);background:#fafbf8;white-space:nowrap}.task-table td{padding:11px 12px;border-bottom:1px solid #eff2e9;color:#7d8b70}.task-table tr[data-task]{cursor:pointer}.task-table tbody tr:hover{background:#f6f9f0}.task-table .task-name{font-weight:550;color:#546648;min-width:160px}.mono{font-family:Consolas,monospace;font-size:9px;color:#a0ac94}.role-badge{padding:2px 5px;border-radius:3px;font-size:8px;white-space:nowrap;background:#eaf4ed;color:#69967b}.role-badge.frontend{background:#eef3fa;color:#8295ae}.role-badge.design{background:#f1eef8;color:#9d8bb3}.role-badge.qa,.role-badge.review{background:#faf2e3;color:#b39b65}.role-badge.release{background:#edf3e6;color:#8fa470}.role-badge.feature{background:#eaf4ed;color:#69967b}.state-label{font-size:8px;white-space:nowrap;color:#9da992}.state-label.running{color:#a18e49}.state-label.done{color:#62935b}.timeline-summary{font-size:10px;padding:13px 18px;background:#fafbf7;color:#91a380;border-bottom:1px solid var(--line)}.timeline-chart{padding:10px 18px 20px;min-width:520px}.time-axis{margin-left:162px;height:27px;position:relative;font-size:8px;color:#a9b29f;border-bottom:1px solid #e9ede1}.time-axis span{position:absolute;transform:translateX(-50%)}.time-row{display:flex;align-items:center;height:36px;border-bottom:1px solid #f0f3eb;cursor:pointer}.time-row:hover{background:#fafcf7}.time-title{width:162px;flex-shrink:0;font-size:9px;color:#718363;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.time-track{flex:1;height:100%;position:relative;background-image:linear-gradient(90deg,#eef2e7 1px,transparent 1px);background-size:20% 100%}.time-bar{position:absolute;top:8px;height:20px;border-radius:3px;background:#d6e8d6;border:1px solid #c5ddc4;min-width:5px;text-align:center;font-size:8px;color:#6f9367;line-height:18px;overflow:hidden}.time-bar.frontend{background:#e0e8f2;border-color:#cfdae9;color:#8195af}.time-bar.qa,.time-bar.review{background:#f3e7ce;border-color:#e6d6ae;color:#a08c5c}.time-bar.design{background:#e6dfef;border-color:#d9cce5;color:#9c89ac}.time-bar.critical{box-shadow:inset 0 -2px #bea069}.trace-list{padding:16px 18px;display:flex;flex-direction:column;gap:12px}.trace-card{border:1px solid #e4eadb;border-radius:7px;padding:14px;background:#fff}.trace-card h3{font-size:11px;margin:0 0 7px;font-weight:550;display:flex;align-items:center;gap:8px}.trace-card p{font-size:10px;color:#9aa78d;margin:0 0 10px}.trace-links{display:flex;gap:6px;flex-wrap:wrap}.trace-links button{border:1px solid #dde7d4;background:#f4f8ee;padding:4px 8px;border-radius:4px;font-size:9px;color:#7e9666}.trace-links button:hover{background:#e8f1dd}.coverage-tag{margin-left:auto;background:#ecf5e5;color:#87a769;font-size:8px;border-radius:3px;padding:1px 5px}.drawer-backdrop{position:fixed;inset:0;background:#102b2445;z-index:50;backdrop-filter:blur(2px)}.task-drawer{position:fixed;right:0;top:0;bottom:0;width:410px;max-width:100%;background:#fff;z-index:51;box-shadow:-5px 0 30px #0c281a15;padding:26px;overflow:auto}.drawer-heading{display:flex;align-items:center;justify-content:space-between;color:#91a17e;font-size:10px;border-bottom:1px solid var(--line);padding-bottom:15px}.task-drawer h2{font-size:19px;line-height:1.6;margin:19px 0 8px}.drawer-labels{display:flex;gap:8px;align-items:center;margin-bottom:24px}.task-drawer .field-label{margin:17px 0 7px}.task-drawer input,.task-drawer textarea{width:100%;padding:9px 11px;border:1px solid #dfe7d7;border-radius:5px;font-size:11px;color:#5c7051;background:#fafcf7;outline:none}.task-drawer textarea{height:90px;line-height:1.7}.drawer-section{padding-top:15px;border-top:1px solid var(--line);margin-top:22px}.drawer-section h3{font-size:10px;color:#8d9e7c;font-weight:500;margin:0 0 8px}.drawer-section p{font-size:11px;line-height:1.9;color:#748565;margin:0}.drawer-source{background:#f7f9f3;border-radius:5px;padding:10px;font-size:10px;line-height:1.9;color:#8a9b78;margin-top:8px}.dependency-options{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;font-size:10px;color:#82966e;padding:6px 0}.dependency-options label{display:flex;align-items:center;gap:6px}.dependency-options input{width:auto;accent-color:#6e9056}.drawer-actions{display:flex;gap:9px;margin-top:24px}.drawer-actions .button{flex:1}.drawer-warning{font-size:9px;color:#a29b83;margin:12px 0}.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#244b3b;color:#edf8e6;font-size:12px;border:1px solid #497258;padding:12px 22px;box-shadow:0 5px 20px #142d2325;border-radius:8px;z-index:100;max-width:90vw}dialog{border:1px solid #dfe7d7;border-radius:14px;padding:29px 34px;max-width:560px;width:90vw;color:#4b6440;box-shadow:0 15px 90px #10351d25}dialog::backdrop{background:#142d2355;backdrop-filter:blur(3px)}.dialog-heading{display:flex;justify-content:space-between;align-items:center}.dialog-heading .eyebrow{font-size:9px}dialog h2{font-size:23px;margin:8px 0}.dialog-intro{font-size:11px;color:#91a17f;margin-bottom:22px}.demo-steps{padding-left:20px;font-size:12px;color:#65844e}.demo-steps li{padding-left:6px;margin:13px 0}.demo-steps b{font-weight:600}.demo-steps p{font-size:10px;line-height:1.9;color:#92a37e;margin:5px 0}.help-limit{border-top:1px solid var(--line);padding-top:15px;font-size:10px;color:#8c9a7f}.help-limit p{font-size:10px;line-height:1.9;color:#9eaa92}dialog>.button{width:100%;margin-top:12px}.empty-result{padding:60px 20px;text-align:center;color:#9aa98b;font-size:11px}.activity-strip{padding:9px 18px;font-size:9px;background:#edf5e6;color:#7e9864;border-bottom:1px solid #dae5cd;display:flex;align-items:center;gap:8px}.activity-strip i{width:6px;height:6px;background:#87a165;border-radius:50%;animation:blink 1.1s ease-in-out infinite}@keyframes blink{50%{opacity:.25}}@media(min-width:1600px){.sidebar{width:224px}.app-shell{margin-left:224px}main{padding:34px 38px}.workbench{grid-template-columns:310px minmax(0,1fr);gap:24px}.graph-viewport{height:467px}.view-scroll{height:513px}textarea{height:320px}}@media(max-width:1250px){.sidebar{width:178px;padding-left:10px;padding-right:10px}.app-shell{margin-left:178px}main{padding:24px 22px}.topbar{padding:0 22px}.workbench{grid-template-columns:255px minmax(0,1fr);gap:14px}.spec-panel{padding:15px}.pipeline{gap:7px}.pipeline-step{padding:11px 10px;gap:7px}.pipeline-step small{font-size:8px}.pipeline-arrow{font-size:11px}.pipeline-step .step-check{display:none}.result-tabs{gap:12px}.result-tabs button{font-size:9px}.metrics{padding-left:14px;padding-right:14px}.metric{padding:9px}.result-heading{padding-left:15px;padding-right:15px}.result-heading h2{font-size:14px}.graph-legend{gap:6px}.critical-key{display:none}.below-workbench>span:last-child{display:none}}@media(max-width:1000px){.sidebar{width:64px;padding:24px 8px}.brand{padding:0;justify-content:center}.brand>span:last-child,.workspace-switch,.nav-label,.sidebar-note,.nav-item>span:not([data-icon]),.sidebar-bottom,.nav-item{font-size:0}.brand-icon{width:36px;height:38px}.sidebar nav{margin-top:40px}.nav-item{justify-content:center;padding:14px 0;gap:0}.nav-item svg{width:19px;height:19px}.app-shell{margin-left:64px}.version-tag{font-size:8px}main{padding:22px 18px}.pipeline-step small{display:none}.pipeline-step{padding:10px 8px;gap:6px}.step-number{width:25px;height:27px;font-size:10px}.pipeline-step strong{font-size:10px}.step-spark{font-size:14px}.workbench{grid-template-columns:245px minmax(0,1fr)}.tab-count{display:none}.result-tabs{gap:10px}.result-heading{align-items:start}.simulate{padding:6px;font-size:9px}.metrics{gap:5px}.metric-top{font-size:8px}.metric-top svg{display:none}.metric-value{font-size:20px}.metric{padding:8px 6px}.graph-toolbar{padding:0 10px}.graph-legend{gap:5px;font-size:8px}.result-footer{font-size:7px;padding:12px}}@media(max-width:780px){.topbar{height:54px;padding:0 15px}.breadcrumb{font-size:9px}.engine-badge{font-size:8px}.topbar-right{gap:8px}main{padding:20px 14px}.page-heading{align-items:start;gap:10px}h1{font-size:21px;gap:6px;flex-wrap:wrap}.page-heading p{font-size:10px;max-width:280px}.page-heading>.button{margin-top:22px;padding:7px 9px}.key-hint{display:none}.pipeline{gap:4px}.pipeline-step{padding:8px 5px;gap:4px;border-radius:6px}.pipeline-step strong{font-size:8px}.step-number{width:20px;height:24px;font-size:9px}.step-spark,.pipeline-arrow{display:none}.workbench{grid-template-columns:1fr}.spec-panel{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.panel-heading{grid-column:1/-1;margin-bottom:12px}.spec-panel>.field-label,.select-wrap,.editor-heading,.spec-panel>textarea,.editor-footer{grid-column:1/-1}.editor-heading{margin-top:13px}.spec-panel>textarea{height:195px}.config-heading{grid-column:1/-1;margin-top:5px}.config-grid{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.generate-button,.engine-note,.error-box{grid-column:1/-1}.engine-note{font-size:8px;margin-top:7px}.result-heading h2{font-size:16px}.result-tabs{gap:18px}.result-tabs button{font-size:10px}.graph-viewport{height:420px}.view-scroll{height:466px}.below-workbench{font-size:8px}.metrics{padding-left:15px;padding-right:15px}.metric{padding:10px}.metric-top{font-size:9px}.metric-value{font-size:24px}.result-footer{font-size:8px}.version-tag{display:none}.result-heading{align-items:center}.simulate{padding:8px 10px}.graph-legend{font-size:9px;gap:9px}.critical-key{display:flex}.tab-count{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media print{.sidebar,.topbar,.spec-panel,.pipeline,.page-heading>.button,.simulate,.graph-actions,.below-workbench{display:none}.app-shell{margin:0}main{padding:0}.workbench{display:block}.result-panel{border:0}.graph-viewport{height:auto;overflow:visible}}
 @media(max-width:1000px){.brand>span:last-child,.workspace-switch,.nav-label,.sidebar-note,.sidebar-bottom{display:none}.brand-icon{flex-shrink:0}.brand{overflow:hidden}.sidebar nav{margin-top:34px}.nav-item{font-size:0}.nav-item>span:not([data-icon]){display:none}}
 
@@ -161,6 +161,8 @@
 .realrun-dialog{width:min(760px,calc(100vw - 32px))}.realrun-form{grid-template-columns:1fr 1fr}.realrun-actions{display:flex;justify-content:flex-end;gap:8px;padding:10px 20px 0}.secondary-actions{justify-content:flex-start;padding-top:8px}.realrun-log{margin:12px 20px 20px;padding:12px;max-height:320px;overflow:auto;background:#17251f;color:#d7e7da;border-radius:7px;font:9px/1.65 Consolas,"Courier New",monospace;white-space:pre-wrap}
 @media(max-width:780px){.realrun-form{grid-template-columns:1fr}.realrun-dialog{width:calc(100vw - 16px)}}
 
+.pm-mode-field{display:block;margin:14px 0 8px}.pm-mode-field select{width:100%;margin-top:7px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}.design-contract-card{padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:18px}.design-contract-card h3{font-size:18px;margin:8px 0}.design-contract-card p{color:var(--muted);font-size:13px;line-height:1.7}.design-contract-card summary{cursor:pointer;font-size:13px;color:var(--ink)}.design-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px;padding-left:18px;font-size:12px}.design-checks .missing{color:#a5683a}.design-checks .passed{color:#5f8065}.design-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.design-module-grid article{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.design-module-grid small{display:block;color:var(--muted);margin-top:6px}.design-module-grid code{display:block;overflow-wrap:anywhere;font-size:11px;margin-bottom:10px}.design-module-grid p{color:var(--ink);font-size:12px}@media(max-width:760px){.design-checks{grid-template-columns:1fr}.design-module-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -190,13 +192,14 @@
       <div class="workbench">
         <section class="spec-panel" aria-label="设计规格与配置">
           <div class="panel-heading"><h2><span data-icon="document"></span>设计规格</h2><span class="small-tag">INPUT</span></div>
-          <label class="field-label" for="sample-select">产品案例</label><div class="select-wrap"><select id="sample-select"><option value="social">轻聊 · 即时通讯产品</option><option value="notes">拾光 · 内容分享社区</option><option value="custom">自定义产品规格</option></select></div>
+          <label class="field-label" for="sample-select">产品案例</label><div class="select-wrap"><select id="sample-select"><option value="campus">校园实验室预约 · 完整 Web 设计</option><option value="cli">CSV 去重工具 · 完整 CLI 设计</option><option value="social">轻聊 · 即时通讯产品</option><option value="notes">拾光 · 内容分享社区</option><option value="custom">自定义产品规格</option></select></div>
           <div class="editor-heading"><label class="field-label" for="spec-editor">规格正文</label><label class="upload-link" for="file-input"><span data-icon="upload"></span>导入文件<input type="file" id="file-input" accept=".md,.txt,.docx" hidden></label></div>
           <textarea id="spec-editor" spellcheck="false" aria-label="产品设计规格正文"></textarea><div class="editor-footer"><span>TXT / Markdown / DOCX</span><span id="char-count"></span></div>
           <div class="config-heading"><h3><span data-icon="settings"></span>流程配置</h3><span>可定制</span></div>
           <div class="config-grid"><label class="field-label">任务粒度<select id="granularity"><option value="coarse">模块级</option><option value="standard" selected>开发任务级</option><option value="fine">详细任务级</option></select></label><label class="field-label">流程模板<select id="template"><option value="parallel">依赖驱动并行</option><option value="serial">顺序交付</option></select></label><label class="field-label">并发上限<select id="concurrency"><option value="1">1 个任务</option><option value="2">2 个任务</option><option value="3" selected>3 个任务</option><option value="4">4 个任务</option><option value="6">6 个任务</option></select></label><label class="field-label">质量策略<select id="quality"><option value="standard">标准验收</option><option value="strict">增加质量复核</option></select></label></div>
+          <label class="field-label pm-mode-field">任务生成方式<select id="pm-mode"><option value="rule">规则演示 · 不调用模型</option><option value="model">真实 PM 模型 · 本机服务</option></select></label>
           <button class="button primary generate-button" id="generate-button"><span data-icon="sparkles"></span>生成任务与编排<span>→</span></button>
-          <p class="engine-note">规则引擎模拟多 Agent；设计态可编辑，执行态使用冻结快照，不调用真实模型。</p>
+          <p class="engine-note" id="pm-note">规则演示根据模块与契约拆分；连接本机模型 API 后可选择真实 PM。结构检查不等于设计正确性。</p>
           <div id="input-error" class="error-box" role="alert" hidden></div>
         </section>
         <section class="result-panel" aria-label="编排结果">
@@ -219,6 +222,201 @@
   <script>
 (() => {
 'use strict';
+// Product design contracts shared by the browser planner and the PM service.
+const list = value => String(value || '').split(/[、,，;；]/).map(x => x.replace(/\x60/g, '').trim()).filter(Boolean);
+const ref = value => String(value).toUpperCase().replace(/FR-0*(\d+)/g, (_, n) => 'R' + String(Number(n)).padStart(2, '0'));
+const refs = value => [...new Set((ref(value).match(/\bR\d+\b/g) || []))];
+const unique = values => [...new Set(values.filter(Boolean))];
+const section = (text, pattern) => {
+  const blocks = String(text).split(/(?=^#{1,6}\s)/m);
+  return blocks.filter(b => pattern.test(b.split('\n')[0])).map(b => b.split('\n').slice(1).join('\n')).join('\n').trim();
+};
+const safePath = value => {
+  const p = String(value || '').replace(/\x60/g, '').trim().replace(/\\/g, '/');
+  if (!p || p.startsWith('/') || /^[A-Za-z]:/.test(p) || p.split('/').includes('..')) throw new Error('目标文件必须是仓库内相对路径：' + p);
+  return p;
+};
+const typeOf = value => {
+  const v = String(value || '').toLowerCase();
+  if (/frontend|前端|页面|移动界面/.test(v)) return 'frontend';
+  if (/backend|服务端|后端|api/.test(v)) return 'backend';
+  if (/cli|命令行/.test(v)) return 'cli';
+  if (/data|持久化|数据库/.test(v)) return 'data';
+  return 'library';
+};
+
+function enrichDesign(spec, original) {
+  const text = String(original);
+  const declared = text.match(/(?:交付形态|项目类型|产品形态)\s*[:：]\s*([^\n]+)/)?.[1] || '';
+  const kindText = declared || (/(?:本地|纯|仅|单个).*?(?:CLI|命令行)/i.test(text) ? 'cli' : '');
+  const projectKind = /cli|命令行/i.test(kindText) ? 'cli' : /library|库|sdk/i.test(kindText) ? 'library' : /web|网页/i.test(kindText) ? 'web' : /service|服务/i.test(kindText) ? 'service' : 'unknown';
+  const modules = [];
+  let active = null, inModules = false;
+  const newModule = (id, name, description = '') => {
+    active = {id, name:name.trim(), description, type:typeOf(name), requirementIds:[], deps:[], files:[], inputs:'', outputs:'', acceptance:[]};
+    modules.push(active);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    if (heading) {
+      const h = heading[1].trim();
+      const m = h.match(/^(M\d+)\s*[:：.、-]?\s+(.+)$/i);
+      if (m) { newModule(m[1].toUpperCase(), m[2]); inModules = true; continue; }
+      inModules = /模块|modules/i.test(h);
+      active = null;
+      continue;
+    }
+    if (!inModules) continue;
+    const value = line.replace(/^\s*[-*]\s*/, '').trim();
+    if (!value) continue;
+    const field = value.match(/^(职责|说明|类型|文件范围|目标文件|文件|输入|输出|依赖模块|关联需求|覆盖需求|验收)\s*[:：]\s*(.+)$/);
+    if (active && field) {
+      const [, key, v] = field;
+      if (key === '职责' || key === '说明') active.description = v;
+      else if (key === '类型') active.type = typeOf(v);
+      else if (['文件范围','目标文件','文件'].includes(key)) active.files = list(v).map(safePath);
+      else if (key === '输入') active.inputs = v;
+      else if (key === '输出') active.outputs = v;
+      else if (key === '依赖模块') active.deps = unique(v.match(/M\d+/gi)?.map(x => x.toUpperCase()) || []);
+      else if (key === '关联需求' || key === '覆盖需求') active.requirementIds = refs(v);
+      else active.acceptance.push(v);
+      continue;
+    }
+    if (!active) {
+      const bullet = value.match(/^([^:：]{2,40})[:：]\s*(.+)$/);
+      if (bullet) {
+        newModule('M' + String(modules.length + 1).padStart(2, '0'), bullet[1], bullet[2]);
+        active.requirementIds = refs(bullet[2]);
+        active.files = [...bullet[2].matchAll(/\x60([^\x60]+)\x60/g)].map(m => safePath(m[1]));
+      }
+    }
+  }
+  const knownR = new Set(spec.requirements.map(r => r.id));
+  const knownM = new Set(modules.map(m => m.id));
+  if (knownM.size !== modules.length) throw new Error('模块编号重复');
+  for (const m of modules) {
+    for (const r of m.requirementIds) if (!knownR.has(r)) throw new Error(m.id + ' 引用了不存在的需求 ' + r);
+    for (const dep of m.deps) if (!knownM.has(dep) || dep === m.id) throw new Error(m.id + ' 的模块依赖无效：' + dep);
+  }
+  const remaining=new Set(modules.map(m=>m.id)),done=new Set();
+  while(remaining.size){const ready=modules.filter(m=>remaining.has(m.id)&&m.deps.every(d=>done.has(d)));if(!ready.length)throw new Error('模块存在循环依赖');for(const m of ready){remaining.delete(m.id);done.add(m.id);}}
+  const acceptanceText = section(text, /验收|acceptance/i);
+  const acceptance = acceptanceText.split(/\r?\n/).map(x => x.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean).map((s,i) => ({
+    id:s.match(/^AC[- ]?\d+/i)?.[0].replace(/ /g,'-').toUpperCase() || 'AC-' + String(i+1).padStart(2,'0'),
+    text:s, requirementIds:refs(s)
+  }));
+  const checks = [
+    ['目标与功能需求', Boolean(spec.product.goals.length && spec.requirements.length)],
+    ['明确的交付形态', projectKind !== 'unknown'],
+    ['模块职责与需求映射', modules.length > 0 && modules.every(m => m.description && m.requirementIds.length)],
+    ['模块目标文件', modules.length > 0 && modules.every(m => m.files.length)],
+    ['模块输入与输出', modules.length > 0 && modules.every(m => m.inputs && m.outputs)],
+    ['接口或命令契约', Boolean(section(text, /接口|命令契约|contracts/i) || spec.interfaces.length)],
+    ['数据格式与不变量', Boolean(section(text, /数据模型|数据设计|数据格式|不变量/i))],
+    ['异常与失败处理', Boolean(section(text, /异常|错误|失败/i))],
+    ['逐需求的可观察验收', spec.requirements.every(r => r.acceptanceCriteria.length || acceptance.some(a => a.requirementIds.includes(r.id)))],
+    ['技术方案与约束', Boolean(section(text, /技术方案|技术约束|技术选型/i))],
+  ];
+  const missing = checks.filter(([,ok]) => !ok).map(([name]) => name);
+  const warnings = [];
+  for (const r of spec.requirements) if (!modules.some(m => m.requirementIds.includes(r.id))) warnings.push(r.id + ' 尚未分配负责模块');
+  if (projectKind === 'cli' && modules.some(m => ['frontend','backend'].includes(m.type))) throw new Error('CLI 规格声明了 Web 前后端模块，请确认产品边界');
+  const rawScore = Math.round(checks.filter(([,ok]) => ok).length * 100 / checks.length);
+  const score = [1,2,3,8].some(i => !checks[i][1]) || warnings.length ? Math.min(79,rawScore) : rawScore;
+  spec.original = original;
+  spec.design = {projectKind, modules, acceptance, warnings, version:text.match(/设计版本\s*[:：]\s*(.+)/)?.[1]?.trim() || 'D1',
+    baselineId:text.match(/需求基线\s*[:：]\s*(.+)/)?.[1]?.trim() || null};
+  spec.quality = {score, missing, checks:checks.map(([name,passed]) => ({name,passed})), warnings, scope:'structure-only'};
+  return spec;
+}
+
+function buildRuleTasks(spec, config) {
+  const tasks = [], allR = spec.requirements.map(r => r.id), entries = new Map(), ends = new Map();
+  const declared = spec.design?.modules || [];
+  const modules = declared.length ? declared : spec.requirements.map((r,i) => ({
+    id:'M'+String(i+1).padStart(2,'0'),name:r.title,description:r.story || r.text,
+    type:spec.design?.projectKind === 'cli' ? 'cli' : 'library',requirementIds:[r.id],deps:[],files:[],
+    inputs:'依据需求 ' + r.id,outputs:r.title + ' 的实现与验证结果',acceptance:r.acceptanceCriteria
+  }));
+  const add = (title,kind,role,deps,hours,rs,ms,description,deliverable,acceptance,fileScope=[]) => {
+    const id = 'T'+String(tasks.length+1).padStart(2,'0');
+    tasks.push({id,title,kind,role,deps:unique(deps),hours,requirementIds:unique(rs),moduleIds:ms,
+      description,deliverable,acceptance,fileScope,rationale:'来自设计模块 ' + (ms.join('、') || '项目验收') + '，保留需求与文件范围。'});
+    return id;
+  };
+  const baseline = add('校验设计契约与工程边界','design','架构师',[],2,allR,[],
+    '核对交付形态、模块输入输出、接口和验收映射；未决项需要人工确认。','设计契约核对记录','设计约束和模块边界已核对');
+  for (const m of modules) {
+    const rs = m.requirementIds;
+    const acs = unique([...(m.acceptance || []),...(spec.design?.acceptance || []).filter(a => a.requirementIds.some(r => rs.includes(r))).map(a => a.text),
+      ...spec.requirements.filter(r => rs.includes(r.id)).flatMap(r => r.acceptanceCriteria)]);
+    const acceptance = acs.join('；') || '根据 ' + rs.join('、') + ' 补充并人工确认验收步骤';
+    const role = m.type==='frontend' ? '前端开发' : m.type==='backend' ? '后端开发' : '开发工程师';
+    const kind = m.type==='frontend' ? 'frontend' : m.type==='backend' ? 'backend' : 'feature';
+    let start = baseline;
+    if (config.granularity==='fine') start = add('细化'+m.name+'的契约','design','架构师',[baseline],1,rs,[m.id],
+      m.description + '；输入：'+m.inputs+'；输出：'+m.outputs,'模块契约与边界用例','契约覆盖关联需求',m.files);
+    const impl = add('实现'+m.name,kind,role,[start],config.granularity==='coarse'?8:4,rs,[m.id],
+      m.description + '；输入：'+m.inputs+'；输出：'+m.outputs, m.outputs || m.name+'实现',acceptance,m.files);
+    entries.set(m.id,start===baseline?impl:start);
+    ends.set(m.id,impl);
+    if (config.granularity==='fine') ends.set(m.id,add('验证'+m.name,'qa','测试工程师',[impl],2,rs,[m.id],
+      '按关联验收验证正常、异常和边界行为。','模块验证记录',acceptance,m.files));
+  }
+  for (const m of modules) {
+    const entry = tasks.find(t => t.id===entries.get(m.id));
+    const deps = [...m.deps];
+    if (!declared.length) for (const r of spec.requirements.filter(r => m.requirementIds.includes(r.id)))
+      for (const depR of r.dependencies) for (const other of modules)
+        if (other.id!==m.id && other.requirementIds.includes(depR)) deps.push(other.id);
+    entry.deps = unique([...entry.deps,...unique(deps).map(id => ends.get(id)).filter(Boolean)]);
+  }
+  let last = add('集成验证与需求验收','qa','测试工程师',[...ends.values()],3,allR,[],
+    '逐项执行设计中的 AC，检查模块接口与异常分支；保存实际证据。','验收清单与验证记录',
+    (spec.design?.acceptance || []).map(a=>a.text).join('；') || '所有需求具备可复现验证步骤');
+  if(config.quality==='strict') last=add('独立复核设计覆盖与证据','review','质量审查',[last],2,allR,[],
+    '核对需求、模块、任务和验收之间的关系；不把缺少证据视作通过。','评审问题清单','阻塞问题已处理或转人工决定');
+  add('整理交付与运行说明','release','项目经理',[last],1,allR,[],'整理入口、配置、运行方式和未解决事项。','README 与交付记录','可按说明复现验证');
+  return tasks;
+}
+
+function normalizeCandidate(spec, candidate) {
+  const issues = [], raw = candidate?.tasks;
+  if (!Array.isArray(raw) || raw.length<1 || raw.length>120) return {tasks:[],issues:['任务数量必须为 1–120'],coverage:{requirements:[],modules:[]}};
+  const reqs=new Set(spec.requirements.map(r=>r.id)), mods=new Map((spec.design?.modules||[]).map(m=>[m.id,m]));
+  const kinds=new Set(['design','backend','frontend','feature','qa','review','release']);
+  const roles={design:'架构师',backend:'后端开发',frontend:'前端开发',feature:'开发工程师',qa:'测试工程师',review:'质量审查',release:'项目经理'};
+  const tasks=raw.map((t,i)=>{
+    t=t&&typeof t==='object'?t:{};
+    const id=String(t.id||t.uid||'').trim(),kind=String(t.kind||'').trim();
+    const rs=Array.isArray(t.requirementIds)?unique(t.requirementIds.map(ref)):[];
+    const ms=Array.isArray(t.moduleIds)?unique(t.moduleIds.map(x=>String(x).toUpperCase())):[];
+    const acceptance=Array.isArray(t.acceptance)?t.acceptance.map(String).filter(Boolean).join('；'):String(t.acceptance||'').trim();
+    if(!/^T[A-Za-z0-9_-]+$/.test(id))issues.push('第'+(i+1)+'项任务编号无效');
+    if(!String(t.title||'').trim()||String(t.description||'').trim().length<10)issues.push(id+' 缺少任务名称或具体说明');
+    if(!kinds.has(kind))issues.push(id+' 的任务类型无效');
+    if(!Array.isArray(t.deps))issues.push(id+' 的 deps 必须是数组');
+    if(!rs.length)issues.push(id+' 未关联需求');
+    for(const r of rs)if(!reqs.has(r))issues.push(id+' 引用了不存在的需求 '+r);
+    for(const m of ms)if(!mods.has(m))issues.push(id+' 引用了不存在的模块 '+m);
+    if(['feature','backend','frontend'].includes(kind)&&!ms.length)issues.push(id+' 的实现任务必须关联模块');
+    if(['feature','backend','frontend'].includes(kind)&&ms.length)for(const r of rs)if(!ms.some(m=>mods.get(m)?.requirementIds.includes(r)))issues.push(id+' 的需求 '+r+' 与负责模块不匹配');
+    if(spec.design?.projectKind==='cli'&&['frontend','backend'].includes(kind))issues.push(id+' 与 CLI 无 Web 前后端约束冲突');
+    if(!acceptance)issues.push(id+' 缺少验收标准');
+    if(!String(t.deliverable||'').trim())issues.push(id+' 缺少交付物');
+    const files=unique(ms.flatMap(m=>mods.get(m)?.files||[]));
+    return {id,title:String(t.title||''),description:String(t.description||''),kind,role:roles[kind]||'开发工程师',
+      deps:Array.isArray(t.deps)?t.deps.map(String):[],hours:Number(t.hours),requirementIds:rs,moduleIds:ms,
+      acceptance,deliverable:String(t.deliverable||''),fileScope:files,rationale:String(t.rationale||'依据设计规格生成')};
+  });
+  const impl=tasks.filter(t=>['feature','backend','frontend'].includes(t.kind));
+  const coveredR=new Set(impl.flatMap(t=>t.requirementIds)),coveredM=new Set(impl.flatMap(t=>t.moduleIds));
+  for(const r of reqs)if(!coveredR.has(r))issues.push('需求 '+r+' 缺少实现任务');
+  for(const m of mods.keys())if(!coveredM.has(m))issues.push('模块 '+m+' 缺少实现任务');
+  return {tasks,issues:unique(issues),coverage:{requirements:[...coveredR],modules:[...coveredM]}};
+}
+
+
 // Rule-based planning engine, version 2: structured specs + explicit agent roster.
 const AGENT_DEFINITIONS = [
   {
@@ -349,6 +547,13 @@ R04 社区互动：支持点赞、收藏和评论，防止重复点赞。
 创作、发现和互动主流程均可完成；权限和异常输入均有验证证据。` }
 };
 
+
+SAMPLES.social.text += "\n\n## 设计元信息\n交付形态：web\n设计版本：D1\n\n## 技术方案与约束\nNode.js 24、SQLite 本机服务及浏览器客户端；前后端同源，使用现有会话机制。\n\n## 模块设计\n### M01 账号、联系人与消息数据\n- 类型：data\n- 职责：维护数据结构、唯一约束、持久化与事务一致性。\n- 文件范围：src/store/**、tests/store/**\n- 输入：已校验的业务数据与用户身份\n- 输出：持久化记录与事务结果\n- 关联需求：R01、R02、R03、R04\n\n### M02 单人聊天与群组会话服务\n- 类型：backend\n- 职责：实现本次四项需求的业务处理、权限和错误反馈。\n- 文件范围：src/api/**、tests/api/**\n- 输入：认证会话与业务请求\n- 输出：结构化响应与错误\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n### M03 即时通讯交互界面\n- 类型：frontend\n- 职责：实现交互流程、提交中与错误状态、成功后的重新查询。\n- 文件范围：src/web/**、tests/web/**\n- 输入：用户操作与 API 响应\n- 输出：可操作页面及明确反馈\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n## 接口契约\n请求身份取自服务端会话；成功返回资源标识和最终状态。错误统一为 {code,message,requestId}。\n重复业务请求使用幂等键，查询接口返回稳定排序与分页标识。\n\n## 数据模型与不变量\n资源以 id 为主键，用户标识建立外键；重复关系具有复合唯一约束。关联写入置于同一事务，失败整体回滚。\n\n## 异常与失败处理\n无会话 401，越权 403，不存在 404，冲突 409，参数无效 400。超时后先查询结果，重试沿用幂等键。\n\n## 验收标准\n- AC-01 R01：有效身份可完成主流程，无效会话被拒绝。\n- AC-02 R02：业务数据持久化，重复提交不产生重复资源。\n- AC-03 R03：主流程和异常路径正确，越权请求被拒绝。\n- AC-04 R04：操作结果可再次查询，边界输入有明确错误。\n";
+
+SAMPLES.notes.text += "\n\n## 设计元信息\n交付形态：web\n设计版本：D1\n\n## 技术方案与约束\nNode.js 24、SQLite 本机服务及浏览器客户端；前后端同源，使用现有会话机制。\n\n## 模块设计\n### M01 账号、笔记与互动数据\n- 类型：data\n- 职责：维护数据结构、唯一约束、持久化与事务一致性。\n- 文件范围：src/store/**、tests/store/**\n- 输入：已校验的业务数据与用户身份\n- 输出：持久化记录与事务结果\n- 关联需求：R01、R02、R03、R04\n\n### M02 图文发布与社区互动服务\n- 类型：backend\n- 职责：实现本次四项需求的业务处理、权限和错误反馈。\n- 文件范围：src/api/**、tests/api/**\n- 输入：认证会话与业务请求\n- 输出：结构化响应与错误\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n### M03 内容创作与发现界面\n- 类型：frontend\n- 职责：实现交互流程、提交中与错误状态、成功后的重新查询。\n- 文件范围：src/web/**、tests/web/**\n- 输入：用户操作与 API 响应\n- 输出：可操作页面及明确反馈\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n## 接口契约\n请求身份取自服务端会话；成功返回资源标识和最终状态。错误统一为 {code,message,requestId}。\n重复业务请求使用幂等键，查询接口返回稳定排序与分页标识。\n\n## 数据模型与不变量\n资源以 id 为主键，用户标识建立外键；重复关系具有复合唯一约束。关联写入置于同一事务，失败整体回滚。\n\n## 异常与失败处理\n无会话 401，越权 403，不存在 404，冲突 409，参数无效 400。超时后先查询结果，重试沿用幂等键。\n\n## 验收标准\n- AC-01 R01：有效身份可完成主流程，无效会话被拒绝。\n- AC-02 R02：业务数据持久化，重复提交不产生重复资源。\n- AC-03 R03：主流程和异常路径正确，越权请求被拒绝。\n- AC-04 R04：操作结果可再次查询，边界输入有明确错误。\n";
+
+SAMPLES.campus = {"title":"校园实验室预约系统","text":"# 校园实验室预约系统设计规格\n设计版本：D1\n需求基线：classroom2-campus-v1\n交付形态：web\n\n## 产品目标\n学生查询并预约实验室，管理员审批。首版复用校园身份，不实现注册、支付或门禁硬件。\n\n## 用户角色\n学生、实验室管理员\n\n## 功能需求\nR01 可用实验室查询：按日期、楼栋与人数筛选实验室，返回可用时间段。\n- 角色：学生\n- 规则：仅返回开放实验室，时间统一按 UTC 保存、按校园时区显示。\n- 数据：实验室、开放时段、有效预约\n- 接口：GET /api/labs?date=2026-12-01&building=A&capacity=10\n- 验收：AC-01，已占用时段不得显示为可预约。\n\nR02 提交预约：学生提交实验室、开始时间、结束时间及幂等键。依赖 R01。\n- 角色：学生\n- 规则：开始时间小于结束时间；同一实验室的 pending、approved 预约不能重叠。\n- 数据：预约单、幂等请求记录\n- 接口：POST /api/reservations\n- 验收：AC-02、AC-03，重复提交和并发冲突必须正确处理。\n\nR03 管理员审批：批准或拒绝待审批预约。依赖 R02。\n- 角色：实验室管理员\n- 规则：只能从 pending 转为 approved 或 rejected；拒绝后释放时段。\n- 数据：预约状态、审批人、审批时间与理由\n- 接口：PATCH /api/reservations/{id}/decision\n- 验收：AC-04，学生不能审批，已终结的预约不能重复审批。\n\nR04 查看与取消本人预约：学生查询自己的预约并取消有效预约。依赖 R02。\n- 角色：学生\n- 规则：只能访问本人记录；重复取消不重复释放资源。\n- 数据：预约列表、取消原因与时间\n- 接口：GET /api/me/reservations；DELETE /api/reservations/{id}\n- 验收：AC-05，越权访问被拒绝，重复取消结果一致。\n\n## 技术方案与约束\n新建 Node.js 24 本机服务，SQLite 持久化，浏览器页面使用原生 HTML/CSS/JS。\n服务端从既有校园会话获取身份，客户端不能指定其他 userId。\nSQLite 写入使用 BEGIN IMMEDIATE 事务；事务内查询冲突后插入，失败回滚。\n页面与 API 同源。前后端按已确认接口契约并行开发，前端可使用契约夹具；集成验收等待两者完成。测试命令由目标工程提供 npm test；此处声明的是待实现工程的验收入口。\n\n## 模块设计\n### M01 预约数据与时间冲突\n- 类型：data\n- 职责：维护实验室、预约、审批记录和幂等键；在同一事务内检查时间冲突。\n- 文件范围：src/store/**、tests/store/**\n- 输入：实验室标识、用户身份、UTC 开始结束时间、请求幂等键\n- 输出：事务结果、预约记录、冲突原因\n- 关联需求：R01、R02、R03、R04\n\n### M02 预约业务 API\n- 类型：backend\n- 职责：实现查询、提交、审批和取消，校验会话、权限、字段和状态转换。\n- 文件范围：src/api/**、tests/api/**\n- 输入：已认证请求、过滤参数与 JSON 请求体\n- 输出：HTTP 状态码与结构化响应\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n### M03 学生与管理员页面\n- 类型：frontend\n- 职责：实现筛选、预约表单、本人列表及审批面板；显示提交中、失败和空结果。\n- 文件范围：src/web/**、tests/web/**\n- 输入：用户操作、API 成功响应与错误\n- 输出：可操作页面、清晰的成功或失败反馈\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n## 接口契约\nPOST /api/reservations 输入 {labId,startAt,endAt,idempotencyKey}；身份取自服务端会话。\n首次成功返回 201 {id,status:\"pending\",labId,startAt,endAt}；相同用户与幂等键重放返回原预约。\n不同请求争抢同一实验室重叠时段时，仅一个成功，另一个返回 409 TIME_CONFLICT。\nPATCH decision 输入 {decision:\"approve\"|\"reject\",reason}；成功返回 200 及最终状态。\nDELETE 成功与重复取消均返回 200 {id,status:\"cancelled\"}。\n所有错误统一返回 {code,message,requestId}，不得只返回无结构字符串。\n\n## 数据模型与不变量\nLab: id 主键、building、capacity、open；capacity 为正整数。\nReservation: id 主键、labId 外键、userId、startAt、endAt、status、createdAt、version。\n(userId,idempotencyKey) 唯一；startAt < endAt。\n重叠定义为 existing.startAt < new.endAt 且 existing.endAt > new.startAt，相邻边界不冲突。\npending 和 approved 占用时段；rejected 和 cancelled 不占用。\n审批和取消必须原子更新并检查原状态，所有写入路径遵守相同事务策略。\n\n## 异常与失败处理\n无会话 401；越权 403；实验室或预约不存在 404；冲突和无效状态转换 409；参数无效 400。\n数据库失败回滚并返回 503，页面提示稍后重试，不把失败写入显示为成功。\n请求超时后先查询本人预约再重试，幂等键在一次业务操作的重试中保持不变。\n取消浏览器请求不意味着服务端事务已回滚，界面必须重新读取最终状态。\n\n## 验收标准\n- AC-01 R01：给定已有有效预约，查询结果排除重叠时段，保留相邻时段。\n- AC-02 R02：同一学生用同一幂等键提交两次，只产生一条预约，返回同一 id。\n- AC-03 R02：两个学生并发提交同一时段，恰有一条成功、一条 409，数据库中只有一条有效预约。\n- AC-04 R03：学生调用审批接口得到 403；管理员拒绝后该时段重新可用。\n- AC-05 R04：学生不能读取或取消他人预约；本人连续取消两次均得到 cancelled，资源只释放一次。\n\n## 待确认假设\n校园身份接口和管理员授权字段由集成负责人确认；确认前使用测试会话夹具。\n目标工程的 npm test 必须实际覆盖以上 AC；本设计文档不是测试已经通过的证明。\n"};
+SAMPLES.cli = {"title":"CSV 去重命令行工具","text":"# CSV 去重命令行工具设计规格\n设计版本：D1\n需求基线：classroom2-csv-v1\n交付形态：cli\n\n## 产品目标\n数据分析员在本机按 id 列去重 CSV，保留首条记录，写入新文件。\n不提供网页、HTTP 服务、数据库、账号系统或网络同步。\n\n## 用户角色\n数据分析员\n\n## 功能需求\nR01 读取并校验 CSV：接受 UTF-8 CSV 文件，要求首行含 id 列。\n- 角色：数据分析员\n- 规则：保留列顺序；支持引号内逗号；拒绝缺少 id 列或损坏的引号。\n- 数据：CSV 表头与记录流\n- 接口：CLI --input <path>\n- 验收：AC-01、AC-04\n\nR02 按 id 去重：按照输入顺序保留每个 id 的第一条记录。依赖 R01。\n- 角色：数据分析员\n- 规则：id 按原始字符串区分，001 不等于 1；拒绝空 id。\n- 数据：已见 id 集合与保留记录流\n- 接口：deduplicate(records)\n- 验收：AC-02、AC-03\n\nR03 安全写入与退出：写入指定的新文件并给出处理统计。依赖 R02。\n- 角色：数据分析员\n- 规则：禁止输入输出指向同一文件；失败不能破坏输入或保留半成品输出。\n- 数据：临时输出文件、统计与最终文件\n- 接口：CLI --output <path>\n- 验收：AC-05、AC-06\n\n## 技术方案与约束\nNode.js 24 命令行工程，仅依赖标准库；入口 src/cli.mjs。\n文件流式读取，记录集合的内存开销与不同 id 数量相关，不宣称恒定内存。\n目标工程须提供 npm test；不新增服务端或浏览器客户端。\n\n## 模块设计\n### M01 CSV 读取与字段校验\n- 类型：library\n- 职责：解析 UTF-8 CSV 并验证表头、引号和空 id，保留字段与记录顺序。\n- 文件范围：src/csv.mjs、tests/csv.test.mjs\n- 输入：输入文件字节流\n- 输出：带原始列顺序的记录迭代器或结构化错误\n- 关联需求：R01\n\n### M02 去重与安全输出\n- 类型：library\n- 职责：保留首次出现的 id，写临时文件，成功后原子提交目标文件。\n- 文件范围：src/dedupe.mjs、tests/dedupe.test.mjs\n- 输入：记录迭代器、输出路径与取消信号\n- 输出：最终 CSV 与 inputRows、outputRows、duplicateRows\n- 依赖模块：M01\n- 关联需求：R02、R03\n\n### M03 CLI 参数与退出状态\n- 类型：cli\n- 职责：解析参数、调用模块、输出统计并将错误映射为退出码。\n- 文件范围：src/cli.mjs、tests/cli.test.mjs\n- 输入：进程参数与文件系统\n- 输出：退出码、stdout 统计、stderr 错误\n- 依赖模块：M01、M02\n- 关联需求：R01、R02、R03\n\n## 命令契约\nnode src/cli.mjs --input source.csv --output result.csv\n成功返回退出码 0，stdout 为 JSON {inputRows,outputRows,duplicateRows}。\n参数或 CSV 错误退出码 2；文件读写失败退出码 3；错误消息写入 stderr。\n覆盖现有输出默认拒绝，不得悄悄覆盖。\n\n## 数据格式与不变量\n首行为表头，必须有且仅有一个 id 列；输出保留原表头与各列字符串。\n相同 id 仅首条保留；空文件缺少表头属于输入错误；只有表头属于合法零记录输入。\n临时文件创建在输出目录，成功后重命名；失败清理本次临时文件，不修改输入。\n\n## 异常与失败处理\n输入不存在、无读取权限、输出目录不可写、目标文件已存在时，返回非零退出码和可行动错误。\n损坏的 CSV 或空 id 中止本次处理，不发布部分输出。\n路径比较使用解析后的真实路径，拒绝符号链接最终指向同一输入输出文件。\n\n## 验收标准\n- AC-01 R01：含引号逗号的输入解析正确，输出列顺序保持不变。\n- AC-02 R02：三行数据中两行 id 相同，输出两行并保留重复 id 的第一行。\n- AC-03 R02：001 和 1 各自保留，不被合并。\n- AC-04 R01：缺少 id 列或引号损坏时退出码 2，输出文件不存在。\n- AC-05 R03：输入输出解析后是同一文件时拒绝，原文件哈希不变。\n- AC-06 R03：只有表头时成功输出表头，三个统计值均为 0。\n"};
 const FUNCTIONAL_SECTION = /功能需求|功能设计|核心功能|功能列表|功能规格|功能说明|需求列表|功能模块|用户故事/;
 const SECTION_HEADING = /^(用户角色|角色|干系人|用户群体|产品目标|项目目标|背景|目标|风险|业务规则|规则|数据对象|数据模型|数据结构|数据设计|接口需求|接口设计|接口|API|验收标准|验收条件|测试标准|非功能约束|非功能需求|技术约束|质量属性|约束|范围外|非目标|不包含|范围)[:：]?$/i;
 const SECTION_RULES = [
@@ -395,7 +600,7 @@ function requirementFromLine(raw) {
   };
 }
 
-function parseSpec(text, fallbackTitle = '未命名产品') {
+function parseBaseSpec(text, fallbackTitle = '未命名产品') {
   if (typeof text !== 'string' || text.trim().length < 25) throw new Error('请补充设计规格：至少写明产品目标与一项具体功能。');
   const lines = text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const title = (lines.find(x => /^#\s+/.test(x)) || '').replace(/^#+\s*/, '').replace(/设计规格.*$/, '').trim() || fallbackTitle;
@@ -586,142 +791,36 @@ function parseSpec(text, fallbackTitle = '未命名产品') {
   };
 }
 
-function decompose(spec, inputConfig = {}) {
-  const config = { ...DEFAULT_CONFIG, ...inputConfig };
-  const tasks = [];
-  const agentByRole = new Map(AGENT_DEFINITIONS.map(agent => [agent.role, agent]));
-  const ownerForRole = role => (agentByRole.get(role) || agentByRole.get('后端开发')).id;
-  const add = (title, role, kind, deps, hours, requirementIds, description, deliverable, acceptance, rationale = '') => {
-    const id = `T${String(tasks.length + 1).padStart(2, '0')}`;
-    const ownerAgentId = ownerForRole(role);
-    const inputArtifacts = deps.map(dep => tasks.find(task => task.id === dep)?.deliverable).filter(Boolean);
-    tasks.push({
-      id, title, role, kind, deps: [...deps], hours,
-      requirementIds: [...new Set(requirementIds)], description,
-      deliverable, acceptance, ownerAgentId, inputArtifacts,
-      outputArtifacts: [deliverable],
-      reviewAgentIds: kind === 'qa' || kind === 'review' ? ['agent-review'] : [],
-      rationale: rationale || `基于 ${requirementIds.join('、') || '项目范围'} 生成 ${kind} 任务。`,
-      evidence: [],
-      evidenceStatus: 'missing',
-      designState: 'modeled',
-    });
-    return id;
-  };
-
-  const all = spec.requirements.map(r => r.id);
-  const structuredFacts = [
-    ...spec.businessRules.map(x => `规则：${x}`),
-    ...spec.dataObjects.map(x => `数据：${x}`),
-    ...spec.interfaces.map(x => `接口：${x}`),
-  ].join('；');
-  const architecture = add(
-    '确认架构与数据模型', '架构师', 'design', [], 4, all,
-    `梳理「${spec.title}」的模块边界、核心实体与接口约定。${structuredFacts ? ` 规格事实：${structuredFacts}` : ''}`,
-    '架构说明、实体关系与 API 约定',
-    '每项需求均有对应模块，核心实体关系明确，无未处理的接口冲突。',
-    '先建立共享契约，避免后续并行任务产生数据模型和接口冲突。',
-  );
-  const backend = add('初始化服务端工程', '后端开发', 'backend', [architecture], 3, all, '建立项目结构、数据持久层、统一错误处理与配置入口。', '可启动的服务端工程', '服务健康检查通过，数据连接可用，配置与业务代码分离。', '为需求实现提供统一服务端基础。');
-  const frontend = add('初始化客户端工程', '前端开发', 'frontend', [architecture], 3, all, '搭建页面路由、基础布局、请求层与通用交互组件。', '可启动的客户端工程', '基础页面可访问，请求错误有明确反馈。', '为需求实现提供统一客户端基础。');
-
-  const requirementDetail = r => [
-    r.story || r.text,
-    r.businessRules.length ? `业务规则：${r.businessRules.join('；')}` : '',
-    r.dataObjects.length ? `数据对象：${r.dataObjects.join('、')}` : '',
-    r.interfaces.length ? `接口：${r.interfaces.join('、')}` : '',
-  ].filter(Boolean).join('；');
-  const requirementAcceptance = r => r.acceptanceCriteria.length
-    ? r.acceptanceCriteria.join('；')
-    : `依据 ${r.id} 验证主要操作、异常输入和权限边界。`;
-
-  const modules = new Map();
-  for (const requirement of spec.requirements) {
-    const ids = [];
-    if (config.granularity === 'coarse') {
-      ids.push(add(`实现${requirement.title}`, '全栈开发', 'feature', [backend, frontend], 10, [requirement.id], requirementDetail(requirement), `${requirement.title}的页面、接口与数据持久化`, requirementAcceptance(requirement), `将 ${requirement.id} 合并为一个可独立验收的全栈切片。`));
-    } else {
-      let design = null;
-      if (config.granularity === 'fine') {
-        design = add(`${requirement.title} · 接口设计`, '架构师', 'design', [architecture], 2, [requirement.id], `为需求 ${requirement.id} 定义请求、响应和错误分支。${requirementDetail(requirement)}`, '接口契约与示例数据', '字段、状态码、权限和错误分支明确。', `在编码前固定 ${requirement.id} 的接口与数据契约。`);
-      }
-      const be = add(`${requirement.title} · 服务端`, '后端开发', 'backend', [backend, ...(design ? [design] : [])], 5, [requirement.id], requirementDetail(requirement), `${requirement.title}的 API、数据模型与服务逻辑`, requirementAcceptance(requirement), `落实 ${requirement.id} 的业务规则、数据对象和接口。`);
-      const fe = add(`${requirement.title} · 客户端`, '前端开发', 'frontend', [frontend, be], 4, [requirement.id], `实现 ${requirement.id} 的用户流程、页面状态和异常反馈。${requirement.acceptanceCriteria.length ? ` 验收重点：${requirement.acceptanceCriteria.join('；')}` : ''}`, `${requirement.title}的页面与 API 对接`, `依据 ${requirement.id} 完成操作；提供加载、空数据、失败和权限反馈。`, `消费 ${requirement.id} 的服务端契约并完成用户流程。`);
-      ids.push(be, fe);
-      if (config.granularity === 'fine') {
-        ids.push(add(`${requirement.title} · 功能测试`, '测试工程师', 'qa', [be, fe], 2, [requirement.id], `针对需求 ${requirement.id} 验证正常流程、异常和边界。验收：${requirementAcceptance(requirement)}`, '测试用例与功能测试报告', `需求 ${requirement.id} 的正常与异常路径全部通过。`, `独立验证 ${requirement.id} 的验收条件。`));
-      }
-    }
-    modules.set(requirement.id, ids);
-  }
-
-  for (const requirement of spec.requirements) {
-    const entry = tasks.find(task => task.id === modules.get(requirement.id)[0]);
-    for (const dependency of requirement.dependencies) entry.deps.push(modules.get(dependency).at(-1));
-    entry.deps = [...new Set(entry.deps)];
-    entry.inputArtifacts = entry.deps.map(dep => tasks.find(task => task.id === dep)?.deliverable).filter(Boolean);
-  }
-
-  const ends = [...modules.values()].map(x => x.at(-1));
-  let qualityConstraint = null;
-  if (spec.constraints.length) {
-    qualityConstraint = add(
-      '验证非功能与质量约束', '测试工程师', 'qa', ends,
-      Math.max(2, Math.min(6, spec.constraints.length)), all,
-      `逐项验证规格中的非功能约束：${spec.constraints.join('；')}`,
-      '非功能约束验证记录',
-      '每项非功能约束均有验证方法、结果和问题处置记录。',
-      '将非功能约束从说明文字转化为可验证任务。',
-    );
-  }
-  const integrationDeps = [...ends, ...(qualityConstraint ? [qualityConstraint] : [])];
-  const integration = add('集成测试与需求验收', '测试工程师', 'qa', integrationDeps, 4, all, '按需求逐项验证端到端流程，检查跨模块数据与交互。', '集成测试报告与需求验收清单', '所有需求均有验收证据，无阻断问题。', '在独立任务验证之后检查跨模块链路。');
-  let finalDependency = integration;
-  if (config.quality === 'strict') {
-    finalDependency = add('安全与质量复核', '质量审查', 'review', [integration], 3, all, `审查权限、异常处理和数据安全。规格约束：${spec.constraints.join('；') || '依照需求进行基础权限与输入校验。'}`, '质量复核记录与问题清单', '高风险问题已关闭，规格约束均有验证记录。', '在标准验收之上增加独立质量门槛。');
-  }
-  add('整理交付与运行说明', '项目经理', 'release', [finalDependency], 2, all, '整理运行步骤、配置说明、已知限制与验收产物。', '可交付版本、README 与演示说明', '按说明可启动，全部需求具备对应实现与验收记录。', '收口交付物和运行说明。');
-
-  if (config.template === 'serial') {
-    const ordered = topological(tasks);
-    ordered.forEach((id, index) => {
-      if (index) {
-        const task = tasks.find(item => item.id === id);
-        task.deps = [...new Set([...task.deps, ordered[index - 1]])];
-      }
-    });
-  }
-
+function parseSpec(text, fallbackTitle = '未命名产品') {
+  const normalized = String(text).replace(/\bFR-0*(\d+)\b/gi,(_,n)=>'R'+String(Number(n)).padStart(2,'0')).replace(/^(#{1,6}\s*)(需求|Requirements)\s*$/gmi,'$1功能需求');
+  return enrichDesign(parseBaseSpec(normalized, fallbackTitle), text);
+}
+function assemblePlan(spec, inputConfig, tasks, generation) {
+  const config={...DEFAULT_CONFIG,...inputConfig};
   validateTasks(tasks);
-  const agents = AGENT_DEFINITIONS.map(agent => {
-    const owned = tasks.filter(task => task.ownerAgentId === agent.id);
-    return {
-      ...agent,
-      taskIds: owned.map(task => task.id),
-      totalHours: owned.reduce((sum, task) => sum + task.hours, 0),
-      reviewTaskIds: tasks.filter(task => task.reviewAgentIds.includes(agent.id)).map(task => task.id),
-      status: 'ready',
-    };
-  });
-
-  return {
-    version: 3,
-    schemaVersion: 3,
-    title: spec.title,
-    engine: 'rule-based-prototype-v3',
-    config,
-    spec,
-    agents,
-    tasks,
-    designRevision: 1,
-    designApproved: false,
-    designApprovedAt: null,
-    designHistory: [],
-    lastImpact: null,
-    designState: 'validated',
-    designUpdatedAt: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-  };
+  if(config.template==='serial'){
+    const ids=topological(tasks);
+    ids.forEach((id,i)=>{if(i)tasks.find(t=>t.id===id).deps=[...new Set([...tasks.find(t=>t.id===id).deps,ids[i-1]])];});
+  }
+  const defs=[...AGENT_DEFINITIONS,{id:'agent-dev',name:'实现 Agent',role:'开发工程师',shortName:'DEV',color:'#5f9675',responsibility:'依据模块契约完成实现与验证。',capabilities:['模块实现','命令行与库开发']}];
+  for(const task of tasks){
+    task.ownerAgentId=defs.find(a=>a.role===task.role)?.id||'agent-dev';
+    task.inputArtifacts=task.deps.map(id=>tasks.find(t=>t.id===id)?.deliverable).filter(Boolean);
+    task.outputArtifacts=[task.deliverable];task.reviewAgentIds=['qa','review'].includes(task.kind)?['agent-review']:[];
+    task.evidence=[];task.evidenceStatus='missing';task.designState='modeled';
+  }
+  const agents=defs.map(a=>({...a,taskIds:tasks.filter(t=>t.ownerAgentId===a.id).map(t=>t.id),totalHours:tasks.filter(t=>t.ownerAgentId===a.id).reduce((s,t)=>s+t.hours,0),reviewTaskIds:tasks.filter(t=>t.reviewAgentIds.includes(a.id)).map(t=>t.id),status:'ready'})).filter(a=>a.taskIds.length||a.reviewTaskIds.length);
+  return {version:3,schemaVersion:4,title:spec.title,engine:generation.mode==='model'?'model-pm-v3.2':'design-rule-v3.2',generation,config,spec,agents,tasks,designRevision:1,designApproved:false,designApprovedAt:null,designHistory:[],lastImpact:null,designState:'validated',designUpdatedAt:new Date().toISOString(),createdAt:new Date().toISOString()};
+}
+function decompose(spec, inputConfig = {}) {
+  const config={...DEFAULT_CONFIG,...inputConfig};
+  return assemblePlan(spec,config,buildRuleTasks(spec,config),{mode:'rule',validated:true,notice:'规则演示模式；未调用真实 PM 模型'});
+}
+function planFromCandidate(spec,candidate,inputConfig={},generation={}) {
+  const result=normalizeCandidate(spec,candidate);
+  try{validateTasks(result.tasks);}catch(error){result.issues.push(error.message);}
+  if(result.issues.length){const error=new Error('PM 任务校验失败：'+result.issues.join('；'));error.issues=result.issues;error.candidate=candidate;throw error;}
+  return assemblePlan(spec,inputConfig,result.tasks,{...generation,mode:'model',validated:true,coverage:result.coverage});
 }
 
 function validateTasks(tasks) {
@@ -865,15 +964,15 @@ const paths = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.document}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
-const STORE = 'se-workflow-prototype-v4';
+const STORE = 'se-workflow-prototype-v5';
 let plan, planning, execution = null;
 let mode = 'design', view = 'gates', zoom = 1, timer = null, toastTimer, lastFocus;
 let search = '', roleFilter = '';
 let selectedTaskId = '', selectedRequirementId = '', selectedAgentId = '';
-let draftTitle = SAMPLES.social.title, baseline = '', restored = false;
+let draftTitle = SAMPLES.campus.title, baseline = '', restored = false;
 const kindColors = { design:['#f0ecf7','#a08eb6'], backend:['#edf5ef','#7ba28b'], frontend:['#edf2f9','#8b9fba'], qa:['#faf3e5','#b6a06b'], review:['#faf3e5','#b6a06b'], release:['#eff5e8','#91a576'], feature:['#edf5ef','#7ba28b'] };
 const getConfig = () => Object.fromEntries(Object.keys(DEFAULT_CONFIG).map(key => [key, key === 'concurrency' ? Number($('#'+key).value) : $('#'+key).value]));
-const fingerprint = () => JSON.stringify([$('#spec-editor').value, getConfig()]);
+const fingerprint = () => JSON.stringify([$('#spec-editor').value, getConfig(), $('#pm-mode').value]);
 const applyConfig = config => { for (const key of Object.keys(DEFAULT_CONFIG)) $('#'+key).value = config[key] ?? DEFAULT_CONFIG[key]; };
 const currentPlan = () => mode === 'execution' && execution ? execution.plan : plan;
 const currentSchedule = () => mode === 'execution' && execution ? execution.planning : planning;
@@ -886,7 +985,7 @@ function gateState(source = currentPlan(), run = execution) {
   const evidenceReady = source.tasks.filter(task => (task.evidence || []).length > 0).length;
   const acceptedEvidence = source.tasks.filter(task => task.evidenceStatus === 'verified').length;
   return [
-    { id:'G1', name:'规格门', status: quality >= 80 ? 'passed' : 'blocked', detail:`规格完整度 ${quality}% · ${source.spec.requirements.length} 项需求` },
+    { id:'G1', name:'规格门', status: quality >= 80 ? 'passed' : 'blocked', detail:`设计结构检查 ${quality}% · ${source.spec.requirements.length} 项需求` },
     { id:'G2', name:'设计确认', status: source.designApproved ? 'passed' : quality >= 80 ? 'pending' : 'blocked', detail:source.designApproved ? `已由人类确认 · ${new Date(source.designApprovedAt).toLocaleString()}` : '需要人类负责人确认设计范围与任务计划' },
     { id:'G3', name:'执行冻结', status: run ? 'passed' : 'pending', detail: run ? `${run.id} 使用设计修订 D${run.designRevision}` : '发布执行时生成只读快照' },
     { id:'G4', name:'验收证据', status: run?.status === 'completed' ? (acceptedEvidence === source.tasks.length ? 'passed' : 'conditional') : 'pending', detail:`已验证证据 ${acceptedEvidence}/${source.tasks.length} · 已提交证据 ${evidenceReady}/${source.tasks.length}` },
@@ -939,7 +1038,7 @@ function updateDirty() {
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ schemaVersion:3, plan, planning, execution, mode, view, selectedTaskId, selectedRequirementId, selectedAgentId, draft:$('#spec-editor').value, config:getConfig(), sample:$('#sample-select').value, draftTitle, baseline }));
+    localStorage.setItem(STORE, JSON.stringify({ schemaVersion:4, pmMode:$('#pm-mode').value, plan, planning, execution, mode, view, selectedTaskId, selectedRequirementId, selectedAgentId, draft:$('#spec-editor').value, config:getConfig(), sample:$('#sample-select').value, draftTitle, baseline }));
     $('#save-label').textContent = mode === 'design' ? '设计已保存到本机浏览器' : '执行快照已保存到本机浏览器';
   } catch { $('#save-label').textContent = '浏览器存储不可用，请导出计划保存'; }
 }
@@ -949,22 +1048,38 @@ function stopSimulation(reset = true) {
   execution.status = execution.time >= execution.planning.makespan ? 'completed' : 'paused';
   if (reset) { execution.time = 0; execution.status = 'ready'; resetTaskStates(execution); }
 }
-function generate() {
-  const button = $('#generate-button');
-  $('#input-error').hidden = true;
-  try {
-    const spec = parseSpec($('#spec-editor').value, draftTitle);
-    const nextPlan = decompose(spec, getConfig());
-    const nextSchedule = schedule(nextPlan.tasks, nextPlan.config.concurrency);
-    closeTask(); stopSimulation(true);
-    ensurePlanV3(nextPlan);
-    nextPlan.designApproved = false; nextPlan.designApprovedAt = null;
-    nextPlan.designHistory = [{ revision:1, at:new Date().toISOString(), type:'generate', title:'生成初始设计', detail:`${nextPlan.tasks.length} 项任务 · ${nextSchedule.makespan} 工时`, taskCount:nextPlan.tasks.length, makespan:nextSchedule.makespan }];
-    plan = nextPlan; planning = nextSchedule; baseline = fingerprint(); zoom = 1; mode = 'design'; view = 'gates';
-    $('#char-count').textContent = `${$('#spec-editor').value.length} 字`;
-    search = ''; roleFilter = ''; selectedTaskId = ''; selectedRequirementId = ''; selectedAgentId = ''; $('#dirty-badge').hidden = true;
-    renderResult(); save(); notify(`已生成 ${plan.tasks.length} 项任务，显式建模 ${plan.agents.length} 个 Agent`);
-  } catch (e) { $('#input-error').textContent = e.message; $('#input-error').hidden = false; button.scrollIntoView({ block:'nearest' }); }
+let pmBusy=false;
+async function generate() {
+  if(pmBusy)return;
+  const button=$('#generate-button'),submitted=fingerprint(),text=$('#spec-editor').value,config=getConfig(),pmMode=$('#pm-mode').value;
+  $('#input-error').hidden=true;pmBusy=true;button.disabled=true;button.setAttribute('aria-busy','true');
+  try{
+    let nextPlan,nextSchedule;
+    if(pmMode==='model'){
+      if(location.protocol==='file:'||location.hostname.endsWith('.chatgpt.site'))throw new Error('真实 PM 需要本机服务：请运行 npm start 后打开本机网址；当前页面可使用规则演示。');
+      const response=await requestJson('/api/plans/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({specText:text,config})});
+      nextPlan=response.plan;nextSchedule=response.planning;
+    }else{
+      nextPlan=decompose(parseSpec(text,draftTitle),config);nextSchedule=schedule(nextPlan.tasks,nextPlan.config.concurrency);
+    }
+    closeTask();stopSimulation(true);ensurePlanV3(nextPlan);
+    nextPlan.designApproved=false;nextPlan.designApprovedAt=null;
+    nextPlan.designHistory=[{revision:1,at:new Date().toISOString(),type:'generate',title:'生成初始计划',detail:nextPlan.tasks.length+' 项任务 · '+nextSchedule.makespan+' 工时',taskCount:nextPlan.tasks.length,makespan:nextSchedule.makespan}];
+    plan=nextPlan;planning=nextSchedule;baseline=submitted;zoom=1;mode='design';view='gates';
+    search='';roleFilter='';selectedTaskId='';selectedRequirementId='';selectedAgentId='';
+    renderResult();updateDirty();save();
+    notify((pmMode==='model'?'真实 PM 生成并通过程序校验':'规则演示生成')+'：'+plan.tasks.length+' 项任务'+(fingerprint()!==submitted?'；输入已变化，请重新生成':''));
+  }catch(error){
+    $('#input-error').textContent=error.message;$('#input-error').hidden=false;
+    button.scrollIntoView({block:'nearest'});
+  }finally{pmBusy=false;button.disabled=false;button.removeAttribute('aria-busy');}
+}
+function designSummary() {
+  const source=currentPlan(),design=source.spec.design||{},generation=source.generation||{mode:'rule'},mods=design.modules||[],quality=source.spec.quality||{};
+  const origin=generation.mode==='model'?'真实 PM · '+(generation.model||'已配置模型'):'规则演示 · 未调用模型';
+  const checks=(quality.checks||[]).map(c=>'<li class="'+(c.passed?'passed':'missing')+'">'+(c.passed?'✓ ':'待补充：')+esc(c.name)+'</li>').join('');
+  const cards=mods.map(m=>'<article><strong>'+esc(m.id+' '+m.name)+'</strong><small>'+esc(m.type+' · '+m.requirementIds.join('、'))+'</small><p>'+esc(m.description)+'</p><code>'+esc(m.files.join('，'))+'</code><div>'+source.tasks.filter(t=>(t.moduleIds||[]).includes(m.id)).map(t=>'<button class="impact-chip" data-task="'+esc(t.id)+'">'+esc(t.id)+'</button>').join('')+'</div></article>').join('');
+  return '<section class="design-contract-card"><div class="section-kicker">DESIGN → TASK PLAN</div><h3>'+esc(origin)+'</h3><p>交付形态：'+esc(design.projectKind||'未声明')+' · 设计版本：'+esc(design.version||'待补充')+' · 模块 '+mods.length+' 个。结构检查只验证字段、引用和图，不保证业务设计正确；请在 G2 人工复核。</p><details><summary>设计结构检查 '+quality.score+'% · '+(quality.missing||[]).length+' 项待补充</summary><ul class="design-checks">'+checks+'</ul></details><div class="design-module-grid">'+(cards||'<p>尚未定义模块、文件范围和输入输出；当前仅供规则预览。</p>')+'</div></section>';
 }
 function metric(label, value, unit, name) { return `<div class="metric"><div class="metric-top">${icon(name)}${label}</div><div class="metric-value">${value}<small>${unit}</small></div></div>`; }
 function renderContextBar() {
@@ -974,7 +1089,7 @@ function renderContextBar() {
       return;
     }
     const finished = execution.plan.tasks.filter(task => runtimeState(task.id) === 'done').length;
-    const stale = execution.designRevision !== plan.designRevision;
+    const stale = execution.designRevision !== plan.designRevision || execution.sourceFingerprint !== baseline;
     $('#context-bar').innerHTML = `<div class="context-item execution-context"><span>执行快照</span><strong>${esc(execution.id)}</strong><small>冻结自设计修订 D${execution.designRevision} · ${finished}/${execution.plan.tasks.length} 完成${stale ? ' · 设计态已有新版本' : ''}</small></div>`;
     return;
   }
@@ -983,7 +1098,7 @@ function renderContextBar() {
   const gates = gateState(plan,null);
   const impact = plan.lastImpact ? `<div class="context-item impact-context"><span>最近变更影响</span><strong>${plan.lastImpact.downstreamCount} 个下游任务</strong><small>计划时长 ${plan.lastImpact.makespanDelta>=0?'+':''}${plan.lastImpact.makespanDelta}h${plan.lastImpact.criticalChanged?' · 关键路径变化':''}</small></div>` : '';
   const selection = selectedTaskId ? `<div class="context-item selection-context"><span>当前选中</span><strong>${esc(selectedTaskId)}</strong><small>${esc(plan.tasks.find(task=>task.id===selectedTaskId)?.title||'')}</small></div>` : '';
-  $('#context-bar').innerHTML = `<div class="context-item spec-context"><span>规格完整度</span><strong>${quality.score}%</strong><small>${quality.missing.length ? `待补充：${quality.missing.join('、')}` : '结构化要点完整'}</small></div>${channels.map(([name,value]) => `<div class="context-chip ${value ? 'filled' : ''}">${name}<b>${value}</b></div>`).join('')}<div class="context-item gate-context"><span>阶段门</span><strong>G1 ${gateLabel(gates[0].status)}</strong><small>G2 ${gateLabel(gates[1].status)} · G3 ${gateLabel(gates[2].status)}</small></div><div class="context-item agent-context"><span>Agent 模型</span><strong>${plan.agents.length}</strong><small>显式负责人 · 输入输出 · 证据链</small></div>${impact}${selection}`;
+  $('#context-bar').innerHTML = `<div class="context-item spec-context"><span>设计结构检查</span><strong>${quality.score}%</strong><small>${quality.missing.length ? `待补充：${quality.missing.join('、')}` : '结构化要点完整'}</small></div>${channels.map(([name,value]) => `<div class="context-chip ${value ? 'filled' : ''}">${name}<b>${value}</b></div>`).join('')}<div class="context-item gate-context"><span>阶段门</span><strong>G1 ${gateLabel(gates[0].status)}</strong><small>G2 ${gateLabel(gates[1].status)} · G3 ${gateLabel(gates[2].status)}</small></div><div class="context-item agent-context"><span>Agent 模型</span><strong>${plan.agents.length}</strong><small>显式负责人 · 输入输出 · 证据链</small></div>${impact}${selection}`;
 }
 function renderResult() {
   const sourcePlan = currentPlan();
@@ -995,7 +1110,7 @@ function renderResult() {
     $('#dirty-badge').hidden = !dirty; $('#run-version').hidden = true;
     $('#simulate-label').textContent = '发布执行'; $('#simulate-button [data-icon]').innerHTML = icon('play');
     $('#metrics').innerHTML = metric('开发任务',plan.tasks.length,'项','list') + metric('显式 Agent',plan.agents.length,'个','agent') + metric('依赖关系',plan.tasks.reduce((sum,task)=>sum+task.deps.length,0),'条','link') + metric('计划时长',planning.makespan,'工时','clock');
-    $('#validation-label').textContent = `设计校验通过 · ${plan.spec.requirements.length} 项需求已结构化`;
+    $('#validation-label').textContent = (plan.generation?.mode==='model'?'真实 PM · 程序结构校验通过':'规则演示 · 未调用 PM 模型') + ' · '+plan.spec.requirements.length+' 项需求';
     $('.result-tabs [data-view="timeline"]').hidden = true;
     if (!['gates','agents','graph','list','trace'].includes(view)) view = 'gates';
   } else if (!execution) {
@@ -1028,7 +1143,7 @@ function renderView() {
     return;
   }
   const renderers = { gates:renderGates, agents:renderAgents, graph:renderGraph, list:renderList, timeline:renderTimeline, trace:renderTrace };
-  $('#view-content').innerHTML = (renderers[view] || renderGates)();
+  $('#view-content').innerHTML = (view==='gates'?designSummary():'') + (renderers[view] || renderGates)();
 }
 function renderGates() {
   const source=currentPlan(),gates=gateState(source,mode==='execution'?execution:null);
@@ -1150,6 +1265,7 @@ function applySimulation(){
 }
 function approveDesign(){
   if(mode!=='design'||!plan)return;
+  if(fingerprint()!==baseline){notify('输入或生成方式已变化，请先重新生成计划');return;}
   if((plan.spec.quality?.score??0)<80){view='gates';renderResult();notify('G1 未通过：请先补全结构化规格');return;}
   plan.designApproved=true;plan.designApprovedAt=new Date().toISOString();
   pushDesignHistory(plan,{type:'approval',title:'人类确认设计',detail:`设计修订 D${plan.designRevision} 已确认，可进入发布执行`});
@@ -1158,7 +1274,7 @@ function approveDesign(){
 function publishExecution(){
   if(!plan)return;
   if(fingerprint()!==baseline){notify('输入或配置已修改，请先重新生成设计计划');return;}
-  if((plan.spec.quality?.score??0)<80){mode='design';view='gates';renderResult();save();notify('G1 未通过：规格完整度不足 80%');return;}
+  if((plan.spec.quality?.score??0)<80){mode='design';view='gates';renderResult();save();notify('G1 未通过：设计结构检查不足 80%');return;}
   if(!plan.designApproved){mode='design';view='gates';renderResult();save();notify('G2 未通过：请先确认设计');return;}
   closeTask();stopSimulation(true);
   const versionNo=(execution?.versionNo||0)+1;
@@ -1174,7 +1290,7 @@ function toggleSimulation(){
   renderResult();
 }
 function exportPlan(){
-  const output={...plan,designSchedule:planning,executionSnapshot:execution?{id:execution.id,createdAt:execution.createdAt,designRevision:execution.designRevision,status:execution.status,time:execution.time,taskStates:execution.taskStates,plan:execution.plan,schedule:execution.planning}:null,stateModel:{designState:'editable',executionState:'frozen-snapshot',snapshotIsolation:true},prototypeNotice:'Agent 与工时为规则模拟；执行态只推进状态，不调用模型或运行真实代码。',draftHasChanges:fingerprint()!==baseline};
+  const output={...plan,designSchedule:planning,executionSnapshot:execution?{id:execution.id,createdAt:execution.createdAt,designRevision:execution.designRevision,status:execution.status,time:execution.time,taskStates:execution.taskStates,plan:execution.plan,schedule:execution.planning}:null,stateModel:{designState:'editable',executionState:'frozen-snapshot',snapshotIsolation:true},prototypeNotice:(plan.generation?.mode==='model'?'任务由真实 PM 模型生成并经程序校验。':'任务由模块规则演示生成。')+' 执行快照为状态模拟；真实验证运行需单独选择本机工作区。',draftHasChanges:fingerprint()!==baseline};
   const blob=new Blob([JSON.stringify(output,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${plan.title.replace(/[\\/:*?"<>|]/g,'_')}-任务编排-v2.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('已导出设计计划与独立执行快照');
 }
 function setModelStatus(message, kind = '') {
@@ -1285,6 +1401,7 @@ async function saveWorkspace(){
   }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`保存失败：${error.message}`;}
 }
 async function createRealRun(){
+  if(fingerprint()!==baseline){notify('输入已变化，请先重新生成并确认计划');return;}
   if(!plan.designApproved){notify('请先在设计态确认 G2');return;}
   const workspaceId=$('#workspace-select').value;if(!workspaceId){notify('请先保存并选择工作区');return;}
   try{
@@ -1315,7 +1432,7 @@ $('#file-input').addEventListener('change',async event=>{
 });
 $('#simulate-button').addEventListener('click',()=>mode==='design'?publishExecution():toggleSimulation());
 $('#reset-button').addEventListener('click',()=>{
-  closeTask();stopSimulation(true);execution=null;mode='design';$('#sample-select').value='social';$('#spec-editor').value=SAMPLES.social.text;draftTitle=SAMPLES.social.title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
+  closeTask();stopSimulation(true);execution=null;mode='design';$('#sample-select').value='campus';$('#spec-editor').value=SAMPLES.campus.text;draftTitle=SAMPLES.campus.title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
 });
 $('#drawer-backdrop').addEventListener('click',closeTask);
 $('#model-button').addEventListener('click',openModelDialog);
@@ -1371,11 +1488,11 @@ try{
     mode=saved.mode==='execution'&&execution?'execution':'design';
     view=mode==='execution'?(['gates','agents','graph','list','timeline','trace'].includes(saved.view)?saved.view:'timeline'):(['gates','agents','graph','list','trace'].includes(saved.view)?saved.view:'gates');
     selectedTaskId=saved.selectedTaskId||'';selectedRequirementId=saved.selectedRequirementId||'';selectedAgentId=saved.selectedAgentId||'';
-    $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline||fingerprint();restored=true;
+    $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';$('#pm-mode').value=saved.pmMode||'rule';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline||fingerprint();restored=true;
   }
 }catch{/* Fall back to the structured default sample. */}
 if(!restored){
-  $('#spec-editor').value=SAMPLES.social.text;applyConfig(DEFAULT_CONFIG);plan=decompose(parseSpec(SAMPLES.social.text),DEFAULT_CONFIG);syncAgents(plan);planning=schedule(plan.tasks,3);ensurePlanV3(plan);
+  $('#spec-editor').value=SAMPLES.campus.text;applyConfig(DEFAULT_CONFIG);plan=decompose(parseSpec(SAMPLES.campus.text),DEFAULT_CONFIG);syncAgents(plan);planning=schedule(plan.tasks,3);ensurePlanV3(plan);
   plan.designHistory=[{revision:1,at:new Date().toISOString(),type:'generate',title:'生成初始设计',detail:`${plan.tasks.length} 项任务 · ${planning.makespan} 工时`,taskCount:plan.tasks.length,makespan:planning.makespan}];
   baseline=fingerprint();
 }
@@ -1383,6 +1500,8 @@ renderResult();updateDirty();
 
 
 
+
+$('#pm-mode').addEventListener('change',updateDirty);
 
 })();
 </script>

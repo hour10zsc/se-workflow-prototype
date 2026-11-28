@@ -15,8 +15,8 @@ test('custom product is parsed dynamically without using a built-in product fixt
   const plan = decompose(spec);
   assert.ok(plan.tasks.some(t=>t.title.includes('实验室查询')));
   assert.ok(plan.tasks.some(t=>t.title.includes('预约申请')));
-  const first=plan.tasks.find(t=>t.title==='实验室查询 · 客户端');
-  const dependent=plan.tasks.find(t=>t.title==='预约申请 · 服务端');
+  const first=plan.tasks.find(t=>t.kind==='feature'&&t.requirementIds.includes('R01'));
+  const dependent=plan.tasks.find(t=>t.kind==='feature'&&t.requirementIds.includes('R02'));
   assert.ok(dependent.deps.includes(first.id));
 });
 test('concurrency limit and every dependency are respected by scheduling', () => {
@@ -89,7 +89,8 @@ test('structured requirements support heading style, nested rules and acceptance
 test('plan exposes explicit agents and keeps runtime state out of design tasks', () => {
   const plan = decompose(parseSpec(SAMPLES.social.text), { granularity:'fine', quality:'strict' });
   assert.equal(plan.version, 3);
-  assert.equal(plan.agents.length, AGENT_DEFINITIONS.length);
+  assert.ok(plan.agents.length >= 3);
+  assert.ok(plan.tasks.every(task => plan.agents.some(agent => agent.id === task.ownerAgentId)));
   assert.ok(plan.agents.every(agent => Array.isArray(agent.taskIds) && agent.totalHours > 0));
   assert.ok(plan.tasks.every(task => task.ownerAgentId && task.designState === 'modeled'));
   assert.ok(plan.tasks.every(task => !Object.hasOwn(task, 'status')));

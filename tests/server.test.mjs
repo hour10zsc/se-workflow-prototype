@@ -135,3 +135,33 @@ test('API restarts paused runs and rejects invalid lifecycle transitions', async
   for(const action of ['start','pause','resume'])assert.equal((await request(route+'/'+action,{})).status,409);
   for(const action of ['pause','resume'])assert.equal((await request('/api/runs/'+readyRun.id+'/'+action,{})).status,409);
 });
+
+
+test('classroom2 API persists validated PM plans and refuses invalid proposals',async t=>{
+  const {request}=await apiFixture(t);
+  const {parseSpec,decompose}=await import('../dist/engine.mjs');
+  const specText=readFileSync(new URL('../examples/CSV去重命令行工具.md',import.meta.url),'utf8');
+  const valid={tasks:decompose(parseSpec(specText)).tasks};
+  const previous=globalThis.fetch;
+  await request('/api/model/config',{provider:'fixture',model:'fixture-pm',baseUrl:'https://fixture.invalid/v1',apiKey:'test-only-key'});
+  try{
+    globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(valid)}}]}),{status:200});
+    const generated=await request('/api/plans/generate',{specText,config:{concurrency:2}});
+    assert.equal(generated.status,201);
+    assert.equal(generated.data.plan.generation.mode,'model');
+    assert.equal(generated.data.plan.spec.design.projectKind,'cli');
+    const saved=await request('/api/designs/'+generated.data.designId);
+    assert.equal(saved.data.status,'draft');
+    assert.equal(saved.data.plan.generation.model,'fixture-pm');
+    assert.equal((await request('/api/designs/'+generated.data.designId+'/approve',{})).status,200);
+    const invalidDesign=await request('/api/designs',{title:'Invalid plan',spec:parseSpec(specText),plan:{tasks:[]}});
+    assert.equal((await request('/api/designs/'+invalidDesign.data.id+'/approve',{})).status,422);
+    assert.equal((await request('/api/designs/'+invalidDesign.data.id)).data.status,'draft');
+    const before=(await request('/api/audit')).data.filter(e=>e.action==='plan.generated').length;
+    globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{message:{content:'{"tasks":[]}'}}]}),{status:200});
+    const rejected=await request('/api/plans/generate',{specText});
+    assert.equal(rejected.status,422);
+    assert.ok(rejected.data.issues.length);
+    assert.equal((await request('/api/audit')).data.filter(e=>e.action==='plan.generated').length,before);
+  }finally{globalThis.fetch=previous;}
+});

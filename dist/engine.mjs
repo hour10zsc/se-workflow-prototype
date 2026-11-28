@@ -1,3 +1,4 @@
+import { enrichDesign, buildRuleTasks, normalizeCandidate } from './design.mjs';
 // Rule-based planning engine, version 2: structured specs + explicit agent roster.
 export const AGENT_DEFINITIONS = [
   {
@@ -128,6 +129,13 @@ R04 社区互动：支持点赞、收藏和评论，防止重复点赞。
 创作、发现和互动主流程均可完成；权限和异常输入均有验证证据。` }
 };
 
+
+SAMPLES.social.text += "\n\n## 设计元信息\n交付形态：web\n设计版本：D1\n\n## 技术方案与约束\nNode.js 24、SQLite 本机服务及浏览器客户端；前后端同源，使用现有会话机制。\n\n## 模块设计\n### M01 账号、联系人与消息数据\n- 类型：data\n- 职责：维护数据结构、唯一约束、持久化与事务一致性。\n- 文件范围：src/store/**、tests/store/**\n- 输入：已校验的业务数据与用户身份\n- 输出：持久化记录与事务结果\n- 关联需求：R01、R02、R03、R04\n\n### M02 单人聊天与群组会话服务\n- 类型：backend\n- 职责：实现本次四项需求的业务处理、权限和错误反馈。\n- 文件范围：src/api/**、tests/api/**\n- 输入：认证会话与业务请求\n- 输出：结构化响应与错误\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n### M03 即时通讯交互界面\n- 类型：frontend\n- 职责：实现交互流程、提交中与错误状态、成功后的重新查询。\n- 文件范围：src/web/**、tests/web/**\n- 输入：用户操作与 API 响应\n- 输出：可操作页面及明确反馈\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n## 接口契约\n请求身份取自服务端会话；成功返回资源标识和最终状态。错误统一为 {code,message,requestId}。\n重复业务请求使用幂等键，查询接口返回稳定排序与分页标识。\n\n## 数据模型与不变量\n资源以 id 为主键，用户标识建立外键；重复关系具有复合唯一约束。关联写入置于同一事务，失败整体回滚。\n\n## 异常与失败处理\n无会话 401，越权 403，不存在 404，冲突 409，参数无效 400。超时后先查询结果，重试沿用幂等键。\n\n## 验收标准\n- AC-01 R01：有效身份可完成主流程，无效会话被拒绝。\n- AC-02 R02：业务数据持久化，重复提交不产生重复资源。\n- AC-03 R03：主流程和异常路径正确，越权请求被拒绝。\n- AC-04 R04：操作结果可再次查询，边界输入有明确错误。\n";
+
+SAMPLES.notes.text += "\n\n## 设计元信息\n交付形态：web\n设计版本：D1\n\n## 技术方案与约束\nNode.js 24、SQLite 本机服务及浏览器客户端；前后端同源，使用现有会话机制。\n\n## 模块设计\n### M01 账号、笔记与互动数据\n- 类型：data\n- 职责：维护数据结构、唯一约束、持久化与事务一致性。\n- 文件范围：src/store/**、tests/store/**\n- 输入：已校验的业务数据与用户身份\n- 输出：持久化记录与事务结果\n- 关联需求：R01、R02、R03、R04\n\n### M02 图文发布与社区互动服务\n- 类型：backend\n- 职责：实现本次四项需求的业务处理、权限和错误反馈。\n- 文件范围：src/api/**、tests/api/**\n- 输入：认证会话与业务请求\n- 输出：结构化响应与错误\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n### M03 内容创作与发现界面\n- 类型：frontend\n- 职责：实现交互流程、提交中与错误状态、成功后的重新查询。\n- 文件范围：src/web/**、tests/web/**\n- 输入：用户操作与 API 响应\n- 输出：可操作页面及明确反馈\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n## 接口契约\n请求身份取自服务端会话；成功返回资源标识和最终状态。错误统一为 {code,message,requestId}。\n重复业务请求使用幂等键，查询接口返回稳定排序与分页标识。\n\n## 数据模型与不变量\n资源以 id 为主键，用户标识建立外键；重复关系具有复合唯一约束。关联写入置于同一事务，失败整体回滚。\n\n## 异常与失败处理\n无会话 401，越权 403，不存在 404，冲突 409，参数无效 400。超时后先查询结果，重试沿用幂等键。\n\n## 验收标准\n- AC-01 R01：有效身份可完成主流程，无效会话被拒绝。\n- AC-02 R02：业务数据持久化，重复提交不产生重复资源。\n- AC-03 R03：主流程和异常路径正确，越权请求被拒绝。\n- AC-04 R04：操作结果可再次查询，边界输入有明确错误。\n";
+
+SAMPLES.campus = {"title":"校园实验室预约系统","text":"# 校园实验室预约系统设计规格\n设计版本：D1\n需求基线：classroom2-campus-v1\n交付形态：web\n\n## 产品目标\n学生查询并预约实验室，管理员审批。首版复用校园身份，不实现注册、支付或门禁硬件。\n\n## 用户角色\n学生、实验室管理员\n\n## 功能需求\nR01 可用实验室查询：按日期、楼栋与人数筛选实验室，返回可用时间段。\n- 角色：学生\n- 规则：仅返回开放实验室，时间统一按 UTC 保存、按校园时区显示。\n- 数据：实验室、开放时段、有效预约\n- 接口：GET /api/labs?date=2026-12-01&building=A&capacity=10\n- 验收：AC-01，已占用时段不得显示为可预约。\n\nR02 提交预约：学生提交实验室、开始时间、结束时间及幂等键。依赖 R01。\n- 角色：学生\n- 规则：开始时间小于结束时间；同一实验室的 pending、approved 预约不能重叠。\n- 数据：预约单、幂等请求记录\n- 接口：POST /api/reservations\n- 验收：AC-02、AC-03，重复提交和并发冲突必须正确处理。\n\nR03 管理员审批：批准或拒绝待审批预约。依赖 R02。\n- 角色：实验室管理员\n- 规则：只能从 pending 转为 approved 或 rejected；拒绝后释放时段。\n- 数据：预约状态、审批人、审批时间与理由\n- 接口：PATCH /api/reservations/{id}/decision\n- 验收：AC-04，学生不能审批，已终结的预约不能重复审批。\n\nR04 查看与取消本人预约：学生查询自己的预约并取消有效预约。依赖 R02。\n- 角色：学生\n- 规则：只能访问本人记录；重复取消不重复释放资源。\n- 数据：预约列表、取消原因与时间\n- 接口：GET /api/me/reservations；DELETE /api/reservations/{id}\n- 验收：AC-05，越权访问被拒绝，重复取消结果一致。\n\n## 技术方案与约束\n新建 Node.js 24 本机服务，SQLite 持久化，浏览器页面使用原生 HTML/CSS/JS。\n服务端从既有校园会话获取身份，客户端不能指定其他 userId。\nSQLite 写入使用 BEGIN IMMEDIATE 事务；事务内查询冲突后插入，失败回滚。\n页面与 API 同源。前后端按已确认接口契约并行开发，前端可使用契约夹具；集成验收等待两者完成。测试命令由目标工程提供 npm test；此处声明的是待实现工程的验收入口。\n\n## 模块设计\n### M01 预约数据与时间冲突\n- 类型：data\n- 职责：维护实验室、预约、审批记录和幂等键；在同一事务内检查时间冲突。\n- 文件范围：src/store/**、tests/store/**\n- 输入：实验室标识、用户身份、UTC 开始结束时间、请求幂等键\n- 输出：事务结果、预约记录、冲突原因\n- 关联需求：R01、R02、R03、R04\n\n### M02 预约业务 API\n- 类型：backend\n- 职责：实现查询、提交、审批和取消，校验会话、权限、字段和状态转换。\n- 文件范围：src/api/**、tests/api/**\n- 输入：已认证请求、过滤参数与 JSON 请求体\n- 输出：HTTP 状态码与结构化响应\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n### M03 学生与管理员页面\n- 类型：frontend\n- 职责：实现筛选、预约表单、本人列表及审批面板；显示提交中、失败和空结果。\n- 文件范围：src/web/**、tests/web/**\n- 输入：用户操作、API 成功响应与错误\n- 输出：可操作页面、清晰的成功或失败反馈\n- 依赖模块：M01\n- 关联需求：R01、R02、R03、R04\n\n## 接口契约\nPOST /api/reservations 输入 {labId,startAt,endAt,idempotencyKey}；身份取自服务端会话。\n首次成功返回 201 {id,status:\"pending\",labId,startAt,endAt}；相同用户与幂等键重放返回原预约。\n不同请求争抢同一实验室重叠时段时，仅一个成功，另一个返回 409 TIME_CONFLICT。\nPATCH decision 输入 {decision:\"approve\"|\"reject\",reason}；成功返回 200 及最终状态。\nDELETE 成功与重复取消均返回 200 {id,status:\"cancelled\"}。\n所有错误统一返回 {code,message,requestId}，不得只返回无结构字符串。\n\n## 数据模型与不变量\nLab: id 主键、building、capacity、open；capacity 为正整数。\nReservation: id 主键、labId 外键、userId、startAt、endAt、status、createdAt、version。\n(userId,idempotencyKey) 唯一；startAt < endAt。\n重叠定义为 existing.startAt < new.endAt 且 existing.endAt > new.startAt，相邻边界不冲突。\npending 和 approved 占用时段；rejected 和 cancelled 不占用。\n审批和取消必须原子更新并检查原状态，所有写入路径遵守相同事务策略。\n\n## 异常与失败处理\n无会话 401；越权 403；实验室或预约不存在 404；冲突和无效状态转换 409；参数无效 400。\n数据库失败回滚并返回 503，页面提示稍后重试，不把失败写入显示为成功。\n请求超时后先查询本人预约再重试，幂等键在一次业务操作的重试中保持不变。\n取消浏览器请求不意味着服务端事务已回滚，界面必须重新读取最终状态。\n\n## 验收标准\n- AC-01 R01：给定已有有效预约，查询结果排除重叠时段，保留相邻时段。\n- AC-02 R02：同一学生用同一幂等键提交两次，只产生一条预约，返回同一 id。\n- AC-03 R02：两个学生并发提交同一时段，恰有一条成功、一条 409，数据库中只有一条有效预约。\n- AC-04 R03：学生调用审批接口得到 403；管理员拒绝后该时段重新可用。\n- AC-05 R04：学生不能读取或取消他人预约；本人连续取消两次均得到 cancelled，资源只释放一次。\n\n## 待确认假设\n校园身份接口和管理员授权字段由集成负责人确认；确认前使用测试会话夹具。\n目标工程的 npm test 必须实际覆盖以上 AC；本设计文档不是测试已经通过的证明。\n"};
+SAMPLES.cli = {"title":"CSV 去重命令行工具","text":"# CSV 去重命令行工具设计规格\n设计版本：D1\n需求基线：classroom2-csv-v1\n交付形态：cli\n\n## 产品目标\n数据分析员在本机按 id 列去重 CSV，保留首条记录，写入新文件。\n不提供网页、HTTP 服务、数据库、账号系统或网络同步。\n\n## 用户角色\n数据分析员\n\n## 功能需求\nR01 读取并校验 CSV：接受 UTF-8 CSV 文件，要求首行含 id 列。\n- 角色：数据分析员\n- 规则：保留列顺序；支持引号内逗号；拒绝缺少 id 列或损坏的引号。\n- 数据：CSV 表头与记录流\n- 接口：CLI --input <path>\n- 验收：AC-01、AC-04\n\nR02 按 id 去重：按照输入顺序保留每个 id 的第一条记录。依赖 R01。\n- 角色：数据分析员\n- 规则：id 按原始字符串区分，001 不等于 1；拒绝空 id。\n- 数据：已见 id 集合与保留记录流\n- 接口：deduplicate(records)\n- 验收：AC-02、AC-03\n\nR03 安全写入与退出：写入指定的新文件并给出处理统计。依赖 R02。\n- 角色：数据分析员\n- 规则：禁止输入输出指向同一文件；失败不能破坏输入或保留半成品输出。\n- 数据：临时输出文件、统计与最终文件\n- 接口：CLI --output <path>\n- 验收：AC-05、AC-06\n\n## 技术方案与约束\nNode.js 24 命令行工程，仅依赖标准库；入口 src/cli.mjs。\n文件流式读取，记录集合的内存开销与不同 id 数量相关，不宣称恒定内存。\n目标工程须提供 npm test；不新增服务端或浏览器客户端。\n\n## 模块设计\n### M01 CSV 读取与字段校验\n- 类型：library\n- 职责：解析 UTF-8 CSV 并验证表头、引号和空 id，保留字段与记录顺序。\n- 文件范围：src/csv.mjs、tests/csv.test.mjs\n- 输入：输入文件字节流\n- 输出：带原始列顺序的记录迭代器或结构化错误\n- 关联需求：R01\n\n### M02 去重与安全输出\n- 类型：library\n- 职责：保留首次出现的 id，写临时文件，成功后原子提交目标文件。\n- 文件范围：src/dedupe.mjs、tests/dedupe.test.mjs\n- 输入：记录迭代器、输出路径与取消信号\n- 输出：最终 CSV 与 inputRows、outputRows、duplicateRows\n- 依赖模块：M01\n- 关联需求：R02、R03\n\n### M03 CLI 参数与退出状态\n- 类型：cli\n- 职责：解析参数、调用模块、输出统计并将错误映射为退出码。\n- 文件范围：src/cli.mjs、tests/cli.test.mjs\n- 输入：进程参数与文件系统\n- 输出：退出码、stdout 统计、stderr 错误\n- 依赖模块：M01、M02\n- 关联需求：R01、R02、R03\n\n## 命令契约\nnode src/cli.mjs --input source.csv --output result.csv\n成功返回退出码 0，stdout 为 JSON {inputRows,outputRows,duplicateRows}。\n参数或 CSV 错误退出码 2；文件读写失败退出码 3；错误消息写入 stderr。\n覆盖现有输出默认拒绝，不得悄悄覆盖。\n\n## 数据格式与不变量\n首行为表头，必须有且仅有一个 id 列；输出保留原表头与各列字符串。\n相同 id 仅首条保留；空文件缺少表头属于输入错误；只有表头属于合法零记录输入。\n临时文件创建在输出目录，成功后重命名；失败清理本次临时文件，不修改输入。\n\n## 异常与失败处理\n输入不存在、无读取权限、输出目录不可写、目标文件已存在时，返回非零退出码和可行动错误。\n损坏的 CSV 或空 id 中止本次处理，不发布部分输出。\n路径比较使用解析后的真实路径，拒绝符号链接最终指向同一输入输出文件。\n\n## 验收标准\n- AC-01 R01：含引号逗号的输入解析正确，输出列顺序保持不变。\n- AC-02 R02：三行数据中两行 id 相同，输出两行并保留重复 id 的第一行。\n- AC-03 R02：001 和 1 各自保留，不被合并。\n- AC-04 R01：缺少 id 列或引号损坏时退出码 2，输出文件不存在。\n- AC-05 R03：输入输出解析后是同一文件时拒绝，原文件哈希不变。\n- AC-06 R03：只有表头时成功输出表头，三个统计值均为 0。\n"};
 const FUNCTIONAL_SECTION = /功能需求|功能设计|核心功能|功能列表|功能规格|功能说明|需求列表|功能模块|用户故事/;
 const SECTION_HEADING = /^(用户角色|角色|干系人|用户群体|产品目标|项目目标|背景|目标|风险|业务规则|规则|数据对象|数据模型|数据结构|数据设计|接口需求|接口设计|接口|API|验收标准|验收条件|测试标准|非功能约束|非功能需求|技术约束|质量属性|约束|范围外|非目标|不包含|范围)[:：]?$/i;
 const SECTION_RULES = [
@@ -174,7 +182,7 @@ function requirementFromLine(raw) {
   };
 }
 
-export function parseSpec(text, fallbackTitle = '未命名产品') {
+function parseBaseSpec(text, fallbackTitle = '未命名产品') {
   if (typeof text !== 'string' || text.trim().length < 25) throw new Error('请补充设计规格：至少写明产品目标与一项具体功能。');
   const lines = text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const title = (lines.find(x => /^#\s+/.test(x)) || '').replace(/^#+\s*/, '').replace(/设计规格.*$/, '').trim() || fallbackTitle;
@@ -365,142 +373,36 @@ export function parseSpec(text, fallbackTitle = '未命名产品') {
   };
 }
 
-export function decompose(spec, inputConfig = {}) {
-  const config = { ...DEFAULT_CONFIG, ...inputConfig };
-  const tasks = [];
-  const agentByRole = new Map(AGENT_DEFINITIONS.map(agent => [agent.role, agent]));
-  const ownerForRole = role => (agentByRole.get(role) || agentByRole.get('后端开发')).id;
-  const add = (title, role, kind, deps, hours, requirementIds, description, deliverable, acceptance, rationale = '') => {
-    const id = `T${String(tasks.length + 1).padStart(2, '0')}`;
-    const ownerAgentId = ownerForRole(role);
-    const inputArtifacts = deps.map(dep => tasks.find(task => task.id === dep)?.deliverable).filter(Boolean);
-    tasks.push({
-      id, title, role, kind, deps: [...deps], hours,
-      requirementIds: [...new Set(requirementIds)], description,
-      deliverable, acceptance, ownerAgentId, inputArtifacts,
-      outputArtifacts: [deliverable],
-      reviewAgentIds: kind === 'qa' || kind === 'review' ? ['agent-review'] : [],
-      rationale: rationale || `基于 ${requirementIds.join('、') || '项目范围'} 生成 ${kind} 任务。`,
-      evidence: [],
-      evidenceStatus: 'missing',
-      designState: 'modeled',
-    });
-    return id;
-  };
-
-  const all = spec.requirements.map(r => r.id);
-  const structuredFacts = [
-    ...spec.businessRules.map(x => `规则：${x}`),
-    ...spec.dataObjects.map(x => `数据：${x}`),
-    ...spec.interfaces.map(x => `接口：${x}`),
-  ].join('；');
-  const architecture = add(
-    '确认架构与数据模型', '架构师', 'design', [], 4, all,
-    `梳理「${spec.title}」的模块边界、核心实体与接口约定。${structuredFacts ? ` 规格事实：${structuredFacts}` : ''}`,
-    '架构说明、实体关系与 API 约定',
-    '每项需求均有对应模块，核心实体关系明确，无未处理的接口冲突。',
-    '先建立共享契约，避免后续并行任务产生数据模型和接口冲突。',
-  );
-  const backend = add('初始化服务端工程', '后端开发', 'backend', [architecture], 3, all, '建立项目结构、数据持久层、统一错误处理与配置入口。', '可启动的服务端工程', '服务健康检查通过，数据连接可用，配置与业务代码分离。', '为需求实现提供统一服务端基础。');
-  const frontend = add('初始化客户端工程', '前端开发', 'frontend', [architecture], 3, all, '搭建页面路由、基础布局、请求层与通用交互组件。', '可启动的客户端工程', '基础页面可访问，请求错误有明确反馈。', '为需求实现提供统一客户端基础。');
-
-  const requirementDetail = r => [
-    r.story || r.text,
-    r.businessRules.length ? `业务规则：${r.businessRules.join('；')}` : '',
-    r.dataObjects.length ? `数据对象：${r.dataObjects.join('、')}` : '',
-    r.interfaces.length ? `接口：${r.interfaces.join('、')}` : '',
-  ].filter(Boolean).join('；');
-  const requirementAcceptance = r => r.acceptanceCriteria.length
-    ? r.acceptanceCriteria.join('；')
-    : `依据 ${r.id} 验证主要操作、异常输入和权限边界。`;
-
-  const modules = new Map();
-  for (const requirement of spec.requirements) {
-    const ids = [];
-    if (config.granularity === 'coarse') {
-      ids.push(add(`实现${requirement.title}`, '全栈开发', 'feature', [backend, frontend], 10, [requirement.id], requirementDetail(requirement), `${requirement.title}的页面、接口与数据持久化`, requirementAcceptance(requirement), `将 ${requirement.id} 合并为一个可独立验收的全栈切片。`));
-    } else {
-      let design = null;
-      if (config.granularity === 'fine') {
-        design = add(`${requirement.title} · 接口设计`, '架构师', 'design', [architecture], 2, [requirement.id], `为需求 ${requirement.id} 定义请求、响应和错误分支。${requirementDetail(requirement)}`, '接口契约与示例数据', '字段、状态码、权限和错误分支明确。', `在编码前固定 ${requirement.id} 的接口与数据契约。`);
-      }
-      const be = add(`${requirement.title} · 服务端`, '后端开发', 'backend', [backend, ...(design ? [design] : [])], 5, [requirement.id], requirementDetail(requirement), `${requirement.title}的 API、数据模型与服务逻辑`, requirementAcceptance(requirement), `落实 ${requirement.id} 的业务规则、数据对象和接口。`);
-      const fe = add(`${requirement.title} · 客户端`, '前端开发', 'frontend', [frontend, be], 4, [requirement.id], `实现 ${requirement.id} 的用户流程、页面状态和异常反馈。${requirement.acceptanceCriteria.length ? ` 验收重点：${requirement.acceptanceCriteria.join('；')}` : ''}`, `${requirement.title}的页面与 API 对接`, `依据 ${requirement.id} 完成操作；提供加载、空数据、失败和权限反馈。`, `消费 ${requirement.id} 的服务端契约并完成用户流程。`);
-      ids.push(be, fe);
-      if (config.granularity === 'fine') {
-        ids.push(add(`${requirement.title} · 功能测试`, '测试工程师', 'qa', [be, fe], 2, [requirement.id], `针对需求 ${requirement.id} 验证正常流程、异常和边界。验收：${requirementAcceptance(requirement)}`, '测试用例与功能测试报告', `需求 ${requirement.id} 的正常与异常路径全部通过。`, `独立验证 ${requirement.id} 的验收条件。`));
-      }
-    }
-    modules.set(requirement.id, ids);
-  }
-
-  for (const requirement of spec.requirements) {
-    const entry = tasks.find(task => task.id === modules.get(requirement.id)[0]);
-    for (const dependency of requirement.dependencies) entry.deps.push(modules.get(dependency).at(-1));
-    entry.deps = [...new Set(entry.deps)];
-    entry.inputArtifacts = entry.deps.map(dep => tasks.find(task => task.id === dep)?.deliverable).filter(Boolean);
-  }
-
-  const ends = [...modules.values()].map(x => x.at(-1));
-  let qualityConstraint = null;
-  if (spec.constraints.length) {
-    qualityConstraint = add(
-      '验证非功能与质量约束', '测试工程师', 'qa', ends,
-      Math.max(2, Math.min(6, spec.constraints.length)), all,
-      `逐项验证规格中的非功能约束：${spec.constraints.join('；')}`,
-      '非功能约束验证记录',
-      '每项非功能约束均有验证方法、结果和问题处置记录。',
-      '将非功能约束从说明文字转化为可验证任务。',
-    );
-  }
-  const integrationDeps = [...ends, ...(qualityConstraint ? [qualityConstraint] : [])];
-  const integration = add('集成测试与需求验收', '测试工程师', 'qa', integrationDeps, 4, all, '按需求逐项验证端到端流程，检查跨模块数据与交互。', '集成测试报告与需求验收清单', '所有需求均有验收证据，无阻断问题。', '在独立任务验证之后检查跨模块链路。');
-  let finalDependency = integration;
-  if (config.quality === 'strict') {
-    finalDependency = add('安全与质量复核', '质量审查', 'review', [integration], 3, all, `审查权限、异常处理和数据安全。规格约束：${spec.constraints.join('；') || '依照需求进行基础权限与输入校验。'}`, '质量复核记录与问题清单', '高风险问题已关闭，规格约束均有验证记录。', '在标准验收之上增加独立质量门槛。');
-  }
-  add('整理交付与运行说明', '项目经理', 'release', [finalDependency], 2, all, '整理运行步骤、配置说明、已知限制与验收产物。', '可交付版本、README 与演示说明', '按说明可启动，全部需求具备对应实现与验收记录。', '收口交付物和运行说明。');
-
-  if (config.template === 'serial') {
-    const ordered = topological(tasks);
-    ordered.forEach((id, index) => {
-      if (index) {
-        const task = tasks.find(item => item.id === id);
-        task.deps = [...new Set([...task.deps, ordered[index - 1]])];
-      }
-    });
-  }
-
+export function parseSpec(text, fallbackTitle = '未命名产品') {
+  const normalized = String(text).replace(/\bFR-0*(\d+)\b/gi,(_,n)=>'R'+String(Number(n)).padStart(2,'0')).replace(/^(#{1,6}\s*)(需求|Requirements)\s*$/gmi,'$1功能需求');
+  return enrichDesign(parseBaseSpec(normalized, fallbackTitle), text);
+}
+function assemblePlan(spec, inputConfig, tasks, generation) {
+  const config={...DEFAULT_CONFIG,...inputConfig};
   validateTasks(tasks);
-  const agents = AGENT_DEFINITIONS.map(agent => {
-    const owned = tasks.filter(task => task.ownerAgentId === agent.id);
-    return {
-      ...agent,
-      taskIds: owned.map(task => task.id),
-      totalHours: owned.reduce((sum, task) => sum + task.hours, 0),
-      reviewTaskIds: tasks.filter(task => task.reviewAgentIds.includes(agent.id)).map(task => task.id),
-      status: 'ready',
-    };
-  });
-
-  return {
-    version: 3,
-    schemaVersion: 3,
-    title: spec.title,
-    engine: 'rule-based-prototype-v3',
-    config,
-    spec,
-    agents,
-    tasks,
-    designRevision: 1,
-    designApproved: false,
-    designApprovedAt: null,
-    designHistory: [],
-    lastImpact: null,
-    designState: 'validated',
-    designUpdatedAt: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-  };
+  if(config.template==='serial'){
+    const ids=topological(tasks);
+    ids.forEach((id,i)=>{if(i)tasks.find(t=>t.id===id).deps=[...new Set([...tasks.find(t=>t.id===id).deps,ids[i-1]])];});
+  }
+  const defs=[...AGENT_DEFINITIONS,{id:'agent-dev',name:'实现 Agent',role:'开发工程师',shortName:'DEV',color:'#5f9675',responsibility:'依据模块契约完成实现与验证。',capabilities:['模块实现','命令行与库开发']}];
+  for(const task of tasks){
+    task.ownerAgentId=defs.find(a=>a.role===task.role)?.id||'agent-dev';
+    task.inputArtifacts=task.deps.map(id=>tasks.find(t=>t.id===id)?.deliverable).filter(Boolean);
+    task.outputArtifacts=[task.deliverable];task.reviewAgentIds=['qa','review'].includes(task.kind)?['agent-review']:[];
+    task.evidence=[];task.evidenceStatus='missing';task.designState='modeled';
+  }
+  const agents=defs.map(a=>({...a,taskIds:tasks.filter(t=>t.ownerAgentId===a.id).map(t=>t.id),totalHours:tasks.filter(t=>t.ownerAgentId===a.id).reduce((s,t)=>s+t.hours,0),reviewTaskIds:tasks.filter(t=>t.reviewAgentIds.includes(a.id)).map(t=>t.id),status:'ready'})).filter(a=>a.taskIds.length||a.reviewTaskIds.length);
+  return {version:3,schemaVersion:4,title:spec.title,engine:generation.mode==='model'?'model-pm-v3.2':'design-rule-v3.2',generation,config,spec,agents,tasks,designRevision:1,designApproved:false,designApprovedAt:null,designHistory:[],lastImpact:null,designState:'validated',designUpdatedAt:new Date().toISOString(),createdAt:new Date().toISOString()};
+}
+export function decompose(spec, inputConfig = {}) {
+  const config={...DEFAULT_CONFIG,...inputConfig};
+  return assemblePlan(spec,config,buildRuleTasks(spec,config),{mode:'rule',validated:true,notice:'规则演示模式；未调用真实 PM 模型'});
+}
+export function planFromCandidate(spec,candidate,inputConfig={},generation={}) {
+  const result=normalizeCandidate(spec,candidate);
+  try{validateTasks(result.tasks);}catch(error){result.issues.push(error.message);}
+  if(result.issues.length){const error=new Error('PM 任务校验失败：'+result.issues.join('；'));error.issues=result.issues;error.candidate=candidate;throw error;}
+  return assemblePlan(spec,inputConfig,result.tasks,{...generation,mode:'model',validated:true,coverage:result.coverage});
 }
 
 export function validateTasks(tasks) {
