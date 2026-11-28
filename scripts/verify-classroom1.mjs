@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createCase, allGates, advance, toDesignSpec } from '../classroom1/engine.mjs';
+import { createCase, allGates, advance, toDesignSpec, reviewConsensus, approveProposal, confirmBaseline, APPROVAL_RESULTS } from '../classroom1/engine.mjs';
 import { parseSpec, decompose, schedule } from '../dist/engine.mjs';
 
 const out = new URL('../.orchestrator/classroom1-demo/', import.meta.url);
@@ -13,7 +13,10 @@ for (const sample of ['campus', 'cli']) {
   if (opened.length < 3) throw new Error(sample + ' 阶段门数量不足');
 
   let steps = 0;
-  while (steps < 10) {
+  while (steps < 14) {
+    if (state.stage === 'integration' && !state.proposal.techReviewed) state = reviewConsensus(state).state;
+    if (state.stage === 'approval' && !APPROVAL_RESULTS.slice(0, 2).includes(state.approvals.proposal.result)) state = approveProposal(state).state;
+    if (state.stage === 'confirmation' && state.approvals.baseline.status !== 'Confirmed') state = confirmBaseline(state).state;
     const result = advance(state);
     state = result.state;
     steps++;
