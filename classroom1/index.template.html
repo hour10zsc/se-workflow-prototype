@@ -43,6 +43,15 @@
 .c1-warn{color:#a26351;background:#fbf0eb;border:1px solid #eedbd2;border-radius:6px;padding:8px 10px;font-size:9px;margin-top:10px;line-height:1.7}
 .c1-handoff{border:1px solid #d7e5cd;background:#f3f8ee;border-radius:8px;padding:12px 14px;margin:12px 18px 0;font-size:10px;color:#5f7a50;line-height:1.8}
 .c1-handoff b{color:#405a35}
+.c1-sec{padding:12px 18px 0}
+.c1-sec h3{font-size:11px;margin:0 0 8px;color:#43583c;font-weight:600}
+.c1-row{border:1px solid #e4eadb;border-radius:7px;background:#fff;padding:9px 11px;margin-bottom:7px;font-size:9px;color:#8a9b7d;line-height:1.75}
+.c1-row b{color:#516a49;font-size:10px}
+.c1-row .c1-tag{float:right;font-size:8px;border-radius:9px;padding:2px 7px;background:#f4f8ee;color:#718765;border:1px solid #dce7d5}
+.c1-dep{font:9px/1.9 Consolas,"Microsoft YaHei",monospace;color:#718765;white-space:pre-wrap}
+.c1-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;padding:10px 18px 0}
+.c1-form input,.c1-form textarea{font-size:9px;padding:7px 9px;border:1px solid #dce7d5;border-radius:6px;background:#fff;color:#516a49;width:100%;box-sizing:border-box}
+.c1-form textarea{height:46px;resize:vertical}
 </style>
 </head>
 <body>
@@ -55,6 +64,9 @@
     <button class="nav-item" data-nav="gates">阶段门<span id="nav-gate-count" class="nav-count">—</span></button>
     <button class="nav-item" data-nav="trace">需求追踪</button>
     <button class="nav-item" data-nav="events">观测事件</button>
+    <button class="nav-item" data-nav="discussion">讨论过程</button>
+    <button class="nav-item" data-nav="evaluation">评价报告</button>
+    <button class="nav-item" data-nav="governance">审批与变更</button>
     <button class="nav-item" data-nav="config">流程配置</button>
     <button class="nav-item" data-nav="spec">设计规格</button>
   </nav>
@@ -142,14 +154,10 @@ function render(){
   document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{selectedStage=b.dataset.stage;render();});
   const gates=allGates(state), passed=gates.filter(g=>g.passed).length;
   $('#nav-gate-count').textContent=passed+'/'+gates.length;
-  $('#metrics').innerHTML=[
-    ['阶段',STAGES.findIndex(s=>s.id===state.stage)+1+' / '+cfg.stages.length],
-    ['阶段门',passed+' / '+gates.length],
-    ['需求条目',state.requirements.length],
-    ['观测事件',state.events.length]
-  ].map(([k,v])=>'<div class="metric"><div class="metric-top">'+k+'</div><div class="metric-value">'+esc(v)+'</div></div>').join('');
+  $('#metrics').innerHTML=qualityMetrics(state).map(([k,v])=>'<div class="metric"><div class="metric-top">'+k+'</div><div class="metric-value">'+esc(v)+'</div></div>').join('');
   $('#validation-label').textContent=passed===gates.length?'全部阶段门通过 · 可导出交接':'阶段门未全部通过 · 请补齐证据';
-  $('#view-content').innerHTML=view==='overview'?renderOverview():view==='gates'?renderGates():view==='trace'?renderTrace():view==='events'?renderEvents():view==='config'?renderConfig():renderSpec();
+  const views={overview:renderOverview,gates:renderGates,trace:renderTrace,events:renderEvents,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,config:renderConfig,spec:renderSpec};
+  $('#view-content').innerHTML=(views[view]||renderOverview)();
   bindView();
 }
 function renderOverview(){
@@ -171,9 +179,13 @@ function renderGates(){
     +'<div class="c1-items">'+g.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('');
 }
 function renderTrace(){
-  return '<div class="view-scroll" style="height:auto"><table class="task-table"><thead><tr><th>Idea</th><th>Issue</th><th>Proposal</th><th>Approval</th><th>Requirement</th><th>Acceptance</th><th>状态</th></tr></thead><tbody>'
-    +state.trace.map(t=>'<tr><td class="mono">'+esc(t.idea)+'</td><td class="mono">'+esc(t.issue)+'</td><td class="mono">'+esc(t.proposal)+'</td><td class="mono">'+esc(t.approval)+'</td><td class="mono">'+esc(t.requirement)+'</td><td class="mono">'+esc(t.acceptance)+'</td><td><span class="state-label '+(t.status==='已基线'?'done':'')+'">'+esc(t.status)+'</span></td></tr>').join('')
-    +'</tbody></table></div>';
+  const deps=state.requirements.map(r=>(r.deps||[]).map(d=>d+' → '+r.id)).flat();
+  const modDeps=(state.artifacts.modules||[]).map(m=>(m.deps||[]).map(d=>d+' → '+m.id)).flat();
+  return '<div class="view-scroll" style="height:auto"><table class="task-table"><thead><tr><th>Idea</th><th>Issue</th><th>Proposal</th><th>Approval</th><th>Requirement</th><th>优先级</th><th>状态</th><th>Acceptance</th></tr></thead><tbody>'
+    +state.trace.map((t,i)=>{const r=state.requirements[i]||{};return '<tr><td class="mono">'+esc(t.idea)+'</td><td class="mono">'+esc(t.issue)+'</td><td class="mono">'+esc(t.proposal)+'</td><td class="mono">'+esc(t.approval)+'</td><td class="mono">'+esc(t.requirement)+'</td><td>'+esc(r.priority||'—')+'</td><td><span class="state-label '+(r.status==='已基线'?'done':'')+'">'+esc(r.status||t.status)+'</span></td><td class="mono">'+esc(t.acceptance)+'</td></tr>';}).join('')
+    +'</tbody></table></div>'
+    +'<div class="c1-sec"><h3>依赖图（需求 / 模块）</h3><div class="c1-dep">'+esc([...deps,...modDeps].join('\n')||'（无显式依赖）')+'</div></div>'
+    +'<div class="c1-note">每条需求带业务价值、优先级与状态；依赖边来自需求的 deps 与模块的 deps，形成可追溯的需求链。</div>';
 }
 function renderEvents(){
   return '<div class="c1-events">'+state.events.map(e=>
@@ -190,12 +202,46 @@ function renderSpec(){
   return '<div class="c1-actions" style="border-top:0"><button class="button secondary" id="copy-spec">复制 Markdown</button><button class="button secondary" id="download-spec">下载 .md</button></div>'
     +'<div style="padding:0 18px 18px"><pre class="c1-spec" id="spec-text">'+esc(text)+'</pre></div>';
 }
+function renderDiscussion(){
+  const issues=(state.issues||[]).map(i=>'<div class="c1-row"><span class="c1-tag">'+esc(i.status)+'</span><b>'+esc(i.id)+' '+esc(i.title)+'</b><br>负责人：'+esc(i.owner)+'｜关联需求：'+esc(i.requirement)+(i.blocker?'<br>阻塞：'+esc(i.blocker):'')+'</div>').join('');
+  const rounds=(state.discussionRounds||[]).map(r=>'<div class="c1-row"><span class="c1-tag">第 '+r.round+' 轮</span><b>'+esc(r.phase)+'</b>｜'+esc(r.agents)+'<br>论点：'+esc(r.claim)+'<br>依据：'+esc(r.evidence)+(r.objection?'<br>反对意见：'+esc(r.objection):'')+'<br>结论：'+esc(r.result)+'</div>').join('');
+  const loops=LOOPS.map(l=>'<div class="c1-loop"><b>'+esc(l.name)+'</b><br>触发：'+esc(l.trigger)+'<br>回到：'+esc(l.back)+'<br>结束：'+esc(l.end)+'</div>').join('');
+  return '<div class="c1-sec"><h3>议题看板（Issue Board）</h3>'+(issues||'<div class="c1-row">无议题</div>')+'</div>'
+    +'<div class="c1-sec"><h3>讨论轮次（Discussion Log）</h3>'+(rounds||'<div class="c1-row">无讨论记录</div>')+'</div>'
+    +'<div class="c1-loops">'+loops+'</div>';
+}
+function renderEvaluation(){
+  const reports=(state.evaluationReports||[]).map(e=>'<div class="c1-row"><span class="c1-tag">'+esc(e.verdict)+'</span><b>'+esc(e.id)+' '+esc(e.agent)+'</b>｜'+esc(e.dimension)+'<br>证据：'+esc(e.evidence)+'<br>门槛：'+esc(e.threshold)+'｜'+esc(e.independence)+(e.note?'<br>备注：'+esc(e.note):'')+'</div>').join('');
+  const gates=(state.evaluation.hardGates||[]).map(g=>'<div class="c1-row"><span class="c1-tag">'+(g.ok?'已处理':'未处理')+'</span><b>'+esc(g.name)+'</b></div>').join('');
+  return '<div class="c1-sec"><h3>四维独立评价报告</h3>'+reports+'</div>'
+    +'<div class="c1-sec"><h3>强制门槛（不得用平均分抵消）</h3>'+gates+'</div>'
+    +'<div class="c1-note">评价 Agent 独立提交意见，不能照抄他人结论；评价通过只是建议进入人工审批，不是批准。</div>';
+}
+function renderGovernance(){
+  const ap=state.approvals||{};
+  const cards=['proposal','baseline'].map(k=>{const a=ap[k]||{};return '<div class="c1-card"><span class="c1-kicker">'+(k==='proposal'?'人工方案审批':'人工需求确认')+'</span><h3>'+esc(a.status||'未记录')+'</h3><p>批准人：'+esc(a.approver||'未指定')+'<br>时间：'+esc(a.at||'—')+'<br>范围：'+esc(a.scope||'—')+'<br>条件：'+esc((a.conditions||[]).join('；')||'无')+'</p></div>';}).join('');
+  const crs=(state.changeRequests||[]).map(c=>'<div class="c1-row"><span class="c1-tag">'+esc(c.status)+'</span><b>'+esc(c.id)+' → '+esc(c.requirementId)+'</b><br>原因：'+esc(c.reason)+'<br>影响：'+esc(c.impact)+'<br>时间：'+esc(c.at)+'</div>').join('');
+  return '<div class="c1-grid">'+cards+'</div>'
+    +'<div class="c1-form"><input id="approver-name" placeholder="确认人（留空用决策人）"><input id="confirm-conditions" placeholder="附加条件，用分号分隔"><button class="button primary" id="confirm-baseline">确认需求基线</button></div>'
+    +'<div class="c1-form"><input id="change-reason" placeholder="变更原因"><input id="change-impact" placeholder="影响范围"><button class="button secondary" id="request-change">登记变更请求</button></div>'
+    +'<div class="c1-sec"><h3>基线后变更请求（不静默覆盖）</h3>'+(crs||'<div class="c1-row">暂无变更请求</div>')+'</div>'
+    +'<div class="c1-note">变更规则：'+esc(state.changeRule)+' 规则演示中的确认不会修改已批准方案；真实批准必须由有权限的人执行。</div>';
+}
 function bindView(){
   const specText=()=>toDesignSpec(state);
   const copy=$('#copy-spec'); if(copy)copy.onclick=()=>{navigator.clipboard.writeText(specText()).then(()=>toast('设计规格已复制，可粘贴到作业 2 的规格编辑器'));};
   const dl=$('#download-spec'); if(dl)dl.onclick=()=>{
     const blob=new Blob([specText()],{type:'text/markdown;charset=utf-8'}), a=document.createElement('a');
     a.href=URL.createObjectURL(blob); a.download=state.title+'-设计规格.md'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const confirmBtn=$('#confirm-baseline'); if(confirmBtn)confirmBtn.onclick=()=>{
+    const approver=$('#approver-name').value.trim();
+    const conditions=$('#confirm-conditions').value.split(/[；;]/).map(x=>x.trim()).filter(Boolean);
+    const r=confirmBaseline(state,{approver,conditions}); state=r.state; render(); toast(r.message);
+  };
+  const changeBtn=$('#request-change'); if(changeBtn)changeBtn.onclick=()=>{
+    const r=requestChange(state,{reason:$('#change-reason').value.trim(),impact:$('#change-impact').value.trim()});
+    state=r.state; render(); toast(r.message);
   };
 }
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{

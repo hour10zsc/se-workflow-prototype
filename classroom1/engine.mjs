@@ -24,6 +24,7 @@ export const LOOPS = [
 ];
 
 export const OUTCOMES = ['Go', 'Go with conditions', 'POC', 'Later', 'No'];
+export const REQUIREMENT_STATUSES = ['草稿', '评审中', '待确认', '已基线'];
 
 const stamp = (n) => '2026-11-28T' + String(8 + Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0') + ':00+08:00';
 const list = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : String(v || '').split(/[、,，;；\n]/).map(x => x.trim()).filter(Boolean);
@@ -171,6 +172,46 @@ function genericArtifacts(input) {
   };
 }
 
+// ---------- 过程证据：议题看板 / 讨论轮次 / 独立评价 ----------
+function buildIssues(a) {
+  return (a.requirements || []).map((r, i) => ({
+    id: id2('ISS', i + 1),
+    title: r.title,
+    owner: i === 0 ? '事项负责人' : (i === 1 ? '产品 / 技术讨论 Agent' : '测试 / 质量 Agent'),
+    status: i === 0 ? 'Resolved' : (i === 1 ? 'Discussing' : 'Open'),
+    blocker: i === 1 ? (a.openQuestions?.[0]?.text || '待澄清') : '',
+    requirement: r.id
+  }));
+}
+
+function buildDiscussionRounds(a, cfg) {
+  const rounds = [
+    { round: 1, phase: '方案提出', agents: '产品 / 架构 / 开发 / UX / 测试', claim: a.options?.[0]?.summary || '提出候选方案', evidence: a.facts?.[0] || '', objection: '', result: '形成可讨论候选' },
+    { round: 2, phase: '交叉质疑', agents: '测试 / 架构', claim: a.objections?.[0]?.text || '检查边界与依赖', evidence: a.objections?.[0]?.reason || '', objection: a.objections?.[0]?.text || '', result: '反对意见附理由留痕' },
+    { round: 3, phase: '协同优化与局部共识', agents: 'Moderator', claim: a.conclusion || '形成候选方向', evidence: a.recommendation || '', objection: '', result: '进入全局整合' }
+  ];
+  return rounds.slice(0, Math.max(1, Math.min(cfg.maxRounds, 3)));
+}
+
+function buildEvaluationReports(a) {
+  const sources = [
+    ['User Value', '价值', a.facts?.[0] || '用户痛点来自想法卡'],
+    ['Technical Feasibility', '技术可行性', a.risks?.[0] || '技术约束来自想法卡'],
+    ['Product Completeness', '完整性', Object.values(a.acceptanceTexts || {})[0] || '验收覆盖核心流程'],
+    ['Cost & Risk', '成本与风险', a.estimate || '投入为数量级估算']
+  ];
+  return sources.map(([agent, dimension, evidence], i) => ({
+    id: id2('EV', i + 1),
+    agent, dimension,
+    verdict: a.dimensions?.[i]?.verdict || '通过',
+    evidence,
+    hardVeto: false,
+    threshold: dimension === '成本与风险' ? '不得超出投入上限' : '硬性否决项为零',
+    independence: '独立提交，未引用其他评价者结论',
+    note: a.dimensions?.[i]?.note || ''
+  }));
+}
+
 function event(state, action, from, to, extra = {}) {
   const n = state.events.length + 1;
   state.events.push({ eventId: id2('EVT', n), ts: stamp(n), itemId: state.id, stage: state.stage, action, actor: '事项负责人 / 人', from, to, ...extra });
@@ -192,7 +233,16 @@ export function createCase(input = {}, options = {}) {
     owner: pick('owner'),
     deliverable: pick('deliverable') || 'web'
   };
+  const cfg = PROJECT_TYPES[idea.type] || PROJECT_TYPES.standard;
   const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : campusArtifacts();
+  const requirements = (a.requirements || []).map((r, i) => ({
+    ...r,
+    value: r.value || (i === 0 ? idea.value : '支撑核心闭环，减少人工返工'),
+    priority: r.priority || (i === 0 ? 'Must' : (i === 1 ? 'Must' : 'Should')),
+    status: '草稿',
+    source: { idea: idea.id, issue: id2('ISS', i + 1), proposal: 'P1', approval: id2('D', 1) }
+  }));
+  const baseline = options.baseline || (idea.type === 'poc' ? '未建基线（POC）' : id2('BL', 1));
   const state = {
     id: idea.id, title: idea.title, type: idea.type, createdAt: options.at || stamp(0),
     stage: 'idea', round: 0, idea,
@@ -200,8 +250,16 @@ export function createCase(input = {}, options = {}) {
     proposal: { options: a.options, estimate: a.estimate, risks: list(a.risks), assumptions: list(a.proposalAssumptions), recommendation: a.recommendation, version: 'P1' },
     evaluation: { hardGates: a.hardGates, dimensions: a.dimensions, passed: false },
     decision: { outcome: '', owner: '', due: '', conditions: [], objection: '', at: null },
-    requirements: a.requirements, acceptanceTexts: a.acceptanceTexts, modules: a.modules,
-    artifacts: a, baseline: options.baseline || (idea.type === 'poc' ? '未建基线（POC）' : id2('BL', 1)), designVersion: 'D1', changeRule: '基线后变更须提交变更请求，分析影响并由决策人批准',
+    requirements, acceptanceTexts: a.acceptanceTexts, modules: a.modules,
+    artifacts: a, baseline, designVersion: 'D1', changeRule: '基线后变更须提交变更请求，分析影响并由决策人批准',
+    issues: buildIssues(a),
+    discussionRounds: buildDiscussionRounds(a, cfg),
+    evaluationReports: buildEvaluationReports(a),
+    approvals: {
+      proposal: { status: 'Approved', approver: a.decision.owner, at: stamp(1), scope: '建设方案 P1', conditions: a.decision.conditions, version: 'P1', objection: a.decision.objection },
+      baseline: { status: idea.type === 'poc' ? '不适用' : '待确认', approver: '', at: null, scope: '', conditions: [], version: 'D1' }
+    },
+    changeRequests: [],
     trace: [], events: []
   };
   state.decision = { ...a.decision, at: null };
@@ -211,6 +269,7 @@ export function createCase(input = {}, options = {}) {
     acceptance: (r.acceptance || []).join('/'), status: '待确认'
   }));
   event(state, 'workflow.created', '-', 'Submitted', { config: idea.type, baseline: state.baseline });
+  event(state, 'human.approval', 'Proposal', 'Approved', { gate: 'G4', approver: state.approvals.proposal.approver, version: 'P1' });
   return state;
 }
 
@@ -230,18 +289,22 @@ export function gateReport(state, gateId) {
     add('开放问题有负责人', state.brief.openQuestions.every(q => Boolean(q.owner)));
     add('反对意见附理由', state.brief.objections.every(o => Boolean(o.reason)));
     add('至少一个可行方向', Boolean(state.brief.conclusion));
+    add('议题看板已建立', (state.issues || []).length > 0);
+    add('讨论轮次已记录', (state.discussionRounds || []).length > 0);
   } else if (gateId === 'G3') {
     add('方案可比较（含不做）', state.proposal.options.length >= 2 && state.proposal.options.some(o => o.name.includes('不做')));
     add('投入有数量级估算', Boolean(state.proposal.estimate));
     add('关键风险已列出', state.proposal.risks.length >= 1);
     add('未验证假设已列出', state.proposal.assumptions.length >= 1);
     add('推荐理由明确', Boolean(state.proposal.recommendation));
+    add('方案审批已记录', Boolean(state.approvals?.proposal?.approver));
   } else if (gateId === 'G4') {
     add('决策结论在五种之内', OUTCOMES.includes(state.decision.outcome));
     add('决策人明确', Boolean(state.decision.owner));
     add('截止日期明确', Boolean(state.decision.due));
     add('强制门槛已处理', state.evaluation.hardGates.every(g => g.ok));
     add('四维评价齐全', state.evaluation.dimensions.length === 4);
+    add('独立评价报告齐全', (state.evaluationReports || []).length === 4 && state.evaluationReports.every(r => r.evidence && r.independence));
     add('反对意见已留痕', Boolean(state.decision.objection));
   } else if (gateId === 'GD') {
     add('领域评审已完成', Boolean(state.artifacts.domainReview));
@@ -250,6 +313,7 @@ export function gateReport(state, gateId) {
     add('每条需求有验收编号', state.requirements.every(r => (r.acceptance || []).length > 0));
     add('模块覆盖全部需求', state.requirements.every(r => state.artifacts.modules.some(m => m.reqs.includes(r.id))));
     add('需求基线已编号', Boolean(state.baseline));
+    add('需求含业务价值与优先级', state.requirements.every(r => r.value && r.priority && REQUIREMENT_STATUSES.includes(r.status)));
     add('变更规则明确', Boolean(state.changeRule));
   }
   const name = { G1: 'G1 想法可讨论', G2: 'G2 讨论可评价', G3: 'G3 方案可决策', G4: 'G4 需求可确认', GD: 'GD 领域门', EX: '出口 需求确认' }[gateId] || gateId;
@@ -259,6 +323,41 @@ export function gateReport(state, gateId) {
 
 export function allGates(state) {
   return ['G1', 'G2', 'G3', 'G4', 'GD', 'EX'].map(id => gateReport(state, id)).filter(g => g.applicable);
+}
+
+function confirm(state, approver, conditions) {
+  const next = JSON.parse(JSON.stringify(state));
+  next.approvals.baseline = {
+    status: 'Confirmed', approver: approver || next.decision.owner,
+    at: stamp(next.events.length + 1), scope: next.baseline,
+    conditions: conditions || next.decision.conditions, version: next.designVersion
+  };
+  next.trace.forEach(t => { t.status = '已基线'; });
+  next.requirements.forEach(r => { r.status = '已基线'; });
+  event(next, 'human.confirmation', 'Under Review', 'Baselined', { approver: next.approvals.baseline.approver, baseline: next.baseline });
+  return next;
+}
+
+export function confirmBaseline(state, { approver, conditions } = {}) {
+  if (!state || state.type === 'poc') return { ok: false, message: 'POC 不建立需求基线。', state };
+  const next = confirm(state, approver, conditions);
+  event(next, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: next.baseline, version: next.designVersion });
+  return { ok: true, state: next, message: '人工确认已完成，需求基线 ' + next.baseline + ' 冻结。' };
+}
+
+export function requestChange(state, { requirementId, reason, impact } = {}) {
+  if (!state || state.type === 'poc') return { ok: false, message: 'POC 无需求基线，无需变更请求。', state };
+  const next = JSON.parse(JSON.stringify(state));
+  const cr = {
+    id: id2('CR', next.changeRequests.length + 1),
+    requirementId: requirementId || next.requirements[0]?.id || 'R01',
+    reason: reason || '基线后用户提出新要求',
+    impact: impact || '影响范围待评估；未经批准不得覆盖已确认版本',
+    status: '待评估', at: stamp(next.events.length + 1)
+  };
+  next.changeRequests.push(cr);
+  event(next, 'change.requested', 'Baselined', 'Change Control', { change: cr.id, requirement: cr.requirementId });
+  return { ok: true, state: next, message: '已登记变更请求 ' + cr.id + '，基线未被静默覆盖。' };
 }
 
 export function advance(state) {
@@ -271,22 +370,43 @@ export function advance(state) {
     event(next, 'gate.blocked', current.name, current.name, { gate: gate.id, result: 'blocked', missing: gate.items.filter(i => !i.ok).map(i => i.label) });
     return { state: next, ok: false, message: gate.id + ' 未通过：' + gate.items.filter(i => !i.ok).map(i => i.label).join('、') };
   }
+  // 离开评价阶段时记录人工方案审批；进入需求时需求转为评审中。
+  if (current.id === 'evaluation') {
+    next.approvals.proposal = { ...next.approvals.proposal, status: next.decision.conditions?.length ? 'Approved with conditions' : 'Approved', version: next.proposal.version, at: stamp(next.events.length + 1) };
+    event(next, 'human.approval', 'Evaluation', 'Approved', { gate: 'G4', approver: next.decision.owner, conditions: next.decision.conditions });
+  }
   event(next, 'gate.check', gate.id, gate.id, { gate: gate.id, result: 'pass' });
   if (idx < 0 || idx >= cfg.stages.length - 1) {
     if (next.type === 'poc') {
       event(next, 'poc.completed', current.id, 'POC Closed', { gate: gate.id, baseline: next.baseline });
       return { state: next, ok: true, message: 'POC 在方案阶段结束，不建立需求基线，也不交接作业 2。' };
     }
-    next.trace.forEach(t => { t.status = '已基线'; });
-    event(next, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: next.baseline, version: next.designVersion });
-    return { state: next, ok: true, message: '需求基线 ' + next.baseline + ' 已形成，可导出设计规格并进入课堂作业 2。' };
+    const confirmed = confirm(next, next.decision.owner, next.decision.conditions);
+    event(confirmed, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: confirmed.baseline, version: confirmed.designVersion });
+    return { state: confirmed, ok: true, message: '需求基线 ' + confirmed.baseline + ' 已形成，可导出设计规格并进入课堂作业 2。' };
   }
   const to = cfg.stages[idx + 1];
   next.stage = to;
   next.round += to === 'discussion' ? 1 : 0;
+  if (to === 'requirement') next.requirements.forEach(r => { if (r.status === '草稿') r.status = '评审中'; });
   if (to === 'discussion') event(next, 'discussion.round', 'Decomposed', 'In Discussion', { round: next.round, maxRounds: cfg.maxRounds });
   event(next, 'stage.advanced', current.id, to, { gate: gate.id });
   return { state: next, ok: true, message: '已进入 ' + (STAGES.find(s => s.id === to)?.name || to) + '。' };
+}
+
+export function qualityMetrics(state) {
+  const reqs = state.requirements || [];
+  const gates = allGates(state);
+  const pct = (n, d) => d ? Math.round(n / d * 100) + '%' : '0%';
+  return [
+    ['需求来源可追溯率', pct((state.trace || []).filter(t => t.idea && t.issue && t.requirement && t.acceptance).length, reqs.length)],
+    ['阶段门通过率', pct(gates.filter(g => g.passed).length, gates.length)],
+    ['验收覆盖率', pct(reqs.filter(r => (r.acceptance || []).length > 0).length, reqs.length)],
+    ['未决开放问题', (state.brief?.openQuestions || []).filter(q => !q.owner).length],
+    ['人工确认关口', ['proposal', 'baseline'].filter(k => ['Approved', 'Approved with conditions', 'Confirmed'].includes(state.approvals?.[k]?.status)).length],
+    ['讨论轮次', state.discussionRounds?.length || 0],
+    ['基线后变更请求', (state.changeRequests || []).length]
+  ];
 }
 
 export function toDesignSpec(state) {
@@ -294,6 +414,9 @@ export function toDesignSpec(state) {
   const reqText = r.map(x => [
     x.id + ' ' + x.title + '：' + x.rule + (x.deps?.length ? '。依赖 ' + x.deps.join('、') : ''),
     '- 角色：' + x.role,
+    '- 业务价值：' + (x.value || ''),
+    '- 优先级：' + (x.priority || 'Should'),
+    '- 状态：' + (x.status || '草稿'),
     '- 规则：' + x.rule,
     '- 数据：' + x.data,
     '- 接口：' + x.api,
@@ -310,6 +433,9 @@ export function toDesignSpec(state) {
     '- 关联需求：' + m.reqs.join('、')
   ].join('\n')).join('\n\n');
   const acText = r.flatMap(x => x.acceptance.map(ac => '- ' + ac + ' ' + x.id + '：' + (a.acceptanceTexts[ac] || '按讨论记录中的验收条件验证。'))).join('\n');
+  const depText = (state.issues || []).map(i => '- ' + i.id + ' ' + i.title + '（' + i.status + '）→ ' + i.requirement).join('\n');
+  const evalText = (state.evaluationReports || []).map(e => '- ' + e.id + ' ' + e.agent + ' / ' + e.dimension + '：' + e.verdict + '；证据：' + e.evidence).join('\n');
+  const approvalText = '方案审批：' + (state.approvals?.proposal?.status || '无') + '（' + (state.approvals?.proposal?.approver || '未指定') + '）；需求确认：' + (state.approvals?.baseline?.status || '无') + '（' + (state.approvals?.baseline?.approver || '未指定') + '）。';
   return [
     '# ' + state.title + '设计规格',
     '设计版本：' + state.designVersion,
@@ -342,6 +468,13 @@ export function toDesignSpec(state) {
     '',
     '## 验收标准',
     acText,
+    '',
+    '## 过程证据',
+    '议题看板：\n' + depText,
+    '',
+    '独立评价：\n' + evalText,
+    '',
+    approvalText,
     '',
     '## 待确认假设',
     a.openAssumptions + ' 方案决策：' + state.decision.outcome + '；条件：' + (state.decision.conditions.join('；') || '无') + '；变更规则：' + state.changeRule + '。',

@@ -59,7 +59,7 @@ verify:classroom2 生成两类产品的 JSON 计划、Mermaid 图和汇总，保
 - 暂停验证运行会在当前命令完成后停止后续派发，不强行中断在途命令。
 
 ## 文件
-classroom1/engine.mjs：作业 1 五阶段、阶段门、需求追踪与设计规格导出（纯逻辑，浏览器/测试共用）。
+classroom1/engine.mjs：作业 1 五阶段、阶段门、议题看板/讨论轮次、四维独立评价、两道人门、变更请求、质量指标、需求追踪与设计规格导出（纯逻辑，浏览器/测试共用）。
 classroom1/index.template.html、build-classroom1.mjs：作业 1 界面模板与单文件离线构建。
 classroom1/offline.html：作业 1 离线原型（双击即用）。
 scripts/verify-classroom1.mjs、tests/classroom1.test.mjs：作业 1 验证与单元测试。
