@@ -1,11 +1,14 @@
 {
   "name": "se-workflow-prototype",
-  "version": "1.0.0",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.mjs",
-    "test": "node --test tests/engine.test.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test tests/engine.test.mjs tests/server.test.mjs",
     "build:offline": "node build-offline.mjs"
   }
 }
+
+
+

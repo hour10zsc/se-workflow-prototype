@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLES, DEFAULT_CONFIG, parseSpec, decompose, schedule, validateTasks } from '../dist/engine.mjs';
+import { SAMPLES, DEFAULT_CONFIG, AGENT_DEFINITIONS, parseSpec, decompose, schedule, validateTasks } from '../dist/engine.mjs';
 
 test('different products produce their own tasks and complete requirement coverage', () => {
   const a = decompose(parseSpec(SAMPLES.social.text)), b = decompose(parseSpec(SAMPLES.notes.text));
@@ -51,4 +51,50 @@ test('source-level cycles, missing requirement references, and insufficient spec
   assert.throws(()=>parseSpec('我要做微信'),/补充设计规格/);
   assert.throws(()=>parseSpec('# 需求测试\n## 功能需求\nR01 测试功能甲：完整描述测试功能甲。依赖 R02。\nR02 测试功能乙：完整描述测试功能乙。依赖 R01。'),/循环依赖/);
   assert.throws(()=>parseSpec('# 需求测试\n## 功能需求\nR01 测试功能：完整描述测试功能。依赖 R99。'),/不存在/);
+});
+
+test('structured requirements support heading style, nested rules and acceptance criteria', () => {
+  const spec = parseSpec(`# 校园预约系统设计规格
+
+## 用户角色
+学生、管理员
+
+## 功能需求
+### R01 预约申请
+学生选择实验室和时间段并提交预约。
+- 角色：学生
+- 规则：同一实验室同一时间段不能重复预约
+- 数据：预约单、实验室
+- 接口：POST /reservations
+- 验收：合法预约成功；重复预约被拒绝
+
+### R02 预约审批
+管理员批准或拒绝预约。依赖 R01。
+- 角色：管理员
+- 规则：只有管理员可以审批
+- 验收：审批状态可以被学生查询
+
+## 非功能约束
+所有接口需要鉴权。
+`);
+  assert.equal(spec.schemaVersion, 2);
+  assert.equal(spec.requirements.length, 2);
+  assert.equal(spec.requirements[0].actor, '学生');
+  assert.ok(spec.requirements[0].businessRules[0].includes('不能重复预约'));
+  assert.ok(spec.requirements[0].acceptanceCriteria.length > 0);
+  assert.deepEqual(spec.requirements[1].dependencies, ['R01']);
+  assert.ok(spec.quality.score > 0);
+});
+
+test('plan exposes explicit agents and keeps runtime state out of design tasks', () => {
+  const plan = decompose(parseSpec(SAMPLES.social.text), { granularity:'fine', quality:'strict' });
+  assert.equal(plan.version, 3);
+  assert.equal(plan.agents.length, AGENT_DEFINITIONS.length);
+  assert.ok(plan.agents.every(agent => Array.isArray(agent.taskIds) && agent.totalHours > 0));
+  assert.ok(plan.tasks.every(task => task.ownerAgentId && task.designState === 'modeled'));
+  assert.ok(plan.tasks.every(task => !Object.hasOwn(task, 'status')));
+  assert.ok(plan.tasks.every(task => Array.isArray(task.evidence) && task.evidenceStatus === 'missing'));
+  assert.equal(plan.designApproved, false);
+  assert.ok(Array.isArray(plan.designHistory));
+  assert.ok(plan.tasks.some(task => task.reviewAgentIds.includes('agent-review')));
 });
