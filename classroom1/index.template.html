@@ -352,18 +352,28 @@ function renderDiscussion(){
     +'<div class="c1-sec"><h3>协议规则</h3>'+proto+'</div>';
 }
 function renderEvaluation(){
-  const reports=(state.evaluationReports||[]).map(e=>'<div class="c1-row"><span class="c1-tag">'+esc(e.verdict)+'</span><b>'+esc(e.id)+' '+esc(e.agent)+'</b>｜'+esc(e.dimension)+'<br>证据：'+esc(e.evidence)+'<br>门槛：'+esc(e.threshold)+'<br>独立性：'+esc(e.independence)+'｜不确定性：'+esc(e.uncertainty)+'｜二次核查：'+esc(e.secondCheck)+(e.note?'<br>备注：'+esc(e.note):'')+'</div>').join('');
+  const reports=(state.evaluationReports||[]).map(e=>{
+    const c=e.secondCheckRecord;
+    const sign=c?'<span class="c1-tag">'+esc(c.conclusion)+'</span> '+esc(c.reviewer)+'｜'+esc(c.evidence)+'｜'+esc(c.at)+(c.source==='人工复核'?'（人工签署）':'（示例留痕）'):'不适用';
+    return '<div class="c1-row"><span class="c1-tag">'+esc(e.verdict)+'</span><b>'+esc(e.id)+' '+esc(e.agent)+'</b>｜'+esc(e.dimension)+'<br>证据：'+esc(e.evidence)+'<br>门槛：'+esc(e.threshold)+'<br>独立性：'+esc(e.independence)+'｜不确定性：'+esc(e.uncertainty)+'<br>二次核查：'+sign+(e.note?'<br>备注：'+esc(e.note):'')
+      +(c?'':'<div class="c1-form" style="padding:6px 0 0"><input id="sc-rev-'+e.id+'" placeholder="复核人"><input id="sc-ev-'+e.id+'" placeholder="复核证据"><select id="sc-con-'+e.id+'"><option>通过</option><option>退回</option></select><button class="button secondary" data-secondcheck="'+e.id+'">签署复核</button></div>')+'</div>';
+  }).join('');
   const gates=(state.evaluation.hardGates||[]).map(g=>'<div class="c1-row"><span class="c1-tag">'+(g.ok?'已处理':'未处理')+'</span><b>'+esc(g.name)+'</b></div>').join('');
   return '<div class="c1-sec"><h3>四维独立评价报告</h3>'+reports+'</div>'
     +'<div class="c1-sec"><h3>强制门槛（不得用平均分抵消）</h3>'+gates+'</div>'
-    +'<div class="c1-note">评价 Agent 独立提交，不照抄他人结论；缺证据标不确定，重大项目做二次核查。评价通过只是建议进入人工审批，不是批准。</div>';
+    +'<div class="c1-note">评价 Agent 独立提交，不照抄他人结论；缺证据标不确定。二次核查必须给出复核人、结论与证据才计入生效签署（示例留痕可覆盖）。评价通过只是建议进入人工审批，不是批准。</div>';
 }
 function renderGovernance(){
   const ap=state.approvals||{};
   const cards=['proposal','baseline'].map(k=>{const a=ap[k]||{};const rev=a.reviewers?Object.entries(a.reviewers).map(([key,val])=>key+' '+val).join('；'):'';return '<div class="c1-card"><span class="c1-kicker">'+(k==='proposal'?'人工方案审批（阶段 5）':'人工需求确认（阶段 7）')+'</span><h3>'+esc(a.status||'未记录')+'</h3><p>批准人：'+esc(a.approver||'未指定')+'<br>时间：'+esc(a.at||'—')+'<br>范围：'+esc(a.scope||'—')+'<br>版本：'+esc(a.version||'—')+'<br>条件：'+esc((a.conditions||[]).join('；')||'无')+(rev?'<br>四角色：'+esc(rev):'')+'</p></div>';}).join('');
   const crs=(state.changeRequests||[]).map(c=>'<div class="c1-row"><span class="c1-tag">'+esc(c.status)+'</span><b>'+esc(c.id)+' → '+esc(c.requirementId)+'</b><br>原因：'+esc(c.reason)+'<br>影响：'+esc(c.impact)+'<br>路由：'+esc(c.route)+'｜时间：'+esc(c.at)+'</div>').join('');
+  const conds=(state.approvals.proposal.conditions||[]);
+  const condView=conds.length?conds.map(c=>{const rel=(state.conditionReleases||[]).find(x=>x.condition===c&&x.status==='已放行');return '<div class="c1-row"><span class="c1-tag">'+(rel?'已放行':'待放行')+'</span><b>'+esc(c)+'</b>'+(rel?'<br>批准人：'+esc(rel.approver)+'｜证据：'+esc(rel.evidence)+'｜'+esc(rel.at):'<div class="c1-form" style="padding:6px 0 0"><input id="cr-by" placeholder="批准人"><input id="cr-ev" placeholder="放行验证证据"><button class="button secondary" data-condition="'+esc(c)+'">放行条件</button></div>')+'</div>';}).join(''):'<div class="c1-row">无附加条件</div>';
+  const rulings=(state.decisions||[]).map(d=>'<div class="c1-row"><span class="c1-tag">'+esc(d.id)+'</span><b>'+esc(d.targetId)+'</b>：'+esc(d.ruling)+'<br>裁决人：'+esc(d.decider)+'｜依据：'+esc(d.basis)+'｜'+esc(d.at)+'</div>').join('');
   const changes=(state.stateChanges||[]).slice(-10).reverse().map(c=>'<div class="c1-row"><b>'+esc(c.item)+'</b>：'+esc(c.from)+' → '+esc(c.to)+'<br>操作者：'+esc(c.actor)+'｜原因：'+esc(c.reason)+'｜版本：'+esc(c.version)+'｜'+esc(c.at)+'</div>').join('');
   return '<div class="c1-grid">'+cards+'</div>'
+    +'<div class="c1-sec"><h3>附加条件逐条放行（未放行不得进入 PRD）</h3>'+condView+'</div>'
+    +'<div class="c1-sec"><h3>人工裁决记录（事实矛盾 / 升级议题）</h3><div class="c1-form" style="padding:0"><input id="ruling-target" placeholder="对象编号（异常 AN-xx / 议题 ISS-xx）"><input id="ruling-text" placeholder="裁决结论"><input id="ruling-basis" placeholder="裁决依据"><input id="ruling-by" placeholder="裁决人"><button class="button secondary" id="record-ruling">记录裁决</button></div>'+(rulings||'<div class="c1-row">暂无裁决</div>')+'</div>'
     +'<div class="c1-sec"><h3>共识候选方案校对（阶段 3 · 技术负责人 + PO）</h3><div class="c1-form" style="padding:0"><input id="review-tech" placeholder="技术负责人"><input id="review-po" placeholder="产品负责人"><button class="button secondary" id="review-consensus">校对并记录</button></div></div>'
     +'<div class="c1-sec"><h3>方案审批（阶段 5 · 四种结果）</h3><div class="c1-form" style="padding:0"><select id="approval-result">'+APPROVAL_RESULTS.map(r=>'<option>'+r+'</option>').join('')+'</select><input id="approval-approver" placeholder="审批人"><input id="approval-conditions" placeholder="附加条件，用分号分隔"><button class="button primary" id="approve-proposal">记录审批</button></div></div>'
     +'<div class="c1-sec"><h3>需求确认（阶段 7 · 四角色）</h3><div class="c1-form" style="padding:0"><input id="confirm-po" placeholder="PO（范围 / 版本）"><input id="confirm-tech" placeholder="技术负责人（边界）"><input id="confirm-qa" placeholder="测试负责人（验收）"><input id="confirm-user" placeholder="用户代表（场景）"><button class="button primary" id="confirm-baseline">确认需求基线</button></div></div>'
@@ -382,12 +392,17 @@ function renderControl(){
     return '<div class="c1-anom"><div class="c1-anom-head"><span class="c1-tag '+cls(a)+'">'+esc(a.status)+' · '+esc(a.type)+'</span><b>'+esc(a.name)+'</b></div>'
       +'详情：'+esc(a.detail)+'<br>建议处理：'+esc(a.handling)+'<br>责任：'+esc(a.assignee||a.owner)
       +(a.action?'<br>处理措施：'+esc(a.action)+'｜证据：'+esc(a.evidence||'—'):'')
+      +(a.ruling?'<br>人工裁决：'+esc(a.ruling)+'（'+esc(a.ruledBy)+'）':'')
       +(a.verification?'<br>验证：'+esc(a.verification)+'（'+esc(a.verifier)+'）':'')
+      +(a.closeChecks?'<br><span class="c1-tag">'+esc(a.type)+' 专属校验通过</span>':'')
+      +(a.closeBlockedBy?.length?'<br><span class="c1-tag">关闭受阻</span> '+esc(a.closeBlockedBy.join('；')):'')
       +'<br>时间：'+esc(a.at)+form+'</div>';
   }).join('');
-  const loopLog=(state.loops||[]).map(l=>'<div class="c1-row"><b>'+esc(l.id)+' '+esc(l.name)+'</b>：'+esc(l.from)+' → '+esc(l.back)+'<br>原因：'+esc(l.reason)+'｜操作者：'+esc(l.actor)+'｜'+esc(l.at)+'</div>').join('');
+  const loopLog=(state.loops||[]).map(l=>'<div class="c1-row"><b>'+esc(l.id)+' '+esc(l.name)+'</b>：'+esc(l.from)+' → '+esc(l.back)+'<br>原因：'+esc(l.reason)+'｜操作者：'+esc(l.actor)+'｜'+esc(l.at)+(l.satisfiedAt?'<br><span class="c1-tag">结束条件已确认</span> '+esc(l.satisfactionEvidence):'<br><span class="c1-tag">结束条件待确认</span>')+'</div>').join('');
+  const pending=(state.pendingLoops||[]).filter(p=>!p.satisfied).map(p=>'<div class="c1-row"><span class="c1-tag">待确认</span><b>'+esc(p.loopId)+' 回路</b>：'+esc(p.end)+'<div class="c1-form" style="padding:6px 0 0"><input id="ls-ev-'+p.loopId+'" placeholder="结束条件达成证据"><input id="ls-by-'+p.loopId+'" placeholder="确认人"><button class="button primary" data-loop-satisfy="'+p.loopId+'">确认结束</button></div></div>').join('');
   return '<div class="c1-loops" style="padding-top:14px">'+loops+'</div>'
     +'<div class="c1-form"><input id="loop-reason" placeholder="回路触发原因（留空用默认触发条件）"></div>'
+    +'<div class="c1-sec"><h3>回路结束条件确认（未确认前无法推进阶段）</h3>'+(pending||'<div class="c1-row">无待确认回路</div>')+'</div>'
     +'<div class="c1-sec"><h3>异常闭环（8 类 · 登记 → 指派 → 处理 → 验证 → 关闭）</h3><div class="c1-form" style="padding:0"><select id="anomaly-type">'+ANOMALIES.map(a=>'<option value="'+a.id+'">'+a.id+' '+a.name+'</option>').join('')+'</select><input id="anomaly-detail" placeholder="具体情况"><button class="button secondary" id="log-anomaly">登记异常</button></div>'+(anomalies||'<div class="c1-row">暂无异常</div>')+'</div>'
     +'<div class="c1-sec"><h3>回路触发记录</h3>'+(loopLog||'<div class="c1-row">未触发反馈回路</div>')+'</div>'
     +'<div class="c1-note">三条回路会真实退回阶段并更新制品状态；异常必须走完闭环——关闭时强制填写验证证据，未关闭异常会计入「未解决冲突数」并阻止交接质量门通过。</div>';
@@ -413,6 +428,10 @@ function bindView(){
     if(act==='close') return done(closeAnomaly(state,{id,verification:$('#ver-'+id).value.trim(),verifier:$('#vby-'+id).value.trim()}));
   });
   document.querySelectorAll('[data-loop]').forEach(b=>b.onclick=()=>done(triggerLoop(state,{loopId:b.dataset.loop,reason:$('#loop-reason').value.trim()})));
+  document.querySelectorAll('[data-loop-satisfy]').forEach(b=>b.onclick=()=>done(satisfyLoopExit(state,{loopId:b.dataset.loopSatisfy,evidence:$('#ls-ev-'+b.dataset.loopSatisfy).value.trim(),approver:$('#ls-by-'+b.dataset.loopSatisfy).value.trim()})));
+  document.querySelectorAll('[data-secondcheck]').forEach(b=>b.onclick=()=>done(performSecondCheck(state,{reportId:b.dataset.secondcheck,reviewer:$('#sc-rev-'+b.dataset.secondcheck).value.trim(),conclusion:$('#sc-con-'+b.dataset.secondcheck).value,evidence:$('#sc-ev-'+b.dataset.secondcheck).value.trim()})));
+  document.querySelectorAll('[data-condition]').forEach(b=>b.onclick=()=>done(releaseCondition(state,{condition:b.dataset.condition,approver:$('#cr-by').value.trim(),evidence:$('#cr-ev').value.trim()})));
+  const rulingBtn=$('#record-ruling'); if(rulingBtn)rulingBtn.onclick=()=>done(recordRuling(state,{targetType:'issue',targetId:$('#ruling-target').value.trim(),decider:$('#ruling-by').value.trim(),ruling:$('#ruling-text').value.trim(),basis:$('#ruling-basis').value.trim()}));
   // 回放：拖动/播放只更新回放卡片，不重绘整页，避免打断播放。
   const range=$('#replay-range');
   if(range){

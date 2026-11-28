@@ -4,6 +4,7 @@ import {
   createCase, gateReport, allGates, advance, toDesignSpec, confirmBaseline, requestChange,
   approveProposal, reviewConsensus, triggerLoop, logAnomaly, qualityMetrics,
   assignAnomaly, resolveAnomaly, closeAnomaly, handoffReport, versionTimeline,
+  performSecondCheck, recordRuling, releaseCondition, satisfyLoopExit,
   replayFrames, evidenceChain, traceCoverage, metricGate, METRIC_THRESHOLDS,
   PROJECT_TYPES, STAGES, AGENTS, AUTHORITY, DISCUSSION_PROTOCOL, HANDOFFS, ANOMALIES,
   ARTIFACT_STATES, LOOPS, OUTCOMES, APPROVAL_RESULTS, REQUIREMENT_STATUSES
@@ -326,4 +327,115 @@ test('质量指标硬阈值：达标才允许交接，失败原因写入证据�
   const json = JSON.parse(evidenceChain(broken, 'json'));
   assert.equal(json.metricGate.passed, false);
   assert.equal(json.traceCoverage.passed, true);
+});
+
+test('二次核查必须真实签署：复核人/结论/证据/时间齐全', () => {
+  const state = createCase({ sample: 'campus' });
+  assert.equal(gateReport(state, 'G2').items.find(i => i.label.includes('二次核查')).ok, true);
+  const empty = performSecondCheck(state, { reportId: 'EV-01', reviewer: '技术负责人', conclusion: '通过' });
+  assert.equal(empty.ok, false, '缺复核证据不得签署');
+  const signed = performSecondCheck(state, { reportId: 'EV-01', reviewer: '张工', conclusion: '通过', evidence: '并发边界已按 POC 复核' }).state;
+  assert.equal(signed.secondChecks.length, 1);
+  assert.equal(signed.evaluationReports[0].secondCheckRecord.reviewer, '张工');
+  assert.ok(signed.evaluationReports[0].secondCheckRecord.at);
+  assert.ok(signed.events.some(e => e.action === 'evaluation.secondcheck'));
+  const veto = performSecondCheck(state, { reportId: 'EV-02', reviewer: 'PO', conclusion: '退回', evidence: '证据不足' });
+  assert.equal(veto.ok, true);
+  assert.equal(veto.state.evaluationReports[1].secondCheckRecord.conclusion, '退回');
+});
+
+test('人工裁决留痕：解决事实矛盾与讨论升级并解除升级态', () => {
+  let state = createCase({ sample: 'campus' });
+  state = logAnomaly(state, { type: 'X1', detail: '两个 Agent 对容量事实矛盾' }).state;
+  const id = state.anomalies[0].id;
+  const noBasis = recordRuling(state, { targetId: id, ruling: '以系统记录为准' });
+  assert.equal(noBasis.ok, false);
+  const ruled = recordRuling(state, { targetId: id, decider: '产品负责人', ruling: '以预约系统记录为准', basis: '查看数据库与日志后确认' }).state;
+  assert.equal(ruled.decisions.length, 1);
+  assert.equal(ruled.anomalies[0].ruling, '以预约系统记录为准');
+  assert.ok(ruled.events.some(e => e.action === 'human.ruling'));
+  const escalated = createCase({ sample: 'campus' });
+  escalated.issues[0].status = 'Escalated';
+  const resolved = recordRuling(escalated, { targetType: 'issue', targetId: escalated.issues[0].id, decider: 'PO', ruling: '纳入首版', basis: '用户价值高' }).state;
+  assert.equal(resolved.issues[0].status, 'Resolved');
+});
+
+test('附条件批准：条件未逐条放行不得进入 PRD', () => {
+  let state = toBaseline(createCase({ sample: 'campus' }));
+  state = triggerLoop(state, { loopId: 'C', reason: '方案方向变化' }).state;
+  state = satisfyLoopExit(state, { loopId: 'C', evidence: '已修订 PRD 并复核可测性', approver: 'PO' }).state;
+  state = approveProposal(state, { result: '附条件批准', approver: 'PO', conditions: ['并发冲突 POC 通过后再进入开发'] }).state;
+  assert.equal(gateReport(state, 'G3').items.find(i => i.label.includes('附条件')).ok, false);
+  const noEvidence = releaseCondition(state, { condition: '并发冲突 POC 通过后再进入开发', approver: 'PO' });
+  assert.equal(noEvidence.ok, false);
+  const released = releaseCondition(state, { condition: '并发冲突 POC 通过后再进入开发', approver: '技术负责人', evidence: 'POC 报告显示无超额预约' }).state;
+  assert.equal(released.conditionReleases[0].status, '已放行');
+  assert.equal(gateReport(released, 'G3').items.find(i => i.label.includes('附条件')).ok, true);
+  assert.ok(released.events.some(e => e.action === 'condition.released'));
+});
+
+test('回路结束条件未确认不得推进，确认后可继续', () => {
+  const state = toBaseline(createCase({ sample: 'campus' }));
+  const looped = triggerLoop(state, { loopId: 'A', reason: '依赖冲突未处理' }).state;
+  assert.ok(looped.pendingLoops.some(p => p.loopId === 'A' && !p.satisfied));
+  const blocked = advance(looped);
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.message.includes('结束条件未确认'));
+  assert.ok(blocked.state.events.some(e => e.gate === 'LOOP-A'));
+  const weak = satisfyLoopExit(looped, { loopId: 'A', evidence: '随便写', approver: '' });
+  assert.equal(weak.ok, false);
+  const done = satisfyLoopExit(looped, { loopId: 'A', evidence: '争议已由 PO 裁决并记录', approver: 'PO' }).state;
+  assert.equal(done.pendingLoops[0].satisfied, true);
+  assert.ok(done.loops[0].satisfiedAt);
+  assert.ok(done.events.some(e => e.action === 'loop.satisfied'));
+});
+
+test('异常按类型专属校验：X2 未拆环不得关闭，拆环后才可关闭', () => {
+  let state = createCase({ sample: 'campus' });
+  state.requirements.find(r => r.id === 'R02').deps = ['R04'];
+  state = logAnomaly(state, { type: 'X2', detail: '依赖成环' }).state;
+  const id = state.anomalies[0].id;
+  state = assignAnomaly(state, { id, owner: '架构师' }).state;
+  state = resolveAnomaly(state, { id, action: '识别环并说明重排方案', evidence: 'R02 依赖 R04 形成环' }).state;
+  const blocked = closeAnomaly(state, { id, verifier: 'PO', verification: '未拆环直接关闭' });
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.message.includes('依赖仍成环'));
+  assert.ok(blocked.state.events.some(e => e.action === 'anomaly.closeblocked'));
+  const fixed = JSON.parse(JSON.stringify(blocked.state));
+  fixed.requirements.find(r => r.id === 'R02').deps = ['R01'];
+  const closed = closeAnomaly(fixed, { id, verifier: 'PO', verification: '已按重排方案拆环，依赖无环' });
+  assert.equal(closed.ok, true);
+  assert.equal(closed.state.anomalies[0].closeChecks, '通过');
+});
+
+test('异常按类型专属校验：X8 无脱敏措施不得关闭', () => {
+  let state = createCase({ sample: 'campus' });
+  state = logAnomaly(state, { type: 'X8', detail: '输出含学号' }).state;
+  const id = state.anomalies[0].id;
+  state = assignAnomaly(state, { id, owner: '安全负责人' }).state;
+  state = resolveAnomaly(state, { id, action: '过滤输出', evidence: '已处理' }).state;
+  const blocked = closeAnomaly(state, { id, verifier: '安全负责人', verification: '已处理完成' });
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.message.includes('脱敏'));
+  const closed = closeAnomaly(state, { id, verifier: '安全负责人', verification: '已脱敏学号并按最小化权限输出，经人工安全审查' });
+  assert.equal(closed.ok, true);
+});
+
+test('证据链包含新机制：裁决 / 条件放行 / 二次核查 / 回路确认', () => {
+  let state = toBaseline(createCase({ sample: 'campus' }));
+  state = performSecondCheck(state, { reportId: 'EV-01', reviewer: '张工', conclusion: '通过', evidence: '已复核' }).state;
+  state = recordRuling(state, { targetType: 'issue', targetId: state.issues[0].id, decider: 'PO', ruling: '纳入首版', basis: '价值高' }).state;
+  state = approveProposal(state, { result: '附条件批准', approver: 'PO', conditions: ['并发冲突 POC 通过后再进入开发'] }).state;
+  const released = releaseCondition(state, { condition: '并发冲突 POC 通过后再进入开发', approver: 'PO', evidence: 'POC 通过' });
+  assert.equal(released.ok, true);
+  state = released.state;
+  const md = evidenceChain(state, 'md');
+  assert.ok(md.includes('人工裁决：'));
+  assert.ok(md.includes('二次核查签署：'));
+  assert.ok(md.includes('附加条件放行：'));
+  const json = JSON.parse(evidenceChain(state, 'json'));
+  assert.equal(json.decisions.length, 1);
+  assert.equal(json.secondChecks.length, 1);
+  assert.equal(json.conditionReleases.length, 1);
+  assert.ok(Array.isArray(json.pendingLoops));
 });

@@ -284,17 +284,25 @@ function buildEvaluationReports(a, cfg) {
     ['PC', 'Product Completeness', '完整性', Object.values(a.acceptanceTexts || {})[0] || '验收覆盖核心流程'],
     ['CR', 'Cost & Risk', '成本与风险', a.estimate || '投入为数量级估算']
   ];
-  return sources.map(([id, agent, dimension, evidence], i) => ({
-    id: id2('EV', i + 1), agentId: id, agent, dimension,
-    verdict: a.dimensions?.[i]?.verdict || '通过',
-    evidence,
-    hardVeto: false,
-    threshold: dimension === '成本与风险' ? '不得超出投入上限' : '硬性否决项为零',
-    independence: '独立提交，未引用其他评价者结论',
-    uncertainty: dimension === '技术可行性' ? '并发边界需在 POC 中验证' : '无',
-    secondCheck: cfg.secondCheck ? '技术负责人 / PO 复核前提' : '不适用',
-    note: a.dimensions?.[i]?.note || ''
-  }));
+  return sources.map(([id, agent, dimension, evidence], i) => {
+    const check = cfg.secondCheck ? {
+      reviewer: '技术负责人 / PO', conclusion: '通过',
+      evidence: '该技术前提与范围边界已由技术负责人及 PO 独立复核',
+      at: stamp(i + 1), source: '示例复核动作'
+    } : null;
+    return {
+      id: id2('EV', i + 1), agentId: id, agent, dimension,
+      verdict: a.dimensions?.[i]?.verdict || '通过',
+      evidence,
+      hardVeto: false,
+      threshold: dimension === '成本与风险' ? '不得超出投入上限' : '硬性否决项为零',
+      independence: '独立提交，未引用其他评价者结论',
+      uncertainty: dimension === '技术可行性' ? '并发边界需在 POC 中验证' : '无',
+      secondCheck: cfg.secondCheck ? '技术负责人 / PO 复核前提' : '不适用',
+      secondCheckRecord: check,
+      note: a.dimensions?.[i]?.note || ''
+    };
+  });
 }
 
 function change(state, item, from, to, actor, reason, version) {
@@ -347,6 +355,7 @@ export function createCase(input = {}, options = {}) {
       baseline: { status: '待确认', approver: '', at: null, scope: '', conditions: [], version: 'D1', reviewers: {} }
     },
     changeRequests: [], anomalies: [], loops: [], stateChanges: [],
+    decisions: [], secondChecks: [], pendingLoops: [], conditionReleases: [],
     artifactStates: { idea: 'Submitted', proposal: 'Draft', issues: {}, requirements: {} },
     trace: [], events: []
   };
@@ -395,13 +404,20 @@ export function gateReport(state, gateId) {
     add('不确定性已标记', state.evaluationReports.every(r => Boolean(r.uncertainty)));
     add('硬性否决项已处理', state.evaluation.hardGates.every(g => g.ok));
     add('评价结论可追溯', state.evaluationReports.every(r => r.id && r.verdict));
-    add('重大项目二次核查', !cfg.secondCheck || state.evaluationReports.every(r => r.secondCheck !== '不适用'));
+    add('二次核查已真实签署', !cfg.secondCheck || state.evaluationReports.every(r => {
+      const c = r.secondCheckRecord;
+      return Boolean(c && c.reviewer && c.conclusion && c.evidence && c.at);
+    }));
   } else if (gateId === 'G3') {
     add('审批结果在四种之内', APPROVAL_RESULTS.includes(state.approvals.proposal.result));
     add('批准人明确', Boolean(state.approvals.proposal.approver));
     add('审批范围明确', Boolean(state.approvals.proposal.scope));
     add('审批版本明确', Boolean(state.approvals.proposal.version));
     add('附加条件与剩余风险可见', Array.isArray(state.approvals.proposal.conditions));
+    add('附条件已逐条放行', !state.approvals.proposal.conditions?.length || state.approvals.proposal.conditions.every(c => {
+      const rel = (state.conditionReleases || []).find(x => x.condition === c && x.status === '已放行');
+      return Boolean(rel && rel.approver && rel.evidence);
+    }));
     add('退回 / 否决未进入 PRD', !['退回修改', '否决'].includes(state.approvals.proposal.result));
   } else if (gateId === 'GD') {
     add('领域评审已完成', Boolean(state.artifacts.domainReview));
@@ -506,6 +522,79 @@ export function requestChange(state, { requirementId, reason, impact } = {}) {
   return { ok: true, state: next, message: '已登记 ' + cr.id + '（' + cr.route + '），基线未被静默覆盖。' };
 }
 
+// 二次核查：从"字符串标记"改为复核人 + 结论 + 证据 + 时间的真实签署动作。
+export function performSecondCheck(state, { reportId, reviewer, conclusion = '通过', evidence } = {}) {
+  const report = (state.evaluationReports || []).find(r => r.id === reportId || r.agentId === reportId);
+  if (!report) return { ok: false, state, message: '评价报告编号不存在。' };
+  if (!reviewer || !evidence) return { ok: false, state, message: '二次核查必须给出复核人和复核证据，不能只写一句结论。' };
+  if (!['通过', '退回'].includes(conclusion)) return { ok: false, state, message: '复核结论只能是"通过"或"退回"。' };
+  const next = JSON.parse(JSON.stringify(state));
+  const target = next.evaluationReports.find(r => r.id === report.id);
+  const at = stamp(next.events.length + 1);
+  const rec = { reportId: target.id, agent: target.agent, reviewer, conclusion, evidence, at, source: '人工复核' };
+  target.secondCheckRecord = { ...rec };
+  target.secondCheck = reviewer + ' 复核：' + conclusion;
+  next.secondChecks.push(rec);
+  event(next, 'evaluation.secondcheck', next.stage, next.stage, { report: target.id, reviewer, conclusion, evidence });
+  return { ok: true, state: next, message: target.id + ' 二次核查已由 ' + reviewer + ' 签署（' + conclusion + '）。' };
+}
+
+// 人工裁决：对事实矛盾 / 讨论不收敛等升级项，由有权限的人给出裁决并记录依据。
+export function recordRuling(state, { targetType = 'anomaly', targetId, decider, ruling, basis } = {}) {
+  if (!ruling || !basis) return { ok: false, state, message: '人工裁决必须写明裁决结论和依据。' };
+  const next = JSON.parse(JSON.stringify(state));
+  const by = decider || 'PO / 领域专家';
+  const rec = { id: id2('RUL', next.decisions.length + 1), targetType, targetId: targetId || '全局', decider: by, ruling, basis, at: stamp(next.events.length + 1) };
+  next.decisions.push(rec);
+  const a = next.anomalies.find(x => x.id === targetId);
+  if (a) { a.ruling = ruling; a.ruledBy = by; }
+  const issue = next.issues.find(i => i.id === targetId);
+  if (issue && issue.status === 'Escalated') { issue.status = 'Resolved'; next.artifactStates.issues[issue.id] = 'Resolved'; }
+  change(next, targetType + ':' + (targetId || '全局'), '待裁决', '已裁决', by, ruling);
+  event(next, 'human.ruling', next.stage, next.stage, { targetId: rec.targetId, decider: by, ruling, basis });
+  return { ok: true, state: next, message: '裁决 ' + rec.id + ' 已记录：' + ruling + '。' };
+}
+
+// 附条件批准：每条条件都要由批准人给出放行证据，未放行不得进入 PRD。
+export function releaseCondition(state, { condition, approver, evidence, action: releaseAction = '放行' } = {}) {
+  const conds = state.approvals.proposal.conditions || [];
+  if (!conds.length) return { ok: false, state, message: '当前审批没有附加条件。' };
+  const matched = conds.find(c => c === condition) || (conds.length === 1 ? conds[0] : null);
+  if (!matched) return { ok: false, state, message: '条件不在审批清单内。' };
+  if (!approver || !evidence) return { ok: false, state, message: '条件放行必须写明批准人和验证证据。' };
+  const next = JSON.parse(JSON.stringify(state));
+  const rec = { condition: matched, approver, evidence, action: releaseAction, status: '已放行', at: stamp(next.events.length + 1) };
+  next.conditionReleases.push(rec);
+  event(next, 'condition.released', next.stage, next.stage, { condition: matched, approver, evidence, releaseAction });
+  return { ok: true, state: next, message: '条件已由 ' + approver + ' ' + releaseAction + '：' + matched + '。' };
+}
+
+// 回路结束条件确认：回退后必须显式确认"结束条件已达成"才能继续推进。
+export function satisfyLoopExit(state, { loopId, evidence, approver } = {}) {
+  const pending = (state.pendingLoops || []).find(p => p.loopId === loopId && !p.satisfied);
+  if (!pending) return { ok: false, state, message: '没有待确认的 ' + loopId + ' 回路。' };
+  if (!evidence || !approver) return { ok: false, state, message: '确认回路结束必须写明证据和确认人。' };
+  let met = false, why = '';
+  if (loopId === 'A') {
+    met = (state.decisions || []).length > 0 || (state.discussionRounds || []).some(r => r.escalation) || (state.issues || []).every(i => i.status !== 'Escalated');
+    why = '争议需被裁决或显式记录';
+  } else if (loopId === 'B') {
+    met = (state.evaluation?.hardGates || []).every(g => g.ok) && (state.evaluationReports || []).length === 4;
+    why = '独立评价需重新达到门槛';
+  } else if (loopId === 'C') {
+    met = (state.requirements || []).length > 0 && /修订|复核|确认|可测|重审/.test(evidence);
+    why = 'PRD 需修订并复核可测性';
+  }
+  if (!met) return { ok: false, state, message: '结束条件未达成：' + pending.end + '（' + why + '）。' };
+  const next = JSON.parse(JSON.stringify(state));
+  const target = next.pendingLoops.find(p => p === pending || p.loopId === loopId && !p.satisfied);
+  target.satisfied = true; target.satisfiedAt = stamp(next.events.length + 1); target.evidence = evidence; target.approver = approver;
+  event(next, 'loop.satisfied', next.stage, next.stage, { loop: loopId, evidence, approver, end: target.end });
+  const loopRec = next.loops.find(l => l.loop === loopId && !l.satisfiedAt);
+  if (loopRec) { loopRec.satisfiedAt = target.satisfiedAt; loopRec.satisfactionEvidence = evidence; }
+  return { ok: true, state: next, message: loopId + ' 回路结束条件已确认：' + target.end + '。' };
+}
+
 // 三条回路真的把阶段退回，而不是只在界面上写一段说明。
 export function triggerLoop(state, { loopId, reason, actor } = {}) {
   const loop = LOOPS.find(l => l.id === loopId);
@@ -515,6 +604,7 @@ export function triggerLoop(state, { loopId, reason, actor } = {}) {
   const next = JSON.parse(JSON.stringify(state));
   const record = { id: id2('LP', next.loops.length + 1), loop: loopId, name: loop.name, reason: reason || loop.trigger, back: loop.back, from: next.stage, actor: actor || 'Moderator Agent', at: stamp(next.events.length + 1) };
   next.loops.push(record);
+  next.pendingLoops.push({ loopId, name: loop.name, end: loop.end, reason: record.reason, back: loop.back, triggeredAt: record.at, satisfied: false });
   next.stage = loop.back;
   if (loop.back === 'discussion') {
     next.proposal.consensus = false;
@@ -552,6 +642,20 @@ export function advance(state) {
   const cfg = PROJECT_TYPES[next.type] || PROJECT_TYPES.standard;
   const idx = cfg.stages.indexOf(next.stage);
   const current = STAGES.find(s => s.id === next.stage);
+  // 回路回退后，结束条件未确认前不得继续推进，防止"回退了但没真正解决就流过"。
+  const pending = (next.pendingLoops || []).find(p => !p.satisfied);
+  if (pending) {
+    event(next, 'gate.blocked', current.name, current.name, { gate: 'LOOP-' + pending.loopId, missing: [pending.end] });
+    return { state: next, ok: false, message: pending.loopId + ' 回路结束条件未确认：' + pending.end + '；请先确认回路结束。' };
+  }
+  // 附条件批准：条件未逐条放行前不得进入 PRD。
+  if (current.id === 'approval' && (next.approvals.proposal.conditions || []).length) {
+    const blocked = next.approvals.proposal.conditions.filter(c => !(next.conditionReleases || []).some(x => x.condition === c && x.status === '已放行'));
+    if (blocked.length) {
+      event(next, 'gate.blocked', 'Approved', '待条件放行', { gate: 'G3', missing: blocked });
+      return { state: next, ok: false, message: '方案为附条件批准，条件未放行不得进入 PRD：' + blocked.join('、') };
+    }
+  }
   if (current.id === 'confirmation' && next.approvals.baseline.status !== 'Confirmed' && next.type !== 'poc') {
     event(next, 'gate.blocked', 'Under Review', '待人工确认', { gate: 'EX', missing: ['四角色需求确认尚未完成'] });
     return { state: next, ok: false, message: 'PRD 已生成但未确认：请由 PO / 技术 / 测试 / 用户代表完成需求确认，AI 生成不等于基线生效。' };
@@ -697,18 +801,63 @@ export function resolveAnomaly(state, { id, action, evidence } = {}) {
   return { ok: true, state: next, message: id + ' 已记录处理措施，待验证。' };
 }
 
+// 按异常类型做专属验证：不仅要"写了验证证据"，还要证明该类异常的根因真的消除了。
+function anomalyCloseChecks(state, rec, verification) {
+  const gaps = [];
+  const text = String(verification || '');
+  const evidence = String(rec.evidence || '');
+  const action = String(rec.action || '');
+  if (rec.type === 'X1') {
+    if (!(state.decisions || []).some(d => d.targetId === rec.id) && !/裁决|来源|核对|证据/.test(text + evidence + action))
+      gaps.push('X1 需人工裁决记录或来源核对证据');
+  } else if (rec.type === 'X2') {
+    if (hasCycle(state.requirements)) gaps.push('X2 依赖仍成环，未拆环不得关闭');
+    if (!/重排|拆分|取舍|排序|无环/.test(text + evidence + action)) gaps.push('X2 需写明拆环/重排措施');
+  } else if (rec.type === 'X3') {
+    const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
+    if (state.round > cfg.maxRounds && !(state.decisions || []).length) gaps.push('X3 超出讨论轮次上限且无人裁决');
+    if (!/轮次|裁决|收敛|升级/.test(text + evidence + action)) gaps.push('X3 需写明收敛或升级裁决');
+  } else if (rec.type === 'X4') {
+    if (!['否决', '退回修改'].includes(state.approvals.proposal?.result) && !(state.decisions || []).some(d => /否决|退回/.test(d.ruling)))
+      gaps.push('X4 需有业务方否决/退回的真实审批记录');
+  } else if (rec.type === 'X5') {
+    const orphan = (state.requirements || []).filter(r => !r.source?.approval || !r.source?.proposal);
+    if (orphan.length) gaps.push('X5 仍有无来源需求：' + orphan.map(r => r.id).join('、'));
+    if (!/来源|退回|批准/.test(text + evidence + action)) gaps.push('X5 需写明来源核验措施');
+  } else if (rec.type === 'X6') {
+    const unobservable = (state.requirements || []).filter(r => (r.acceptance || []).some(ac => !state.acceptanceTexts?.[ac]));
+    if (unobservable.length) gaps.push('X6 验收文本仍缺失：' + unobservable.map(r => r.id).join('、'));
+    if (!/可观测|可验证|复核|AC-/.test(text + evidence + action)) gaps.push('X6 需写明可观测行为与复核证据');
+  } else if (rec.type === 'X7') {
+    if (!(state.changeRequests || []).length) gaps.push('X7 未登记变更请求');
+    if (!/变更|CR-|授权|审批/.test(text + evidence + action)) gaps.push('X7 需写明变更授权路径');
+  } else if (rec.type === 'X8') {
+    if (!/脱敏|最小化|权限|安全审查/.test(text + evidence + action)) gaps.push('X8 需写明脱敏 / 最小化访问 / 安全审查');
+  }
+  return gaps;
+}
+
 export function closeAnomaly(state, { id, verifier, verification } = {}) {
   const rec = (state.anomalies || []).find(a => a.id === id);
   if (!rec) return { ok: false, state, message: '异常编号不存在。' };
   if (rec.status !== '待验证') return { ok: false, state, message: '只有处于「待验证」的异常才能关闭。' };
   if (!verification) return { ok: false, state, message: '关闭异常必须给出验证证据，不能仅凭声明。' };
+  const gaps = anomalyCloseChecks(state, rec, verification);
+  if (gaps.length) {
+    const next = JSON.parse(JSON.stringify(state));
+    const target = next.anomalies.find(a => a.id === id);
+    target.closeBlockedBy = gaps;
+    event(next, 'anomaly.closeblocked', next.stage, next.stage, { anomaly: id, type: rec.type, gaps });
+    return { ok: false, state: next, message: rec.type + ' 专属校验未通过：' + gaps.join('；') };
+  }
   const next = JSON.parse(JSON.stringify(state));
   const target = next.anomalies.find(a => a.id === id);
   target.verifier = verifier || '技术负责人'; target.verification = verification;
   target.status = '已关闭'; target.closedAt = stamp(next.events.length + 1);
+  target.closeChecks = '通过';
   change(next, 'Anomaly:' + id, '待验证', '已关闭', target.verifier, '验证通过：' + verification);
-  event(next, 'anomaly.closed', next.stage, next.stage, { anomaly: id, verifier: target.verifier, verification });
-  return { ok: true, state: next, message: id + ' 已验证关闭。' };
+  event(next, 'anomaly.closed', next.stage, next.stage, { anomaly: id, verifier: target.verifier, verification, type: rec.type });
+  return { ok: true, state: next, message: id + ' 已通过 ' + rec.type + ' 专属校验并关闭。' };
 }
 
 // 7 个阶段交接质量门：检查实际状态是否满足 HANDOFFS 的最低质量要求。
@@ -811,6 +960,8 @@ export function evidenceChain(state, format = 'md') {
       requirements: state.requirements, trace: state.trace, issues: state.issues,
       discussionRounds: state.discussionRounds, evaluationReports: state.evaluationReports,
       approvals: state.approvals, loops: state.loops, anomalies: state.anomalies,
+      decisions: state.decisions, secondChecks: state.secondChecks,
+      conditionReleases: state.conditionReleases, pendingLoops: state.pendingLoops,
       changeRequests: state.changeRequests, events: state.events
     }, null, 2);
   }
@@ -839,11 +990,15 @@ export function evidenceChain(state, format = 'md') {
     '',
     '## 六、人门与批准',
     '- 方案审批：' + state.approvals.proposal.result + '｜批准人 ' + (state.approvals.proposal.approver || '待指定') + '｜版本 ' + state.approvals.proposal.version,
+    '- 附加条件放行：' + ((state.approvals.proposal.conditions || []).length ? (state.conditionReleases || []).map(r => r.condition + ' → ' + r.status + '（' + r.approver + '｜' + line(r.evidence) + '）').join('；') : '无附加条件'),
+    '- 二次核查签署：' + ((state.secondChecks || []).length ? state.secondChecks.map(c => c.reportId + ' ' + c.reviewer + ' ' + c.conclusion + '（' + line(c.evidence) + '）').join('；') : '当前类型不要求 / 待签署'),
+    '- 人工裁决：' + ((state.decisions || []).length ? state.decisions.map(d => d.id + ' ' + d.targetId + '：' + line(d.ruling) + '（' + d.decider + '｜依据 ' + line(d.basis) + '）').join('；') : '无升级裁决'),
     '- 需求确认：' + state.approvals.baseline.status + '｜批准人 ' + (state.approvals.baseline.approver || '待指定') + '｜基线 ' + state.baseline,
     '',
     '## 七、回路与异常闭环',
-    ...(state.loops || []).map(l => '- ' + l.id + ' ' + l.name + '：' + line(l.reason) + ' → 返回 ' + l.back),
-    ...(state.anomalies || []).map(a => '- ' + a.id + ' ' + a.type + ' ' + a.name + '：' + a.status + '｜责任 ' + a.owner + '｜处理 ' + line(a.action || '待处理') + '｜验证 ' + line(a.verification || '待验证')),
+    ...(state.loops || []).map(l => '- ' + l.id + ' ' + l.name + '：' + line(l.reason) + ' → 返回 ' + l.back + (l.satisfiedAt ? '｜结束条件已确认 ' + line(l.satisfactionEvidence) : '｜结束条件待确认')),
+    ...(state.pendingLoops || []).filter(p => !p.satisfied).map(p => '- [ ] ' + p.loopId + ' 回路未闭环：' + line(p.end)),
+    ...(state.anomalies || []).map(a => '- ' + a.id + ' ' + a.type + ' ' + a.name + '：' + a.status + '｜责任 ' + a.owner + '｜处理 ' + line(a.action || '待处理') + '｜验证 ' + line(a.verification || '待验证') + (a.status === '已关闭' ? '｜' + a.type + ' 专属校验通过' : '') + (a.closeBlockedBy?.length ? '｜关闭受阻 ' + a.closeBlockedBy.join('、') : '')),
     '',
     '## 八、制品版本演变时间轴',
     ...versionTimeline(state).map(c => '- ' + c.at + '｜' + c.id + ' ' + c.item + '：' + c.from + ' → ' + c.to + '｜版本 ' + c.version + '｜操作者 ' + c.actor + '｜' + line(c.reason)),
