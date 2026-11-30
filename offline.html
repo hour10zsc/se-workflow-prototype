@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="从产品设计规格到开发任务与执行编排，课堂作业 2 交互原型。">
-  <meta name="theme-color" content="#153e36"><title>序流 · 离线原型</title>
-  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMxNzNmMzYiLz48cGF0aCBkPSJNMTggMTd2MThjMCA2IDQgMTAgMTAgMTBoMThNMzYgMzRsMTEgMTEtMTEgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JjZTdjYiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K" type="image/svg+xml"><style>
+  <meta name="description" content="贯通想法到需求、任务编排、真实执行与观测复盘的课堂作业 3 交互原型。">
+  <meta name="theme-color" content="#153e36"><title>序流 · 全链路工作流</title>
+  <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMxNzNmMzYiLz48cGF0aCBkPSJNMTggMTd2MThjMCA2IDQgMTAgMTAgMTBoMThNMzYgMzRsMTEgMTEtMTEgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2JjZTdjYiIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4NCg==" type="image/svg+xml"><style>
 :root{--bg:#f6f7f4;--surface:#fff;--ink:#22332e;--muted:#849089;--line:#e7ebe6;--green:#24664e;--mint:#eaf3ec;--nav:#173b33;--font:Inter,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;color:var(--ink);font:13px/1.6 var(--font);background:var(--bg)}button,input,textarea,select{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:wait;opacity:.55}button{transition:background .15s,box-shadow .15s,transform .15s}button:focus-visible,a:focus-visible{outline:3px solid #93bb9e;outline-offset:3px}button svg,span[data-icon] svg{width:18px;height:18px;vertical-align:middle;flex-shrink:0}button span[data-icon],h2 span[data-icon],h3 span[data-icon]{display:inline-flex}button{border:0;background:none;color:inherit}a{color:inherit;text-decoration:none}[hidden]{display:none!important}.sidebar{position:fixed;left:0;top:0;bottom:0;width:208px;background:var(--nav);color:#d9e3de;padding:31px 16px 20px;display:flex;flex-direction:column;z-index:20}.brand{display:flex;align-items:center;gap:10px;padding:0 12px;color:#fff;font-weight:650;font-size:24px;letter-spacing:2px;line-height:1.2}.brand-icon{display:grid;place-items:center;background:#c8e7ad;color:#173b33;border-radius:12px;font-size:38px;font-weight:400;width:43px;height:43px;letter-spacing:0}.brand-en{display:block;font-size:8px;font-weight:500;letter-spacing:2.3px;margin-top:5px;color:#a0b8aa}.workspace-switch{border:1px solid #3c584c;border-radius:8px;display:flex;align-items:center;gap:8px;padding:11px 9px;margin:30px 0 28px;font-size:11px;line-height:1.4}.group-avatar{background:#35564b;width:28px;height:30px;border-radius:5px;display:grid;place-items:center;font-weight:650}.workspace-switch small{display:block;font-size:9px;margin-top:4px;color:#95aa9c}.switch-arrow{margin-left:auto;color:#8ba291}.nav-label{font-size:10px;color:#8eab9b;letter-spacing:1px;padding:0 13px;margin-bottom:12px}.nav-item{display:flex;align-items:center;gap:11px;width:100%;padding:12px 13px;border-radius:7px;color:#b1c2b7;margin-bottom:6px;font-size:12px;text-align:left}.nav-item svg{width:17px}.nav-item:hover{background:#284b40}.nav-item.active{color:#eef8ec;background:#365747}.nav-active-dot{width:5px;height:5px;border-radius:50%;background:#c6e6ae;margin-left:auto}.nav-count{font-size:10px;margin-left:auto;background:#456451;color:#def0cf;padding:0 6px;border-radius:4px}.sidebar-note{font-size:11px;color:#b5cebb;margin:35px 11px;position:relative;padding-left:16px}.sidebar-note>span:last-child{display:block;font-size:10px;color:#82a28d;margin-top:4px}.tiny-pulse{position:absolute;width:6px;height:6px;border-radius:50%;left:0;top:6px;background:#b5d494}.sidebar-bottom{margin-top:auto}.sidebar-bottom>button{display:flex;align-items:center;gap:9px;color:#a9beb0;width:100%;padding:12px;font-size:11px}.sidebar-bottom>button>span:last-child{margin-left:auto}.profile{margin-top:13px;border-top:1px solid #315145;padding:20px 7px 0;display:flex;gap:9px;align-items:center;font-size:11px}.avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#d2dec9;color:var(--nav);font-size:10px;font-weight:700}.profile small{display:block;font-size:9px;color:#8aa391;margin-top:3px}.app-shell{margin-left:208px}.topbar{height:66px;padding:0 34px;border-bottom:1px solid var(--line);background:#ffffffb0;display:flex;align-items:center;justify-content:space-between}.breadcrumb{color:#8c9690;font-size:11px}.breadcrumb span{margin:0 12px;color:#c3cac4}.breadcrumb strong{font-weight:500;color:#4d5e54}.topbar-right{display:flex;align-items:center;gap:18px}.engine-badge{font-size:10px;color:#6d7e71;display:flex;align-items:center;gap:7px}.engine-badge i{width:5px;height:5px;background:#81a979;border-radius:50%}.icon-button{height:30px;min-width:30px;display:inline-flex;justify-content:center;align-items:center;border-radius:6px;color:#718278}.icon-button:hover{background:#edf1eb}.icon-button svg{width:16px}main{padding:30px 32px 20px;max-width:1880px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.eyebrow{font-size:9px;letter-spacing:1.8px;color:#6e8875;font-weight:650}h1{font-size:25px;line-height:1.5;letter-spacing:-.5px;font-weight:650;margin:5px 0 6px;display:flex;align-items:center;gap:12px}.version-tag{font-size:10px;font-weight:500;border:1px solid #dbe3d7;color:#788b70;background:#f1f5eb;padding:2px 7px;border-radius:4px;letter-spacing:0}.page-heading p{color:#859087;font-size:11px;margin:0}.button{border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;font-size:11px;font-weight:550;white-space:nowrap}.button svg{width:15px;height:15px}.button.secondary{border:1px solid #dbe3d9;background:#fff;color:#54675a}.button.secondary:hover{background:#eef4ec}.key-hint{font-size:8px;color:#96a491;background:#f0f3ee;padding:1px 4px;border-radius:3px;margin-left:5px}.button.primary{background:#28664e;color:#fff;border:1px solid #28664e;box-shadow:0 2px 3px #153e3614}.button.primary:hover{background:#1e533f;transform:translateY(-1px)}.pipeline{display:flex;align-items:center;gap:12px;margin-bottom:24px}.pipeline-step{background:#fff;border:1px solid var(--line);border-radius:8px;padding:13px 15px;flex:1;display:flex;align-items:center;gap:11px;min-width:0}.step-number{background:#edf4eb;color:#5c7e5a;display:grid;place-items:center;width:30px;height:32px;border-radius:6px;font:12px var(--font);flex-shrink:0}.pipeline-step strong{display:block;font-size:11px;font-weight:600}.pipeline-step small{font-size:9px;color:#939e93;display:block;margin-top:3px}.step-check{color:#82a876;margin-left:auto;font-size:12px}.pipeline-arrow{font-size:15px;color:#aab7a6}.pipeline-step.current{border-color:#bdceaa;background:#f2f6ed}.current .step-number{background:#dce8cd;color:#527146}.step-spark{margin-left:auto;color:#799d5b;font-size:20px}.workbench{display:grid;grid-template-columns:284px minmax(0,1fr);gap:20px;align-items:start}.spec-panel,.result-panel{border:1px solid #e1e7df;background:#fff;border-radius:10px;box-shadow:0 3px 15px #273c2803;overflow:hidden}.spec-panel{padding:18px}.panel-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px}.panel-heading h2{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;margin:0}.panel-heading svg{width:16px;color:#66826c}.small-tag{font-size:8px;letter-spacing:1px;color:#93a087}.field-label{display:block;font-size:10px;color:#7a887b;margin-bottom:7px}select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='m1 1 4 4 4-4' stroke='%23899585' fill='none'/%3E%3C/svg%3E") no-repeat right 11px center;border:1px solid #e2e7df;border-radius:5px;padding:9px 26px 9px 10px;color:#4f6454;outline:none;width:100%;font-size:10px;cursor:pointer}select:focus{border-color:#85ab83;box-shadow:0 0 0 2px #edf4e8}.editor-heading{display:flex;align-items:center;justify-content:space-between;margin-top:19px}.upload-link{color:#698063;display:flex;align-items:center;gap:4px;font-size:9px;cursor:pointer;margin-bottom:7px}.upload-link svg{width:12px!important;height:12px!important}textarea{resize:vertical;border:1px solid #e3e8e0;border-radius:6px;background:#fafbf8;color:#65715f;font:10px/1.95 "Consolas","Microsoft YaHei",monospace;padding:12px;width:100%;height:286px;outline:none;tab-size:2}textarea:focus{border-color:#8fa984;box-shadow:0 0 0 2px #eff4eb}.editor-footer{display:flex;justify-content:space-between;color:#a2aa9d;font-size:8px;margin:5px 0 18px}.config-heading{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding-top:15px;margin-bottom:13px}.config-heading h3{font-size:11px;font-weight:600;display:flex;gap:6px;align-items:center;margin:0}.config-heading svg{width:14px;height:14px;color:#788974}.config-heading>span{font-size:8px;color:#a0ab99}.config-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px 10px}.config-grid label{font-size:9px;margin:0}.config-grid select{margin-top:5px;font-size:9px;padding:7px 22px 7px 8px;background-position:right 8px center}.generate-button{width:100%;margin-top:18px;font-size:11px;padding:11px}.generate-button>span:last-child{margin-left:auto;font-size:16px;font-weight:400}.engine-note{font-size:9px;color:#9aa391;margin:10px 0 0;line-height:1.7}.error-box{font-size:10px;color:#9b4839;background:#fcf1ec;border:1px solid #eedbd2;padding:10px;border-radius:5px;margin-top:10px}.result-heading{padding:18px 20px 13px;display:flex;justify-content:space-between;align-items:center;gap:10px}.result-eyebrow{display:flex;align-items:center;gap:5px;font-size:9px;color:#85957b;margin-bottom:5px}.status-dot{width:5px;height:5px;background:#7d9e65;border-radius:50%}#dirty-badge{color:#b38640;margin-left:8px;font-size:9px}.result-heading h2{font-size:16px;font-weight:600;margin:0}.simulate{background:#f4f7f0;color:#608152;border:1px solid #dce5d5;font-size:10px;padding:7px 10px}.simulate:hover{background:#eaf1e1}.simulate svg{width:13px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:3px 20px 18px;gap:8px}.metric{padding:10px 12px;background:#f7f9f4;border-radius:6px;border:1px solid #edf0e8}.metric-top{display:flex;align-items:center;gap:6px;font-size:9px;color:#92a087}.metric-top svg{width:12px;height:12px}.metric-value{font-size:22px;font-weight:550;color:#3b5038;line-height:1.35;margin-top:5px;font-variant-numeric:tabular-nums}.metric-value small{font-size:9px;font-weight:400;margin-left:4px;color:#a0ac94}.metric:nth-child(2){background:#f4f7f8;border-color:#e9eef0}.metric:nth-child(2) .metric-value{color:#55717b}.metric:nth-child(3){background:#f9f6ef;border-color:#f0eadd}.metric:nth-child(3) .metric-value{color:#9b8051}.result-tabs{display:flex;align-items:center;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 16px;gap:18px}.result-tabs button{display:flex;align-items:center;gap:5px;font-size:10px;padding:12px 2px;border-bottom:2px solid transparent;position:relative;bottom:-1px;color:#98a08f}.result-tabs button svg{width:13px;height:13px}.result-tabs button.selected{border-bottom-color:#62824e;color:#4d6b43}.tab-count{margin-left:auto;font-size:8px;color:#a9b29d;white-space:nowrap}.graph-toolbar{height:46px;display:flex;justify-content:space-between;align-items:center;padding:0 17px;gap:6px;font-size:9px;color:#8e9d83}.graph-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.legend-item{display:flex;align-items:center;gap:4px}.legend-swatch{width:6px;height:6px;border-radius:2px;background:#77a98f}.legend-swatch.frontend{background:#91a9c4}.legend-swatch.qa{background:#d5b77e}.legend-swatch.design{background:#a698bb}.critical-key{display:flex;align-items:center;gap:5px;color:#9d8663}.critical-key:before{content:'';width:16px;height:0;border-top:2px solid #d0ab6a}.graph-actions{display:flex;align-items:center;gap:3px;border:1px solid #e7ebe1;background:#fff;border-radius:5px;padding:1px 4px;white-space:nowrap}.graph-actions button{width:23px;height:23px;font-size:14px;color:#859678;border-radius:3px}.graph-actions button:hover{background:#f0f4eb}.graph-actions span{min-width:30px;font-size:8px;text-align:center}.graph-viewport{height:417px;position:relative;overflow:auto;background-color:#fafbf8;background-image:radial-gradient(#cfdac6 .7px,transparent .7px);background-size:15px 15px;border-top:1px solid #eff2e9;scrollbar-width:thin;scrollbar-color:#d2ddcb transparent}.graph-viewport svg{display:block;min-width:100%;min-height:100%}.graph-hint{position:absolute;pointer-events:none;bottom:10px;left:16px;font-size:8px;background:#fafbf8dc;padding:3px 7px;border:1px solid #e6ebdf;border-radius:4px;color:#9aa78c}.graph-wrap{position:relative}.edge{stroke:#c9d8c2;stroke-width:1.6;fill:none}.edge.critical{stroke:#c5a367;stroke-width:2.2}.node{cursor:pointer;outline:none}.node .node-bg{fill:white;stroke:#dce5d6;stroke-width:1;filter:drop-shadow(0 2px 3px #1e382308)}.node:hover .node-bg,.node:focus .node-bg{stroke:#7e9f6a;stroke-width:1.8;fill:#fefffc}.node-title{font-size:13px;fill:#485740;font-weight:550}.node-meta{font-size:9px;fill:#97a28e}.node-tag{font-size:8px;font-weight:500}.node-id{font-size:9px;fill:#a5ae9d;font-family:Consolas,monospace}.node-status{font-size:8px;fill:#94a386}.node.state-running .node-bg{stroke:#7fa366;stroke-width:2;fill:#f5fbed}.node.state-done .node-bg{stroke:#a3b99a;fill:#f0f6eb}.node.state-done .node-status{fill:#6b8a55}.stage-label{font-size:10px;fill:#a5b09b;letter-spacing:1px}.result-footer{padding:12px 18px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;font-size:8px;color:#a2ad98;gap:8px}.result-footer>span:first-child{display:flex;align-items:center;gap:5px;color:#89a176}.valid-dot{width:5px;height:5px;border-radius:50%;background:#89aa73}.below-workbench{display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#a4af9a;margin-top:14px;gap:12px}.below-workbench>span:first-child{display:flex;align-items:center;gap:5px}.below-workbench svg{width:12px!important;height:12px!important}.view-scroll{height:463px;overflow:auto;scrollbar-width:thin;scrollbar-color:#d2ddcb transparent}.view-toolbar{padding:12px 18px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #edf1e7;background:#fafbf8}.search-input{border:1px solid #e1e7da;outline:none;border-radius:5px;padding:7px 10px;font-size:10px;min-width:0;flex:1;color:#5e7051;background:#fff}.view-toolbar select{width:115px;padding:7px 22px 7px 9px;font-size:9px}.task-table{width:100%;border-collapse:collapse;text-align:left;font-size:10px}.task-table th{font-size:9px;color:#9ba790;font-weight:500;padding:9px 12px;border-bottom:1px solid var(--line);background:#fafbf8;white-space:nowrap}.task-table td{padding:11px 12px;border-bottom:1px solid #eff2e9;color:#7d8b70}.task-table tr[data-task]{cursor:pointer}.task-table tbody tr:hover{background:#f6f9f0}.task-table .task-name{font-weight:550;color:#546648;min-width:160px}.mono{font-family:Consolas,monospace;font-size:9px;color:#a0ac94}.role-badge{padding:2px 5px;border-radius:3px;font-size:8px;white-space:nowrap;background:#eaf4ed;color:#69967b}.role-badge.frontend{background:#eef3fa;color:#8295ae}.role-badge.design{background:#f1eef8;color:#9d8bb3}.role-badge.qa,.role-badge.review{background:#faf2e3;color:#b39b65}.role-badge.release{background:#edf3e6;color:#8fa470}.role-badge.feature{background:#eaf4ed;color:#69967b}.state-label{font-size:8px;white-space:nowrap;color:#9da992}.state-label.running{color:#a18e49}.state-label.done{color:#62935b}.timeline-summary{font-size:10px;padding:13px 18px;background:#fafbf7;color:#91a380;border-bottom:1px solid var(--line)}.timeline-chart{padding:10px 18px 20px;min-width:520px}.time-axis{margin-left:162px;height:27px;position:relative;font-size:8px;color:#a9b29f;border-bottom:1px solid #e9ede1}.time-axis span{position:absolute;transform:translateX(-50%)}.time-row{display:flex;align-items:center;height:36px;border-bottom:1px solid #f0f3eb;cursor:pointer}.time-row:hover{background:#fafcf7}.time-title{width:162px;flex-shrink:0;font-size:9px;color:#718363;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}.time-track{flex:1;height:100%;position:relative;background-image:linear-gradient(90deg,#eef2e7 1px,transparent 1px);background-size:20% 100%}.time-bar{position:absolute;top:8px;height:20px;border-radius:3px;background:#d6e8d6;border:1px solid #c5ddc4;min-width:5px;text-align:center;font-size:8px;color:#6f9367;line-height:18px;overflow:hidden}.time-bar.frontend{background:#e0e8f2;border-color:#cfdae9;color:#8195af}.time-bar.qa,.time-bar.review{background:#f3e7ce;border-color:#e6d6ae;color:#a08c5c}.time-bar.design{background:#e6dfef;border-color:#d9cce5;color:#9c89ac}.time-bar.critical{box-shadow:inset 0 -2px #bea069}.trace-list{padding:16px 18px;display:flex;flex-direction:column;gap:12px}.trace-card{border:1px solid #e4eadb;border-radius:7px;padding:14px;background:#fff}.trace-card h3{font-size:11px;margin:0 0 7px;font-weight:550;display:flex;align-items:center;gap:8px}.trace-card p{font-size:10px;color:#9aa78d;margin:0 0 10px}.trace-links{display:flex;gap:6px;flex-wrap:wrap}.trace-links button{border:1px solid #dde7d4;background:#f4f8ee;padding:4px 8px;border-radius:4px;font-size:9px;color:#7e9666}.trace-links button:hover{background:#e8f1dd}.coverage-tag{margin-left:auto;background:#ecf5e5;color:#87a769;font-size:8px;border-radius:3px;padding:1px 5px}.drawer-backdrop{position:fixed;inset:0;background:#102b2445;z-index:50;backdrop-filter:blur(2px)}.task-drawer{position:fixed;right:0;top:0;bottom:0;width:410px;max-width:100%;background:#fff;z-index:51;box-shadow:-5px 0 30px #0c281a15;padding:26px;overflow:auto}.drawer-heading{display:flex;align-items:center;justify-content:space-between;color:#91a17e;font-size:10px;border-bottom:1px solid var(--line);padding-bottom:15px}.task-drawer h2{font-size:19px;line-height:1.6;margin:19px 0 8px}.drawer-labels{display:flex;gap:8px;align-items:center;margin-bottom:24px}.task-drawer .field-label{margin:17px 0 7px}.task-drawer input,.task-drawer textarea{width:100%;padding:9px 11px;border:1px solid #dfe7d7;border-radius:5px;font-size:11px;color:#5c7051;background:#fafcf7;outline:none}.task-drawer textarea{height:90px;line-height:1.7}.drawer-section{padding-top:15px;border-top:1px solid var(--line);margin-top:22px}.drawer-section h3{font-size:10px;color:#8d9e7c;font-weight:500;margin:0 0 8px}.drawer-section p{font-size:11px;line-height:1.9;color:#748565;margin:0}.drawer-source{background:#f7f9f3;border-radius:5px;padding:10px;font-size:10px;line-height:1.9;color:#8a9b78;margin-top:8px}.dependency-options{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;font-size:10px;color:#82966e;padding:6px 0}.dependency-options label{display:flex;align-items:center;gap:6px}.dependency-options input{width:auto;accent-color:#6e9056}.drawer-actions{display:flex;gap:9px;margin-top:24px}.drawer-actions .button{flex:1}.drawer-warning{font-size:9px;color:#a29b83;margin:12px 0}.toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#244b3b;color:#edf8e6;font-size:12px;border:1px solid #497258;padding:12px 22px;box-shadow:0 5px 20px #142d2325;border-radius:8px;z-index:100;max-width:90vw}dialog{border:1px solid #dfe7d7;border-radius:14px;padding:29px 34px;max-width:560px;width:90vw;color:#4b6440;box-shadow:0 15px 90px #10351d25}dialog::backdrop{background:#142d2355;backdrop-filter:blur(3px)}.dialog-heading{display:flex;justify-content:space-between;align-items:center}.dialog-heading .eyebrow{font-size:9px}dialog h2{font-size:23px;margin:8px 0}.dialog-intro{font-size:11px;color:#91a17f;margin-bottom:22px}.demo-steps{padding-left:20px;font-size:12px;color:#65844e}.demo-steps li{padding-left:6px;margin:13px 0}.demo-steps b{font-weight:600}.demo-steps p{font-size:10px;line-height:1.9;color:#92a37e;margin:5px 0}.help-limit{border-top:1px solid var(--line);padding-top:15px;font-size:10px;color:#8c9a7f}.help-limit p{font-size:10px;line-height:1.9;color:#9eaa92}dialog>.button{width:100%;margin-top:12px}.empty-result{padding:60px 20px;text-align:center;color:#9aa98b;font-size:11px}.activity-strip{padding:9px 18px;font-size:9px;background:#edf5e6;color:#7e9864;border-bottom:1px solid #dae5cd;display:flex;align-items:center;gap:8px}.activity-strip i{width:6px;height:6px;background:#87a165;border-radius:50%;animation:blink 1.1s ease-in-out infinite}@keyframes blink{50%{opacity:.25}}@media(min-width:1600px){.sidebar{width:224px}.app-shell{margin-left:224px}main{padding:34px 38px}.workbench{grid-template-columns:310px minmax(0,1fr);gap:24px}.graph-viewport{height:467px}.view-scroll{height:513px}textarea{height:320px}}@media(max-width:1250px){.sidebar{width:178px;padding-left:10px;padding-right:10px}.app-shell{margin-left:178px}main{padding:24px 22px}.topbar{padding:0 22px}.workbench{grid-template-columns:255px minmax(0,1fr);gap:14px}.spec-panel{padding:15px}.pipeline{gap:7px}.pipeline-step{padding:11px 10px;gap:7px}.pipeline-step small{font-size:8px}.pipeline-arrow{font-size:11px}.pipeline-step .step-check{display:none}.result-tabs{gap:12px}.result-tabs button{font-size:9px}.metrics{padding-left:14px;padding-right:14px}.metric{padding:9px}.result-heading{padding-left:15px;padding-right:15px}.result-heading h2{font-size:14px}.graph-legend{gap:6px}.critical-key{display:none}.below-workbench>span:last-child{display:none}}@media(max-width:1000px){.sidebar{width:64px;padding:24px 8px}.brand{padding:0;justify-content:center}.brand>span:last-child,.workspace-switch,.nav-label,.sidebar-note,.nav-item>span:not([data-icon]),.sidebar-bottom,.nav-item{font-size:0}.brand-icon{width:36px;height:38px}.sidebar nav{margin-top:40px}.nav-item{justify-content:center;padding:14px 0;gap:0}.nav-item svg{width:19px;height:19px}.app-shell{margin-left:64px}.version-tag{font-size:8px}main{padding:22px 18px}.pipeline-step small{display:none}.pipeline-step{padding:10px 8px;gap:6px}.step-number{width:25px;height:27px;font-size:10px}.pipeline-step strong{font-size:10px}.step-spark{font-size:14px}.workbench{grid-template-columns:245px minmax(0,1fr)}.tab-count{display:none}.result-tabs{gap:10px}.result-heading{align-items:start}.simulate{padding:6px;font-size:9px}.metrics{gap:5px}.metric-top{font-size:8px}.metric-top svg{display:none}.metric-value{font-size:20px}.metric{padding:8px 6px}.graph-toolbar{padding:0 10px}.graph-legend{gap:5px;font-size:8px}.result-footer{font-size:7px;padding:12px}}@media(max-width:780px){.topbar{height:54px;padding:0 15px}.breadcrumb{font-size:9px}.engine-badge{font-size:8px}.topbar-right{gap:8px}main{padding:20px 14px}.page-heading{align-items:start;gap:10px}h1{font-size:21px;gap:6px;flex-wrap:wrap}.page-heading p{font-size:10px;max-width:280px}.page-heading>.button{margin-top:22px;padding:7px 9px}.key-hint{display:none}.pipeline{gap:4px}.pipeline-step{padding:8px 5px;gap:4px;border-radius:6px}.pipeline-step strong{font-size:8px}.step-number{width:20px;height:24px;font-size:9px}.step-spark,.pipeline-arrow{display:none}.workbench{grid-template-columns:1fr}.spec-panel{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.panel-heading{grid-column:1/-1;margin-bottom:12px}.spec-panel>.field-label,.select-wrap,.editor-heading,.spec-panel>textarea,.editor-footer{grid-column:1/-1}.editor-heading{margin-top:13px}.spec-panel>textarea{height:195px}.config-heading{grid-column:1/-1;margin-top:5px}.config-grid{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}.generate-button,.engine-note,.error-box{grid-column:1/-1}.engine-note{font-size:8px;margin-top:7px}.result-heading h2{font-size:16px}.result-tabs{gap:18px}.result-tabs button{font-size:10px}.graph-viewport{height:420px}.view-scroll{height:466px}.below-workbench{font-size:8px}.metrics{padding-left:15px;padding-right:15px}.metric{padding:10px}.metric-top{font-size:9px}.metric-value{font-size:24px}.result-footer{font-size:8px}.version-tag{display:none}.result-heading{align-items:center}.simulate{padding:8px 10px}.graph-legend{font-size:9px;gap:9px}.critical-key{display:flex}.tab-count{display:none}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}@media print{.sidebar,.topbar,.spec-panel,.pipeline,.page-heading>.button,.simulate,.graph-actions,.below-workbench{display:none}.app-shell{margin:0}main{padding:0}.workbench{display:block}.result-panel{border:0}.graph-viewport{height:auto;overflow:visible}}
 @media(max-width:1000px){.brand>span:last-child,.workspace-switch,.nav-label,.sidebar-note,.sidebar-bottom{display:none}.brand-icon{flex-shrink:0}.brand{overflow:hidden}.sidebar nav{margin-top:34px}.nav-item{font-size:0}.nav-item>span:not([data-icon]){display:none}}
 
@@ -163,6 +163,56 @@
 
 .pm-mode-field{display:block;margin:14px 0 8px}.pm-mode-field select{width:100%;margin-top:7px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink)}.design-contract-card{padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:18px}.design-contract-card h3{font-size:18px;margin:8px 0}.design-contract-card p{color:var(--muted);font-size:13px;line-height:1.7}.design-contract-card summary{cursor:pointer;font-size:13px;color:var(--ink)}.design-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px;padding-left:18px;font-size:12px}.design-checks .missing{color:#a5683a}.design-checks .passed{color:#5f8065}.design-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.design-module-grid article{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.design-module-grid small{display:block;color:var(--muted);margin-top:6px}.design-module-grid code{display:block;overflow-wrap:anywhere;font-size:11px;margin-bottom:10px}.design-module-grid p{color:var(--ink);font-size:12px}@media(max-width:760px){.design-checks{grid-template-columns:1fr}.design-module-grid{grid-template-columns:1fr}}
 
+/* homework 3 observability workbench */
+.observability-view{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px;padding:14px;background:#f8faf7;min-height:620px}
+.obs-sidebar{border:1px solid #e2e8dd;border-radius:8px;background:#fff;padding:10px;min-width:0}
+.obs-sidebar-head,.obs-run-header,.section-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.obs-sidebar-head h3,.obs-run-header h3,.obs-panel h3{font-size:14px;margin:3px 0;color:#40563b}
+.obs-sidebar-head{margin-bottom:8px}
+.obs-run-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;width:100%;text-align:left;border:1px solid #e7ebe3;border-radius:6px;background:#fbfcf9;padding:8px;margin-bottom:5px;color:#697b62}
+.obs-run-item.selected{outline:2px solid #a8c197;background:#f5f9f2}
+.obs-run-item strong,.obs-run-item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.obs-run-item small{font-size:8px;color:#9da792}.obs-run-item b{grid-column:1/-1;font-size:7px;color:#9aa592}
+.obs-status,.obs-badge{font-size:7px;border-radius:9px;padding:2px 5px;background:#eef1ed;color:#87927f;white-space:nowrap}.obs-succeeded{background:#eaf5e5;color:#678b5a}.obs-failed{background:#faecea;color:#b26057}.obs-running{background:#edf5e7;color:#6e935d}.obs-paused{background:#fbf3e3;color:#a07c3e}
+.obs-content{min-width:0}.obs-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:9px}
+.obs-run-header{background:#fff;border:1px solid #e2e8dd;border-radius:7px;padding:12px;margin-bottom:9px}.obs-run-header p{font-size:9px;color:#95a08d;margin:3px 0 0}.obs-actions{display:flex;gap:5px;flex-wrap:wrap}
+.obs-summary-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-bottom:9px}.obs-summary-grid>div{background:#fff;border:1px solid #e6eae2;border-radius:6px;padding:8px}.obs-summary-grid span{display:block;font-size:7px;color:#9aa592}.obs-summary-grid strong{display:block;font-size:13px;color:#4f6748;margin-top:2px}
+.obs-columns{display:grid;grid-template-columns:1.05fr .95fr;gap:9px}.obs-panel{background:#fff;border:1px solid #e3e8df;border-radius:7px;padding:11px;min-width:0}
+.obs-node-list{display:flex;flex-direction:column;gap:5px;margin-top:8px}.obs-node-row{display:grid;grid-template-columns:190px minmax(0,1fr) auto;gap:8px;align-items:center}.obs-node-row strong{display:block;font-size:9px;color:#52634c}.obs-node-row small{display:block;font-size:7px;color:#9aa592}.obs-node-row .mono{font-size:7px;color:#809276}
+.obs-node-track{height:8px;background:#edf1e9;border-radius:5px;overflow:hidden}.obs-node-duration{display:block;height:100%;background:#8eab7d;border-radius:5px}.obs-node-duration.obs-failed{background:#d58a80}.obs-node-duration.obs-running{background:#d6a752}
+.obs-replay-controls{display:flex;gap:5px;margin-top:8px}.obs-replay-frame{display:flex;flex-direction:column;gap:3px;margin-top:8px;padding:8px;border:1px solid #e7ebe4;border-radius:5px;background:#fbfcf9}.obs-replay-frame strong{font-size:9px;color:#52634c}.obs-replay-frame small{font-size:7px;color:#98a391}
+.obs-payload{margin:7px 0 0;padding:8px;max-height:220px;overflow:auto;background:#19251f;color:#dce9df;border-radius:5px;font:8px/1.55 Consolas,monospace;white-space:pre-wrap}
+.obs-events{margin-top:9px}.obs-filters{display:flex;gap:4px;flex-wrap:wrap}.obs-filter{border:1px solid #e4e9df;background:#f7f9f4;color:#84917c;border-radius:10px;padding:2px 7px;font-size:7px}.obs-filter.selected{background:#eaf4e4;color:#608054;border-color:#d5e5cc}
+.obs-event-list{display:flex;flex-direction:column;max-height:250px;overflow:auto;margin-top:7px}.obs-event-row{display:grid;grid-template-columns:76px 180px 65px minmax(0,1fr);gap:7px;text-align:left;padding:5px 7px;border-bottom:1px solid #f0f2ed;font-size:8px;color:#7a8c72;background:#fff}.obs-event-row.selected{background:#eff7ea}.obs-event-row time{color:#a5aea1}.obs-event-row b{color:#51644a;font-weight:600}.obs-event-row span{font-size:7px;color:#8da083}.obs-event-row small{color:#a3ac9e}
+.obs-empty{min-height:600px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:30px;color:#7c8b74}.obs-empty h3{font-size:17px;color:#43583d}.obs-empty p{max-width:500px;font-size:10px;line-height:1.8;color:#929f89}
+@media(max-width:1100px){.observability-view{grid-template-columns:1fr}.obs-sidebar{max-height:240px;overflow:auto}.obs-columns{grid-template-columns:1fr}.obs-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:780px){.obs-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.obs-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.obs-run-header{align-items:flex-start;flex-direction:column}.obs-node-row{grid-template-columns:1fr}.obs-event-row{grid-template-columns:65px minmax(0,1fr)}.obs-event-row span,.obs-event-row small{display:none}}
+
+/* classroom homework 3: unified workflow stage map */
+.nav-item-link .external-mark{margin-left:auto;font-size:10px;color:#8fba9c}
+.obs-stage-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:11px 12px 8px;background:#fff;border:1px solid #e2e8dd;border-bottom:0;border-radius:8px 8px 0 0}
+.obs-stage-heading h3{font-size:14px;margin:3px 0;color:#40563b}.obs-stage-heading p{font-size:9px;color:#93a08b;margin:0}
+.obs-stage-map{display:flex;gap:17px;overflow-x:auto;padding:10px 12px 12px;background:#fff;border:1px solid #e2e8dd;border-top:0;border-radius:0 0 8px 8px;margin-bottom:9px}
+.obs-stage-card{position:relative;flex:1 0 150px;min-width:150px;border:1px solid #e6ebe1;border-radius:7px;padding:9px;background:#fbfcf9;color:#718068}
+.obs-stage-card:not(:last-child)::after{content:'→';position:absolute;right:-14px;top:50%;transform:translateY(-50%);font-size:10px;color:#b3bda9}
+.obs-stage-card.obs-stage-complete{border-color:#cfe2c4;background:linear-gradient(180deg,#f7fbf4,#f1f7ec)}
+.obs-stage-card.obs-stage-active{border-color:#d9c38d;background:linear-gradient(180deg,#fffaf0,#fbf4e4);box-shadow:0 0 0 2px #fbf3df inset}
+.obs-stage-card.obs-stage-pending{opacity:.78}
+.obs-stage-top{display:flex;align-items:center;gap:6px}.obs-stage-top>span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e9eee4;color:#708368;font-size:7px;font-weight:700;flex:none}
+.obs-stage-complete .obs-stage-top>span{background:#dcebd2;color:#5d8251}.obs-stage-active .obs-stage-top>span{background:#f3e4bc;color:#99722f}
+.obs-stage-top b{font-size:9px;color:#506548;white-space:nowrap}.obs-stage-top i{margin-left:auto;font-style:normal;font-size:6px;border-radius:7px;padding:1px 5px;background:#eef1ea;color:#939d8b;white-space:nowrap}
+.obs-stage-complete .obs-stage-top i{background:#e2f0d9;color:#648553}.obs-stage-active .obs-stage-top i{background:#f8e9c5;color:#9c7533}
+.obs-stage-card p{font-size:8px;line-height:1.5;color:#697c61;margin:7px 0 4px;min-height:24px}.obs-stage-card small{display:block;font-size:6px;letter-spacing:.15px;color:#a2aa9b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obs-empty-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
+@media(max-width:780px){.obs-stage-heading{align-items:flex-start;flex-direction:column}.obs-stage-card{flex-basis:138px}.obs-stage-card:not(:last-child)::after{display:none}}
+
+/* task execution coverage */
+.obs-task-panel{margin:0 0 9px}
+.obs-task-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:8px}
+.obs-task-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid #e6ebe1;border-radius:6px;padding:7px 8px;background:#fbfcf9}
+.obs-task-row .mono{font-size:7px;color:#78906f;font-weight:700}.obs-task-row strong{display:block;font-size:9px;color:#506548;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obs-task-row small{display:block;font-size:7px;color:#9aa592;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.obs-task-row>b{font-size:7px;padding:2px 6px;border-radius:9px;background:#eef1ea;color:#87927f;white-space:nowrap}
+.obs-task-verified{border-color:#cfe2c4;background:#f3f8ee}.obs-task-verified>b{background:#e2f0d9;color:#648553}.obs-task-blocked{border-color:#efc9c3;background:#fcf2f0}.obs-task-blocked>b{background:#f8dfdb;color:#a85c51}.obs-task-running,.obs-task-checking{border-color:#e4d3a8;background:#fffaf0}.obs-task-running>b,.obs-task-checking>b{background:#f8e9c5;color:#997132}
+@media(max-width:780px){.obs-task-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -175,14 +225,16 @@
       <button class="nav-item" data-nav="list"><span data-icon="list"></span>开发任务<span id="nav-task-count" class="nav-count">—</span></button>
       <button class="nav-item" data-nav="timeline"><span data-icon="timeline"></span>执行计划</button>
       <button class="nav-item" data-nav="trace"><span data-icon="link"></span>需求追踪</button>
+      <button class="nav-item" data-nav="observability"><span data-icon="activity"></span>可观测运行</button>
+      <a class="nav-item nav-item-link" href="/classroom1/offline.html" target="_blank" rel="noopener"><span data-icon="document"></span>作业1 · 想法到需求<span class="external-mark">↗</span></a>
     </nav>
-    <div class="sidebar-note"><span class="tiny-pulse"></span>课堂作业 02<span>设计规格 → 任务编排</span></div>
-    <div class="sidebar-bottom"><button id="help-button"><span data-icon="help"></span>演示指南<span>↗</span></button><div class="profile"><span class="avatar">G11</span><span>任务编排器原型<small>v3.1 · 真实执行</small></span></div></div>
+    <div class="sidebar-note"><span class="tiny-pulse"></span>课堂作业 03<span>作业 1 → 作业 2 → 真实执行 → 复盘</span></div>
+    <div class="sidebar-bottom"><button id="help-button"><span data-icon="help"></span>演示指南<span>↗</span></button><div class="profile"><span class="avatar">G11</span><span>全链路工作流<small>v3.10 · DAG 执行版</small></span></div></div>
   </aside>
   <div class="app-shell">
-    <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong>开发任务编排</strong></div><div class="topbar-right"><span class="engine-badge"><i></i>规则引擎 · 模型可配置</span><button class="button secondary model-button" id="realrun-button"><span data-icon="play"></span>真实执行</button><button class="button secondary model-button" id="model-button"><span data-icon="settings"></span>模型 API</button><button id="reset-button" class="icon-button" title="恢复默认示例" aria-label="恢复默认示例"><span data-icon="reset"></span></button></div></header>
+    <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong>全链路工作流</strong></div><div class="topbar-right"><span class="engine-badge"><i></i>规则引擎 · 模型可配置</span><button class="button secondary model-button" id="realrun-button"><span data-icon="play"></span>真实执行</button><button class="button secondary model-button" id="model-button"><span data-icon="settings"></span>模型 API</button><button id="reset-button" class="icon-button" title="恢复默认示例" aria-label="恢复默认示例"><span data-icon="reset"></span></button></div></header>
     <main>
-      <div class="page-heading"><div><div class="eyebrow">FROM SPEC TO WORKFLOW</div><h1>开发任务编排<span class="version-tag">课堂作业 2</span></h1><p>输入产品设计规格，将需求转化为清晰、可调整的开发计划。</p></div><button class="button secondary" id="export-button"><span data-icon="download"></span>导出计划<span class="key-hint">JSON</span></button></div>
+      <div class="page-heading"><div><div class="eyebrow">FROM SPEC TO WORKFLOW</div><h1>开发任务编排<span class="version-tag">课堂作业 3 · DAG 可观测版</span></h1><p>贯通想法到需求、任务编排、真实执行与观测复盘。</p></div><button class="button secondary" id="export-button"><span data-icon="download"></span>导出计划<span class="key-hint">JSON</span></button></div>
       <div class="pipeline" aria-label="原型流程">
         <div class="pipeline-step"><span class="step-number">01</span><div><strong>设计规格</strong><small>定义产品与需求</small></div><span class="step-check">✓</span></div><span class="pipeline-arrow">→</span>
         <div class="pipeline-step"><span class="step-number">02</span><div><strong>Agent 与任务建模</strong><small>显式建模角色、任务和交付物</small></div><span class="step-check">✓</span></div><span class="pipeline-arrow">→</span>
@@ -216,7 +268,7 @@
   </div>
   <div id="drawer-backdrop" class="drawer-backdrop" hidden></div><aside id="task-drawer" class="task-drawer" aria-label="任务详情" role="dialog" aria-modal="true" hidden></aside>
   <dialog id="model-dialog" class="model-dialog"><div class="dialog-heading"><span class="eyebrow">MODEL API</span><button class="icon-button" id="close-model" aria-label="关闭模型配置">✕</button></div><h2>模型 API 配置</h2><p class="dialog-intro">密钥只发送到本机服务内存，不写入 localStorage 和导出文件。离线 HTML 无法使用模型 API，请通过本地服务启动。</p><div class="model-form"><label class="field-label">提供商<select id="model-provider"><option value="deepseek">DeepSeek</option><option value="openai-compatible">OpenAI 兼容接口</option></select></label><label class="field-label">API Base URL<input id="model-base-url" value="https://api.deepseek.com" placeholder="https://api.deepseek.com"></label><label class="field-label">模型 ID<input id="model-name" value="deepseek-chat" placeholder="deepseek-chat"></label><label class="field-label">API Key<input id="model-api-key" type="password" autocomplete="off" placeholder="留空则使用服务端环境变量"></label></div><div id="model-status" class="model-status">正在检查模型服务…</div><div id="model-review-output" class="model-review-output" hidden></div><div class="dialog-actions"><button class="button secondary" id="review-spec-model">AI 检查当前规格</button><button class="button secondary" id="cancel-model">取消</button><button class="button primary" id="test-model">保存并测试连接</button></div></dialog>
-  <dialog id="realrun-dialog" class="model-dialog realrun-dialog"><div class="dialog-heading"><span class="eyebrow">REAL EXECUTION</span><button class="icon-button" id="close-realrun" aria-label="关闭真实执行">✕</button></div><h2>真实执行工作区</h2><p class="dialog-intro">注册本地 Git 仓库后，系统从指定提交创建独立 Worktree，只执行允许列表内的验证命令。不会自动合并或 push。</p><div class="model-form realrun-form"><label class="field-label">工作区名称<input id="workspace-name" placeholder="任务编排器"></label><label class="field-label">Git 仓库路径<input id="workspace-path" placeholder="C:\path\to\repo"></label><label class="field-label">基础引用<input id="workspace-base-ref" value="HEAD"></label><label class="field-label">已有工作区<select id="workspace-select"><option value="">尚未注册</option></select></label><label class="field-label">测试命令<input id="workspace-test" value="npm test"></label><label class="field-label">Lint 命令<input id="workspace-lint" placeholder="npm run lint"></label><label class="field-label">构建命令<input id="workspace-build" placeholder="npm run build"></label></div><div class="realrun-actions"><button class="button secondary" id="save-workspace">保存工作区</button><button class="button primary" id="create-realrun">创建真实运行</button></div><div id="realrun-status" class="model-status">尚未创建运行。</div><div class="realrun-actions secondary-actions"><button class="button secondary" id="start-realrun" disabled>开始</button><button class="button secondary" id="pause-realrun" disabled>暂停</button><button class="button secondary" id="resume-realrun" disabled>继续</button></div><pre id="realrun-log" class="realrun-log" hidden></pre></dialog>
+  <dialog id="realrun-dialog" class="model-dialog realrun-dialog"><div class="dialog-heading"><span class="eyebrow">REAL EXECUTION</span><button class="icon-button" id="close-realrun" aria-label="关闭真实执行">✕</button></div><h2>真实执行工作区</h2><p class="dialog-intro">注册本地 Git 仓库后，系统从指定提交创建独立 Worktree，只执行允许列表内的验证命令。不会自动合并或 push。</p><div class="model-form realrun-form"><label class="field-label">工作区名称<input id="workspace-name" placeholder="任务编排器"></label><label class="field-label">Git 仓库路径<input id="workspace-path" placeholder="C:\path\to\repo"></label><label class="field-label">基础引用<input id="workspace-base-ref" value="HEAD"></label><label class="field-label">流程模板<select id="workspace-template"><option value="web">Web 应用</option><option value="cli">CLI / 工具</option><option value="data">数据处理</option><option value="bugfix">缺陷修复</option><option value="custom">自定义</option></select></label><label class="field-label">运行并发<select id="workspace-parallel"><option value="1">1 个节点</option><option value="2" selected>2 个节点</option><option value="3">3 个节点</option><option value="4">4 个节点</option></select></label><label class="field-label">已有工作区<select id="workspace-select"><option value="">尚未注册</option></select></label><label class="field-label">测试命令<input id="workspace-test" value="npm test"></label><label class="field-label">Lint 命令<input id="workspace-lint" placeholder="npm run lint"></label><label class="field-label">构建命令<input id="workspace-build" placeholder="npm run build"></label></div><div class="realrun-actions"><button class="button secondary" id="save-workspace">保存工作区</button><button class="button primary" id="create-realrun">创建真实运行</button></div><div id="realrun-status" class="model-status">尚未创建运行。</div><div class="realrun-actions secondary-actions"><button class="button secondary" id="start-realrun" disabled>开始</button><button class="button secondary" id="pause-realrun" disabled>暂停</button><button class="button secondary" id="resume-realrun" disabled>继续</button></div><pre id="realrun-log" class="realrun-log" hidden></pre></dialog>
   <dialog id="help-dialog"><div class="dialog-heading"><span class="eyebrow">CLASSROOM DEMO</span><button class="icon-button" id="close-help" aria-label="关闭演示指南">✕</button></div><h2>用 3 分钟展示完整流程</h2><p class="dialog-intro">从结构化规格、Agent 分工和阶段门，到证据链、设计历史和冻结执行。</p><ol class="demo-steps"><li><b>检查规格与阶段门</b><p>G1 检查规格完整度，G2 需要人工确认设计，G3 冻结执行，G4 汇总验收证据。</p></li><li><b>确认设计与修改任务</b><p>确认设计后修改任务工时、负责 Agent 或证据，页面会显示下游影响并生成新的设计修订。</p></li><li><b>查看证据链与版本历史</b><p>任务详情可添加测试、文档、接口或评审证据；阶段门页显示证据覆盖和设计版本历史。</p></li><li><b>执行快照与跨视图联动</b><p>发布后执行态只读。点击任务、Agent 或需求时，其他视图同步高亮。</p></li><li><b>配置模型 API</b><p>右上角“模型 API”可配置 DeepSeek 或 OpenAI 兼容接口、测试连接，并调用模型审查当前规格。</p></li><li><b>真实执行验证</b><p>在“真实执行”中注册本地 Git 仓库。系统从指定提交创建独立 Worktree，并执行测试、Lint 和构建白名单命令，保存真实日志与审计记录。</p></li></ol><div class="help-limit"><b>当前边界</b><p>设计计划仍由规则引擎生成，模型当前用于规格审查。真实执行只运行验证类命令，不会自动修改代码、commit、push 或合并。</p></div><button class="button primary" id="start-demo">开始演示 →</button></dialog>
   <div id="toast" role="status" class="toast" hidden></div>
   <script>
@@ -949,6 +1001,7 @@ const paths = {
   link:'<path d="m10 13 4-4m-6 6-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/>',
   agent:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="7" r="2.5"/><circle cx="16" cy="17" r="3"/><path d="M10.5 9.5 14.5 15M10 8h4.5M15.5 9.5 16 14"/>',
   shield:'<path d="M12 3 20 6v5c0 5-3.4 8.7-8 10-4.6-1.3-8-5-8-10V6Z"/><path d="m9 12 2 2 4-4"/>',
+  activity:'<path d="M3 12h4l2-6 4 12 2-6h6"/>',
   settings:'<path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="3" fill="currentColor" stroke="none"/><circle cx="16" cy="17" r="3" fill="currentColor" stroke="none"/>',
   document:'<path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8ZM14 2v6h6M8 13h8M8 17h6"/>',
   upload:'<path d="M12 16V3m-4 4 4-4 4 4M4 16v5h16v-5"/>',
@@ -969,6 +1022,8 @@ let plan, planning, execution = null;
 let mode = 'design', view = 'gates', zoom = 1, timer = null, toastTimer, lastFocus;
 let search = '', roleFilter = '';
 let selectedTaskId = '', selectedRequirementId = '', selectedAgentId = '';
+let obsRuns = [], obsMetrics = null, obsReplay = null, obsSelectedRunId = '', obsCategory = '';
+let obsReplayIndex = 0, obsPlayTimer = null, obsRefreshTimer = null, obsEventSource = null, obsError = '';
 let draftTitle = SAMPLES.campus.title, baseline = '', restored = false;
 const kindColors = { design:['#f0ecf7','#a08eb6'], backend:['#edf5ef','#7ba28b'], frontend:['#edf2f9','#8b9fba'], qa:['#faf3e5','#b6a06b'], review:['#faf3e5','#b6a06b'], release:['#eff5e8','#91a576'], feature:['#edf5ef','#7ba28b'] };
 const getConfig = () => Object.fromEntries(Object.keys(DEFAULT_CONFIG).map(key => [key, key === 'concurrency' ? Number($('#'+key).value) : $('#'+key).value]));
@@ -978,7 +1033,7 @@ const currentPlan = () => mode === 'execution' && execution ? execution.plan : p
 const currentSchedule = () => mode === 'execution' && execution ? execution.planning : planning;
 const taskAgent = (task, source = currentPlan()) => source?.agents?.find(agent => agent.id === task.ownerAgentId) || null;
 const runtimeState = id => execution?.taskStates?.[id]?.status || 'pending';
-const statusLabel = status => ({ pending:'待执行', ready:'就绪', running:'执行中', paused:'已暂停', done:'已完成', completed:'已完成', planned:'已建模', modeled:'已建模' }[status] || status || '待执行');
+const statusLabel = status => ({ pending:'待执行', ready:'待运行', running:'执行中', paused:'已暂停', done:'已完成', completed:'已完成', succeeded:'已成功', failed:'已失败', checking:'验证中', verified:'已验证', blocked:'受阻', planned:'已建模', modeled:'已建模' }[status] || status || '待执行');
 const gateLabel = status => ({ passed:'已通过', conditional:'有条件通过', blocked:'存在阻断', pending:'待完成' }[status] || status);
 function gateState(source = currentPlan(), run = execution) {
   const quality = source.spec.quality?.score ?? 0;
@@ -1112,7 +1167,7 @@ function renderResult() {
     $('#metrics').innerHTML = metric('开发任务',plan.tasks.length,'项','list') + metric('显式 Agent',plan.agents.length,'个','agent') + metric('依赖关系',plan.tasks.reduce((sum,task)=>sum+task.deps.length,0),'条','link') + metric('计划时长',planning.makespan,'工时','clock');
     $('#validation-label').textContent = (plan.generation?.mode==='model'?'真实 PM · 程序结构校验通过':'规则演示 · 未调用 PM 模型') + ' · '+plan.spec.requirements.length+' 项需求';
     $('.result-tabs [data-view="timeline"]').hidden = true;
-    if (!['gates','agents','graph','list','trace'].includes(view)) view = 'gates';
+    if (!['gates','agents','graph','list','trace','observability'].includes(view)) view = 'gates';
   } else if (!execution) {
     $('#plan-status').textContent = '执行态 · 暂无快照'; $('#dirty-badge').hidden = true; $('#run-version').hidden = true;
     $('#simulate-label').textContent = '发布执行'; $('#metrics').innerHTML = '';
@@ -1129,7 +1184,7 @@ function renderResult() {
     $('#metrics').innerHTML = metric('执行任务',tasks.length,'项','list') + metric('已完成',done,'项','fit') + metric('执行中',running,'项','play') + metric('快照时间',Math.min(execution.planning.makespan,Math.round(execution.time*10)/10),'工时','clock');
     $('#validation-label').textContent = `冻结执行快照 · Agent ${execution.plan.agents.length} 个 · 设计修订 D${execution.designRevision}`;
     $('.result-tabs [data-view="timeline"]').hidden = false;
-    if (!['gates','agents','graph','list','timeline','trace'].includes(view)) view = 'timeline';
+    if (!['gates','agents','graph','list','timeline','trace','observability'].includes(view)) view = 'timeline';
   }
   document.querySelectorAll('[data-view]').forEach(button => { button.classList.toggle('selected', button.dataset.view === view); button.setAttribute('aria-selected', button.dataset.view === view); });
   document.querySelectorAll('[data-nav]').forEach(button => button.classList.toggle('active', button.dataset.nav === view));
@@ -1137,11 +1192,158 @@ function renderResult() {
   $('#tab-count').textContent = `${sourcePlan.spec.requirements.length} 项需求 · ${sourcePlan.tasks.length} 个任务`;
   renderContextBar(); renderView();
 }
+function formatDuration(ms) {
+  if (!ms) return '0s';
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.floor(ms / 60000)}m ${Math.round(ms % 60000 / 1000)}s`;
+}
+async function loadObservability(runId = obsSelectedRunId) {
+  obsError = '';
+  try {
+    const [runs, metrics] = await Promise.all([
+      requestJson('/api/observability/runs?limit=100'),
+      requestJson('/api/observability/metrics'),
+    ]);
+    obsRuns = Array.isArray(runs) ? runs : [];
+    obsMetrics = metrics;
+    const selected = runId || obsSelectedRunId || obsRuns[0]?.id || '';
+    if (selected && obsRuns.some(run => run.id === selected)) await loadObservabilityRun(selected, false);
+    else { obsSelectedRunId = ''; obsReplay = null; }
+  } catch (error) {
+    obsError = `无法加载观测数据：${error.message}。请通过 npm start 打开本地服务。`;
+    obsRuns = []; obsMetrics = null; obsReplay = null;
+  }
+  renderResult();
+}
+async function loadObservabilityRun(runId, subscribe = true) {
+  obsSelectedRunId = runId;
+  obsReplay = await requestJson(`/api/observability/runs/${runId}/replay`);
+  obsReplayIndex = Math.max(0, (obsReplay.frames?.length || 1) - 1);
+  if (subscribe) subscribeObsRun(runId);
+  renderResult();
+}
+function subscribeObsRun(runId) {
+  obsEventSource?.close();
+  const run = obsRuns.find(item => item.id === runId);
+  if (!run || !['running','paused'].includes(run.status)) return;
+  obsEventSource = new EventSource(`/api/runs/${runId}/events`);
+  obsEventSource.addEventListener('run', () => {
+    clearTimeout(obsRefreshTimer);
+    obsRefreshTimer = setTimeout(async () => {
+      try {
+        await loadObservabilityRun(runId, false);
+        const runs = await requestJson('/api/observability/runs?limit=100');
+        obsRuns = Array.isArray(runs) ? runs : obsRuns;
+        obsMetrics = await requestJson('/api/observability/metrics');
+        renderResult();
+      } catch { /* keep last observable state */ }
+    }, 150);
+  });
+}
+function filteredObsFrames() {
+  const frames = obsReplay?.frames || [];
+  return obsCategory ? frames.filter(frame => frame.category === obsCategory) : frames;
+}
+function stopObsReplay() { clearInterval(obsPlayTimer); obsPlayTimer = null; }
+function obsStep(delta) {
+  const frames = filteredObsFrames(); if (!frames.length) return;
+  obsReplayIndex = Math.max(0, Math.min(frames.length - 1, obsReplayIndex + delta));
+  renderResult();
+}
+function toggleObsReplay() {
+  if (obsPlayTimer) { stopObsReplay(); renderResult(); return; }
+  const frames = filteredObsFrames(); if (!frames.length) return;
+  if (obsReplayIndex >= frames.length - 1) obsReplayIndex = 0;
+  obsPlayTimer = setInterval(() => {
+    const current = filteredObsFrames();
+    if (obsReplayIndex >= current.length - 1) { stopObsReplay(); renderResult(); return; }
+    obsReplayIndex += 1; renderResult();
+  }, 650);
+  renderResult();
+}
+async function obsRunAction(runId, action) {
+  try { await requestJson(`/api/runs/${runId}/${action}`, { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }); await loadObservability(runId); }
+  catch (error) { obsError = error.message; renderResult(); }
+}
+async function obsRetry(runId, nodeId) {
+  try { await requestJson(`/api/runs/${runId}/nodes/${nodeId}/retry`, { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' }); await loadObservability(runId); }
+  catch (error) { obsError = error.message; renderResult(); }
+}
+function observationStageCards(frames, run, summary) {
+  const first = type => frames.find(frame => frame.type === type) || null;
+  const requirements = first('requirements.completed');
+  const design = first('design.generated');
+  const planEvent = first('plan.generated');
+  const frozen = first('workflow.created');
+  const terminal = first('workflow.succeeded') || first('workflow.failed');
+  const nodeEvents = frames.filter(frame => frame.type.startsWith('node.'));
+  const gates = requirements?.payload?.gates || [];
+  const gatesPassed = gates.filter(gate => gate.passed).length;
+  const requirementsDetail = requirements
+    ? `${requirements.payload?.requirements || 0} 项需求 · ${gatesPassed}/${gates.length} 交接门`
+    : '等待课堂作业 1 完成需求确认';
+  const designDetail = design
+    ? `${design.payload?.modules || 0} 个模块 · ${design.payload?.requirements || requirements?.payload?.requirements || 0} 项需求映射`
+    : '等待设计规格生成';
+  const planDetail = planEvent
+    ? `${planEvent.payload?.tasks || 0} 个任务 · ${planEvent.payload?.makespan || 0} 工时`
+    : '等待课堂作业 2 完成任务编排';
+  const freezeDetail = frozen
+    ? `${frozen.payload?.workflowTemplate || run.workflowTemplate || 'web'} 模板 · ${frozen.payload?.run?.nodes?.length || summary?.nodeCount || 0} 个验证节点 · 并发 ${run.maxParallel || 2}`
+    : '尚未冻结执行计划';
+  const executionDetail = summary?.taskCount
+    ? `${summary.verifiedTasks}/${summary.taskCount} 任务已验证 · ${summary.completed}/${summary.nodeCount} 节点完成`
+    : summary?.nodeCount
+      ? `${summary.completed}/${summary.nodeCount} 节点完成 · ${summary.successRate || 0}% 成功`
+      : '尚未进入真实执行';
+  const acceptanceDetail = terminal
+    ? terminal.type === 'workflow.succeeded'
+      ? `运行通过 · ${summary?.verifiedTasks || 0}/${summary?.taskCount || 0} 任务已验证 · ${summary?.eventCount || frames.length} 条事件可追溯`
+      : `运行失败 · 保留证据与回放用于复盘`
+    : '等待执行结果与复盘结论';
+  const executionDone = Boolean(summary?.nodeCount) && summary.completed === summary.nodeCount;
+  const stages = [
+    { no:'01', kicker:'CLASSROOM 1', title:'需求工程', detail:requirementsDetail, trace:requirements?.type, done:Boolean(requirements), active:!requirements },
+    { no:'02', kicker:'HANDOFF', title:'设计规格', detail:designDetail, trace:design?.type, done:Boolean(design), active:Boolean(requirements) && !design },
+    { no:'03', kicker:'CLASSROOM 2', title:'任务编排', detail:planDetail, trace:planEvent?.type, done:Boolean(planEvent), active:Boolean(design) && !planEvent },
+    { no:'04', kicker:'FREEZE', title:'执行冻结', detail:freezeDetail, trace:frozen?.type, done:Boolean(frozen), active:Boolean(planEvent) && !frozen },
+    { no:'05', kicker:'RUNTIME', title:'真实执行', detail:executionDetail, trace:nodeEvents.at(-1)?.type, done:executionDone, active:Boolean(frozen) && ['running','paused'].includes(run.status) && !executionDone },
+    { no:'06', kicker:'RETROSPECTIVE', title:'验收复盘', detail:acceptanceDetail, trace:terminal?.type, done:Boolean(terminal), active:executionDone && !terminal },
+  ];
+  return stages.map(stage => {
+    const state = stage.done ? 'complete' : stage.active ? 'active' : 'pending';
+    const stateLabel = stage.done ? '已完成' : stage.active ? (run.status === 'paused' ? '已暂停' : '进行中') : '待进入';
+    return `<article class="obs-stage-card obs-stage-${state}"><div class="obs-stage-top"><span>${stage.no}</span><b>${stage.title}</b><i>${stateLabel}</i></div><p>${esc(stage.detail)}</p><small>${stage.kicker}${stage.trace ? ` · ${esc(stage.trace)}` : ' · 等待事件'}</small></article>`;
+  }).join('');
+}
+function renderObservability() {
+  if (obsError) return `<div class="obs-empty"><h3>观测中心不可用</h3><p>${esc(obsError)}</p><button class="button secondary" data-obs-refresh>重新加载</button></div>`;
+  if (!obsRuns.length) return `<div class="obs-empty"><div class="section-kicker">WORKFLOW OBSERVABILITY</div><h3>尚无真实运行</h3><p>先在“真实执行”中创建工作区并启动一次验证运行，这里会自动出现运行轨迹、事件和复盘数据。</p><div class="obs-empty-actions"><a class="button secondary" href="/classroom1/offline.html" target="_blank" rel="noopener">打开课堂作业 1</a><button class="button secondary" data-obs-refresh>刷新运行列表</button></div></div>`;
+  const selected = obsReplay?.run || obsRuns.find(run => run.id === obsSelectedRunId) || obsRuns[0];
+  const summary = obsReplay?.summary || selected.summary;
+  const allFrames = obsReplay?.frames || [];
+  const frames = filteredObsFrames();
+  obsReplayIndex = Math.min(obsReplayIndex, Math.max(0, frames.length - 1));
+  const currentFrame = frames[obsReplayIndex] || null;
+  const stageCards = observationStageCards(allFrames, selected, summary);
+  const eventCategories = ['all','requirements','design','lifecycle','execution','human','gate','model','tool','runtime'];
+  const runList = obsRuns.map(run => `<button class="obs-run-item ${run.id===selected.id?'selected':''}" data-obs-run="${run.id}"><div><strong>${esc(run.designTitle)}</strong><small>${esc(run.workspaceName)} · ${esc(run.workflowTemplate||'web')}</small></div><span class="obs-status obs-${run.status}">${statusLabel(run.status)}</span><b>${run.eventCount||0} events</b></button>`).join('');
+  const maxNodeDuration = Math.max(1,...(summary?.nodes||[]).map(node=>node.durationMs));
+  const nodeRows = (summary?.nodes||[]).map(node => `<div class="obs-node-row"><div><span class="mono">${node.kind}</span><strong>${esc(node.name)}</strong><small>${statusLabel(node.status)} · ${formatDuration(node.durationMs)}${node.taskIds?.length?` · 关联 ${node.taskIds.join(' / ')}`:''}${node.dependsOn?.length?` · 前置 ${node.dependsOn.length}`:''}</small></div><div class="obs-node-track"><i class="obs-node-duration obs-${node.status}" style="width:${Math.max(3,node.durationMs/maxNodeDuration*100)}%"></i></div>${node.status==='failed'?`<button data-obs-retry="${node.nodeId}" class="button secondary">重试</button>`:''}</div>`).join('');
+  const taskRows = (summary?.tasks||[]).map(task => `<div class="obs-task-row obs-task-${task.status}"><span class="mono">${task.taskId}</span><div><strong>${esc(task.title)}</strong><small>${esc(task.kind)} · ${esc(task.role||'未指定角色')} · ${task.requirementIds?.length||0} 项需求</small></div><b>${statusLabel(task.status)}</b></div>`).join('');
+  const filters = eventCategories.map(category => `<button class="obs-filter ${((category==='all'&&!obsCategory)||category===obsCategory)?'selected':''}" data-obs-category="${category==='all'?'':category}">${category==='all'?'全部':category}</button>`).join('');
+  const eventRows = frames.map((frame,index) => `<button class="obs-event-row ${index===obsReplayIndex?'selected':''}" data-obs-frame="${index}"><time>${new Date(frame.createdAt).toLocaleTimeString()}</time><b>${esc(frame.type)}</b><span>${esc(frame.category)}</span><small>${esc(frame.actor)}</small></button>`).join('') || '<div class="empty-result">暂无匹配事件</div>';
+  const replay = currentFrame ? `<div class="obs-replay-frame"><span class="mono">${currentFrame.type}</span><strong>#${currentFrame.index+1} · ${new Date(currentFrame.createdAt).toLocaleString()}</strong><small>${esc(currentFrame.actor)}${currentFrame.nodeId?` · ${esc(currentFrame.nodeId)}`:''}</small></div><pre class="obs-payload">${esc(JSON.stringify(currentFrame.payload,null,2).slice(0,12000))}</pre>` : '<div class="empty-result">暂无回放帧</div>';
+  return `<div class="observability-view"><aside class="obs-sidebar"><div class="obs-sidebar-head"><div><div class="section-kicker">RUN EXPLORER</div><h3>工作流运行</h3></div><button data-obs-refresh class="icon-button" title="刷新">↻</button></div>${runList}</aside><section class="obs-content"><div class="obs-stage-heading"><div><div class="section-kicker">END-TO-END WORKFLOW</div><h3>统一工作流阶段视图</h3><p>作业 1 需求确认 → 作业 2 任务编排 → 执行冻结 → 真实执行 → 复盘</p></div><a class="button secondary" href="/classroom1/offline.html" target="_blank" rel="noopener">打开作业 1 ↗</a></div><div class="obs-stage-map">${stageCards}</div><div class="obs-metrics">${metric('总运行',obsMetrics?.totalRuns||0,'次','workflow')}${metric('成功率',obsMetrics?.successRate||0,'%','shield')}${metric('平均耗时',formatDuration(obsMetrics?.averageDurationMs||0),'','clock')}${metric('观测事件',obsMetrics?.totalEvents||0,'条','activity')}</div><div class="obs-run-header"><div><div class="section-kicker">TRACE ${selected.id}</div><h3>${esc(selected.designTitle)}</h3><p>${esc(selected.workspaceName)} · ${esc(selected.workflowTemplate||'web')} · 并发 ${selected.maxParallel||2} · ${statusLabel(selected.status)}</p></div><div class="obs-actions"><button class="button secondary" data-obs-action="start" data-run-id="${selected.id}" ${!['ready','paused'].includes(selected.status)?'disabled':''}>开始/继续</button><button class="button secondary" data-obs-action="pause" data-run-id="${selected.id}" ${selected.status!=='running'?'disabled':''}>暂停</button><button class="button secondary" data-obs-refresh>刷新</button></div></div><div class="obs-summary-grid"><div><span>节点完成</span><strong>${summary?.completed||0}/${summary?.nodeCount||0}</strong></div><div><span>节点成功率</span><strong>${summary?.successRate||0}%</strong></div><div><span>执行耗时</span><strong>${formatDuration(summary?.durationMs||0)}</strong></div><div><span>重试次数</span><strong>${summary?.retries||0}</strong></div><div><span>人工等待</span><strong>${summary?.humanWaits||0}</strong></div></div>${taskRows?`<section class="obs-panel obs-task-panel"><div class="section-heading"><div><div class="section-kicker">TASK EXECUTION COVERAGE</div><h3>任务执行覆盖</h3></div><span>${summary?.verifiedTasks||0}/${summary?.taskCount||0} verified</span></div><div class="obs-task-grid">${taskRows}</div></section>`:''}<div class="obs-columns"><section class="obs-panel"><div class="section-heading"><div><div class="section-kicker">EXECUTION TIMELINE</div><h3>节点观测</h3></div><span>${summary?.eventCount||0} events</span></div><div class="obs-node-list">${nodeRows||'<div class="empty-result">暂无节点</div>'}</div></section><section class="obs-panel"><div class="section-heading"><div><div class="section-kicker">REPLAY</div><h3>事件回放</h3></div><span>${obsReplayIndex+1}/${frames.length}</span></div><div class="obs-replay-controls"><button class="button secondary" data-obs-step="-1">上一步</button><button class="button primary" data-obs-play>${obsPlayTimer?'暂停':'播放'}</button><button class="button secondary" data-obs-step="1">下一步</button></div>${replay}</section></div><section class="obs-panel obs-events"><div class="section-heading"><div><div class="section-kicker">EVENT STREAM</div><h3>观测事件</h3></div><div class="obs-filters">${filters}</div></div><div class="obs-event-list">${eventRows}</div></section></section></div>`;
+}
+
 function renderView() {
   if (mode === 'execution' && !execution) {
     $('#view-content').innerHTML = `<div class="empty-execution"><div class="empty-kicker">EXECUTION SNAPSHOT</div><h3>执行态尚无运行快照</h3><p>执行态只读取冻结后的设计计划，不会修改任务、依赖或 Agent 分工。请先回到设计态完成校验，再点击“发布执行”。</p><button class="button primary" data-mode="design">返回设计态</button></div>`;
     return;
   }
+  if (view === 'observability') { $('#view-content').innerHTML = renderObservability(); return; }
   const renderers = { gates:renderGates, agents:renderAgents, graph:renderGraph, list:renderList, timeline:renderTimeline, trace:renderTrace };
   $('#view-content').innerHTML = (view==='gates'?designSummary():'') + (renderers[view] || renderGates)();
 }
@@ -1364,9 +1566,10 @@ function renderRealRun(){
   const status=$('#realrun-status'),log=$('#realrun-log');
   if(!realRun){status.textContent='尚未创建运行。';log.hidden=true;return;}
   status.className=`model-status ${realRun.status==='succeeded'?'ok':realRun.status==='failed'?'error':'muted'}`;
-  status.textContent=`真实运行 ${realRun.id} · ${realRun.status} · Worktree ${realRun.worktreePath||''}`;
+  status.textContent=`真实运行 ${realRun.id} · ${realRun.status} · 并发 ${realRun.maxParallel||2} · Worktree ${realRun.worktreePath||''}`;
   log.hidden=false;
-  log.textContent=realRun.nodes.map(node=>`[${node.status}] ${node.name}\n$ ${node.command}\nexit=${node.exitCode ?? '-'}\n${node.stdout||''}${node.stderr?`\nSTDERR:\n${node.stderr}`:''}`).join('\n\n');
+  const taskLog=(realRun.tasks||[]).map(task=>`[${task.status}] ${task.taskId} ${task.title}`).join('\n');
+  log.textContent=`${taskLog?`任务验证状态:\n${taskLog}\n\n`:''}${realRun.nodes.map(node=>`[${node.status}] ${node.name}${node.taskIds?.length?` · ${node.taskIds.join('/')}`:''}\n$ ${node.command}\nexit=${node.exitCode ?? '-'}\n${node.stdout||''}${node.stderr?`\nSTDERR:\n${node.stderr}`:''}`).join('\n\n')}`;
   $('#start-realrun').disabled=!['ready','paused'].includes(realRun.status);
   $('#pause-realrun').disabled=realRun.status!=='running';
   $('#resume-realrun').disabled=realRun.status!=='paused';
@@ -1387,16 +1590,18 @@ async function openRealRunDialog(){
   const prefs=JSON.parse(localStorage.getItem('se-workflow-realrun-prefs-v1')||'{}');
   $('#workspace-path').value=prefs.path||$('#workspace-path').value||'';
   $('#workspace-base-ref').value=prefs.baseRef||'HEAD';
+  $('#workspace-template').value=prefs.template||'web';
+  $('#workspace-parallel').value=String(prefs.maxParallel||2);
   $('#workspace-test').value=prefs.test||'npm test';
   $('#workspace-lint').value=prefs.lint||'';
   $('#workspace-build').value=prefs.build||'';
   $('#realrun-dialog').showModal();await loadWorkspaces();
 }
 async function saveWorkspace(){
-  const body={name:$('#workspace-name').value.trim(),rootPath:$('#workspace-path').value.trim(),baseRef:$('#workspace-base-ref').value.trim(),testCommand:$('#workspace-test').value.trim(),lintCommand:$('#workspace-lint').value.trim(),buildCommand:$('#workspace-build').value.trim()};
+  const body={name:$('#workspace-name').value.trim(),rootPath:$('#workspace-path').value.trim(),baseRef:$('#workspace-base-ref').value.trim(),workflowTemplate:$('#workspace-template').value,maxParallel:Number($('#workspace-parallel').value),testCommand:$('#workspace-test').value.trim(),lintCommand:$('#workspace-lint').value.trim(),buildCommand:$('#workspace-build').value.trim()};
   try{
     const created=await requestJson('/api/workspaces',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    localStorage.setItem('se-workflow-realrun-prefs-v1',JSON.stringify({path:body.rootPath,baseRef:body.baseRef,test:body.testCommand,lint:body.lintCommand,build:body.buildCommand}));
+    localStorage.setItem('se-workflow-realrun-prefs-v1',JSON.stringify({path:body.rootPath,baseRef:body.baseRef,template:body.workflowTemplate,test:body.testCommand,lint:body.lintCommand,build:body.buildCommand}));
     await loadWorkspaces();$('#workspace-select').value=created.id;$('#realrun-status').textContent=`工作区已保存：${created.name}`;notify('真实执行工作区已保存');
   }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`保存失败：${error.message}`;}
 }
@@ -1408,7 +1613,7 @@ async function createRealRun(){
     $('#realrun-status').className='model-status muted';$('#realrun-status').textContent='正在保存设计并创建隔离 Worktree…';
     const design=await requestJson('/api/designs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:plan.title,revision:plan.designRevision,spec:plan.spec,plan,schedule:planning})});
     await requestJson(`/api/designs/${design.id}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    realRun=await requestJson('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({designId:design.id,workspaceId})});
+    realRun=await requestJson('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({designId:design.id,workspaceId,workflowTemplate:$('#workspace-template').value,maxParallel:Number($('#workspace-parallel').value)})});
     subscribeRealRun(realRun.id);renderRealRun();notify('真实运行已创建，可以开始执行');
   }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`创建失败：${error.message}`;}
 }
@@ -1453,8 +1658,22 @@ $('#start-demo').addEventListener('click',()=>$('#help-dialog').close());
 document.addEventListener('click',event=>{
   const modeButton=event.target.closest('[data-mode]');
   if(modeButton){mode=modeButton.dataset.mode;view=mode==='design'?'gates':'timeline';renderResult();save();return;}
+  const obsRun=event.target.closest('[data-obs-run]');
+  if(obsRun){obsCategory='';obsReplayIndex=0;loadObservabilityRun(obsRun.dataset.obsRun);return;}
+  const obsCategoryButton=event.target.closest('[data-obs-category]');
+  if(obsCategoryButton){obsCategory=obsCategoryButton.dataset.obsCategory;obsReplayIndex=0;renderResult();return;}
+  const obsStepButton=event.target.closest('[data-obs-step]');
+  if(obsStepButton){obsStep(Number(obsStepButton.dataset.obsStep));return;}
+  if(event.target.closest('[data-obs-play]')){toggleObsReplay();return;}
+  const obsFrame=event.target.closest('[data-obs-frame]');
+  if(obsFrame){obsReplayIndex=Number(obsFrame.dataset.obsFrame);renderResult();return;}
+  if(event.target.closest('[data-obs-refresh]')){loadObservability();return;}
+  const obsAction=event.target.closest('[data-obs-action]');
+  if(obsAction){obsRunAction(obsAction.dataset.runId,obsAction.dataset.obsAction);return;}
+  const obsRetryButton=event.target.closest('[data-obs-retry]');
+  if(obsRetryButton){obsRetry(obsSelectedRunId,obsRetryButton.dataset.obsRetry);return;}
   const tab=event.target.closest('[data-view],[data-nav]');
-  if(tab){view=tab.dataset.view||tab.dataset.nav;renderResult();save();return;}
+  if(tab){view=tab.dataset.view||tab.dataset.nav;if(view!=='observability'){obsEventSource?.close();stopObsReplay();}renderResult();if(view==='observability')loadObservability();save();return;}
   const approve=event.target.closest('[data-approve-design]');if(approve){approveDesign();return;}
   const task=event.target.closest('[data-task]');if(task){openTask(task.dataset.task);return;}
   const agentCard=event.target.closest('[data-agent]');if(agentCard){selectedAgentId=agentCard.dataset.agent;selectedTaskId='';selectedRequirementId='';renderResult();save();return;}
@@ -1468,7 +1687,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('change',event=>{
   if(event.target.id==='role-filter'){roleFilter=event.target.value;renderView();}
-  if(event.target.id==='workspace-select'){const workspace=workspaceCache.find(item=>item.id===event.target.value);if(workspace){$('#workspace-name').value=workspace.name;$('#workspace-path').value=workspace.rootPath;$('#workspace-base-ref').value=workspace.baseRef;$('#workspace-test').value=workspace.testCommand;$('#workspace-lint').value=workspace.lintCommand;$('#workspace-build').value=workspace.buildCommand;}}
+  if(event.target.id==='workspace-select'){const workspace=workspaceCache.find(item=>item.id===event.target.value);if(workspace){$('#workspace-name').value=workspace.name;$('#workspace-path').value=workspace.rootPath;$('#workspace-base-ref').value=workspace.baseRef;$('#workspace-template').value=workspace.workflowTemplate||'web';$('#workspace-parallel').value=String(workspace.maxParallel||2);$('#workspace-test').value=workspace.testCommand;$('#workspace-lint').value=workspace.lintCommand;$('#workspace-build').value=workspace.buildCommand;}}
 });
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&!$('#task-drawer').hidden){closeTask();return;}
@@ -1486,7 +1705,7 @@ try{
     plan=ensurePlanV3(saved.plan);syncAgents(plan);planning=schedule(plan.tasks,plan.config.concurrency);
     execution=saved.execution?.plan?.version===3?saved.execution:null;
     mode=saved.mode==='execution'&&execution?'execution':'design';
-    view=mode==='execution'?(['gates','agents','graph','list','timeline','trace'].includes(saved.view)?saved.view:'timeline'):(['gates','agents','graph','list','trace'].includes(saved.view)?saved.view:'gates');
+    view=mode==='execution'?(['gates','agents','graph','list','timeline','trace','observability'].includes(saved.view)?saved.view:'timeline'):(['gates','agents','graph','list','trace','observability'].includes(saved.view)?saved.view:'gates');
     selectedTaskId=saved.selectedTaskId||'';selectedRequirementId=saved.selectedRequirementId||'';selectedAgentId=saved.selectedAgentId||'';
     $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';$('#pm-mode').value=saved.pmMode||'rule';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline||fingerprint();restored=true;
   }

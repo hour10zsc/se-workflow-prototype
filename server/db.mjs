@@ -19,7 +19,7 @@ export class OrchestratorStore {
       CREATE TABLE IF NOT EXISTS workspaces (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, root_path TEXT NOT NULL, base_ref TEXT NOT NULL,
         test_command TEXT NOT NULL DEFAULT '', lint_command TEXT NOT NULL DEFAULT '', build_command TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL
+        workflow_template TEXT NOT NULL DEFAULT 'web', max_parallel INTEGER NOT NULL DEFAULT 2, created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS designs (
         id TEXT PRIMARY KEY, title TEXT NOT NULL, revision INTEGER NOT NULL, status TEXT NOT NULL,
@@ -28,22 +28,46 @@ export class OrchestratorStore {
       );
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, design_id TEXT NOT NULL, workspace_id TEXT NOT NULL, status TEXT NOT NULL,
-        base_commit TEXT, worktree_path TEXT, error TEXT, created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,
+        base_commit TEXT, worktree_path TEXT, workflow_template TEXT NOT NULL DEFAULT 'web', max_parallel INTEGER NOT NULL DEFAULT 2, error TEXT, created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT,
         FOREIGN KEY(design_id) REFERENCES designs(id), FOREIGN KEY(workspace_id) REFERENCES workspaces(id)
       );
       CREATE TABLE IF NOT EXISTS run_nodes (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL, seq INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL,
-        command TEXT NOT NULL, status TEXT NOT NULL, exit_code INTEGER, stdout TEXT NOT NULL DEFAULT '', stderr TEXT NOT NULL DEFAULT '',
-        started_at TEXT, finished_at TEXT,
+        command TEXT NOT NULL, status TEXT NOT NULL, task_ids_json TEXT NOT NULL DEFAULT '[]', node_key TEXT NOT NULL DEFAULT '', depends_on_json TEXT NOT NULL DEFAULT '[]', exit_code INTEGER,
+        stdout TEXT NOT NULL DEFAULT '', stderr TEXT NOT NULL DEFAULT '', started_at TEXT, finished_at TEXT,
+        FOREIGN KEY(run_id) REFERENCES runs(id)
+      );
+      CREATE TABLE IF NOT EXISTS run_tasks (
+        run_id TEXT NOT NULL, task_id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, role TEXT,
+        owner_agent_id TEXT, deps_json TEXT NOT NULL, requirement_ids_json TEXT NOT NULL,
+        status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY(run_id, task_id),
         FOREIGN KEY(run_id) REFERENCES runs(id)
       );
       CREATE TABLE IF NOT EXISTS audit_logs (
         id TEXT PRIMARY KEY, run_id TEXT, action TEXT NOT NULL, detail_json TEXT NOT NULL, created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS observability_events (
+        id TEXT PRIMARY KEY, run_id TEXT NOT NULL, trace_id TEXT NOT NULL, category TEXT NOT NULL, type TEXT NOT NULL,
+        node_id TEXT, actor TEXT, payload_json TEXT NOT NULL, created_at TEXT NOT NULL
+      );
       CREATE INDEX IF NOT EXISTS idx_runs_design ON runs(design_id);
       CREATE INDEX IF NOT EXISTS idx_run_nodes_run ON run_nodes(run_id, seq);
+      CREATE INDEX IF NOT EXISTS idx_run_tasks_run ON run_tasks(run_id, status);
       CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_logs(run_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_observability_run ON observability_events(run_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_observability_type ON observability_events(category, type);
     `);
+    const workspaceColumns = this.db.prepare('PRAGMA table_info(workspaces)').all().map(row => row.name);
+    if (!workspaceColumns.includes('workflow_template')) this.db.exec("ALTER TABLE workspaces ADD COLUMN workflow_template TEXT NOT NULL DEFAULT 'web'");
+    if (!workspaceColumns.includes('max_parallel')) this.db.exec("ALTER TABLE workspaces ADD COLUMN max_parallel INTEGER NOT NULL DEFAULT 2");
+    const runColumns = this.db.prepare('PRAGMA table_info(runs)').all().map(row => row.name);
+    if (!runColumns.includes('workflow_template')) this.db.exec("ALTER TABLE runs ADD COLUMN workflow_template TEXT NOT NULL DEFAULT 'web'");
+    if (!runColumns.includes('max_parallel')) this.db.exec("ALTER TABLE runs ADD COLUMN max_parallel INTEGER NOT NULL DEFAULT 2");
+    const nodeColumns = this.db.prepare('PRAGMA table_info(run_nodes)').all().map(row => row.name);
+    if (!nodeColumns.includes('task_ids_json')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN task_ids_json TEXT NOT NULL DEFAULT '[]'");
+    if (!nodeColumns.includes('node_key')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN node_key TEXT NOT NULL DEFAULT ''");
+    if (!nodeColumns.includes('depends_on_json')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN depends_on_json TEXT NOT NULL DEFAULT '[]'");
   }
 
   close() { this.db.close(); }
@@ -56,17 +80,18 @@ export class OrchestratorStore {
       id: randomUUID(), name, rootPath: path.resolve(rootInput),
       baseRef: String(input.baseRef || 'HEAD').trim() || 'HEAD',
       testCommand: String(input.testCommand || '').trim(), lintCommand: String(input.lintCommand || '').trim(),
-      buildCommand: String(input.buildCommand || '').trim(), createdAt: now(),
+      buildCommand: String(input.buildCommand || '').trim(), workflowTemplate: String(input.workflowTemplate || 'web').trim(),
+      maxParallel: Math.max(1,Math.min(8,Number(input.maxParallel)||2)), createdAt: now(),
     };
-    this.db.prepare(`INSERT INTO workspaces(id,name,root_path,base_ref,test_command,lint_command,build_command,created_at)
-      VALUES (?,?,?,?,?,?,?,?)`).run(item.id,item.name,item.rootPath,item.baseRef,item.testCommand,item.lintCommand,item.buildCommand,item.createdAt);
+    this.db.prepare(`INSERT INTO workspaces(id,name,root_path,base_ref,test_command,lint_command,build_command,workflow_template,max_parallel,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?)`).run(item.id,item.name,item.rootPath,item.baseRef,item.testCommand,item.lintCommand,item.buildCommand,item.workflowTemplate,item.maxParallel,item.createdAt);
     return item;
   }
 
   listWorkspaces() {
     return this.db.prepare('SELECT * FROM workspaces ORDER BY created_at DESC').all().map(row => ({
       id: row.id, name: row.name, rootPath: row.root_path, baseRef: row.base_ref,
-      testCommand: row.test_command, lintCommand: row.lint_command, buildCommand: row.build_command, createdAt: row.created_at,
+      testCommand: row.test_command, lintCommand: row.lint_command, buildCommand: row.build_command, workflowTemplate: row.workflow_template, maxParallel: row.max_parallel, createdAt: row.created_at,
     }));
   }
 
@@ -74,7 +99,7 @@ export class OrchestratorStore {
     const row = this.db.prepare('SELECT * FROM workspaces WHERE id=?').get(id);
     if (!row) return null;
     return { id: row.id, name: row.name, rootPath: row.root_path, baseRef: row.base_ref,
-      testCommand: row.test_command, lintCommand: row.lint_command, buildCommand: row.build_command, createdAt: row.created_at };
+      testCommand: row.test_command, lintCommand: row.lint_command, buildCommand: row.build_command, workflowTemplate: row.workflow_template, maxParallel: row.max_parallel, createdAt: row.created_at };
   }
 
   createDesign(input) {
@@ -105,14 +130,43 @@ export class OrchestratorStore {
     return { ...design, status:'approved', approvedAt };
   }
 
-  createRun({ id = randomUUID(), designId, workspaceId, baseCommit, worktreePath, nodes }) {
+  createRun({ id = randomUUID(), designId, workspaceId, baseCommit, worktreePath, workflowTemplate = 'web', maxParallel = 2, nodes, tasks = [] }) {
     const createdAt = now();
-    this.db.prepare(`INSERT INTO runs(id,design_id,workspace_id,status,base_commit,worktree_path,created_at)
-      VALUES (?,?,?,?,?,?,?)`).run(id,designId,workspaceId,'ready',baseCommit,worktreePath,createdAt);
-    const insertNode = this.db.prepare(`INSERT INTO run_nodes(id,run_id,seq,name,kind,command,status)
-      VALUES (?,?,?,?,?,?,'pending')`);
-    for (let i=0;i<nodes.length;i++) insertNode.run(randomUUID(),id,i,nodes[i].name,nodes[i].kind,nodes[i].command);
-    this.audit(id,'run.created',{ designId, workspaceId, baseCommit, worktreePath });
+    const uniqueTasks = [...new Map((Array.isArray(tasks) ? tasks : []).filter(task => task?.id).map(task => [task.id, task])).values()];
+    const safeNodes = Array.isArray(nodes) ? nodes : [];
+    const parallel = Math.max(1,Math.min(8,Number(maxParallel)||2));
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare(`INSERT INTO runs(id,design_id,workspace_id,status,base_commit,worktree_path,workflow_template,max_parallel,created_at)
+        VALUES (?,?,?,?,?,?,?,?,?)`).run(id,designId,workspaceId,'ready',baseCommit,worktreePath,workflowTemplate,parallel,createdAt);
+      const insertNode = this.db.prepare(`INSERT INTO run_nodes(id,run_id,seq,name,kind,command,status,task_ids_json,node_key,depends_on_json)
+        VALUES (?,?,?,?,?,?,'pending',?,?,?)`);
+      const nodeIds = new Map();
+      const orderedNodeIds = [];
+      for (let i=0;i<safeNodes.length;i++) {
+        const nodeId=randomUUID(), key=String(safeNodes[i].key || safeNodes[i].kind || `node-${i}`);
+        nodeIds.set(key,nodeId);
+        orderedNodeIds.push(nodeId);
+        insertNode.run(nodeId,id,i,safeNodes[i].name,safeNodes[i].kind,safeNodes[i].command,JSON.stringify(safeNodes[i].taskIds || []),key,'[]');
+      }
+      const updateDependencies=this.db.prepare('UPDATE run_nodes SET depends_on_json=? WHERE id=?');
+      for (let i=0;i<safeNodes.length;i++) {
+        const nodeId=orderedNodeIds[i];
+        const dependencyIds=(safeNodes[i].dependsOnKeys || []).map(key=>nodeIds.get(key)).filter(Boolean);
+        updateDependencies.run(JSON.stringify(dependencyIds),nodeId);
+      }
+      const insertTask = this.db.prepare(`INSERT INTO run_tasks(run_id,task_id,title,kind,role,owner_agent_id,deps_json,requirement_ids_json,status,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,'pending',?,?)`);
+      for (const task of uniqueTasks) {
+        insertTask.run(id,String(task.id),String(task.title || task.id),String(task.kind || 'task'),String(task.role || ''),
+          task.ownerAgentId || null,JSON.stringify(task.deps || []),JSON.stringify(task.requirementIds || []),createdAt,createdAt);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    this.audit(id,'run.created',{ designId, workspaceId, baseCommit, worktreePath, taskCount:uniqueTasks.length, maxParallel:parallel });
     return this.getRun(id);
   }
 
@@ -122,11 +176,18 @@ export class OrchestratorStore {
     if (!run) return null;
     const nodes = this.db.prepare('SELECT * FROM run_nodes WHERE run_id=? ORDER BY seq').all(id).map(row => ({
       id:row.id, runId:row.run_id, seq:row.seq, name:row.name, kind:row.kind, command:row.command,
-      status:row.status, exitCode:row.exit_code, stdout:row.stdout, stderr:row.stderr, startedAt:row.started_at, finishedAt:row.finished_at,
+      status:row.status, taskIds:parseJson(row.task_ids_json,[]), key:row.node_key, dependsOn:parseJson(row.depends_on_json,[]),
+      exitCode:row.exit_code, stdout:row.stdout, stderr:row.stderr,
+      startedAt:row.started_at, finishedAt:row.finished_at,
+    }));
+    const tasks = this.db.prepare('SELECT * FROM run_tasks WHERE run_id=? ORDER BY task_id').all(id).map(row => ({
+      runId:row.run_id, taskId:row.task_id, title:row.title, kind:row.kind, role:row.role,
+      ownerAgentId:row.owner_agent_id, deps:parseJson(row.deps_json,[]), requirementIds:parseJson(row.requirement_ids_json,[]),
+      status:row.status, createdAt:row.created_at, updatedAt:row.updated_at,
     }));
     return { id:run.id, designId:run.design_id, workspaceId:run.workspace_id, workspaceName:run.workspace_name,
-      designTitle:run.design_title, status:run.status, baseCommit:run.base_commit, worktreePath:run.worktree_path,
-      error:run.error, createdAt:run.created_at, startedAt:run.started_at, finishedAt:run.finished_at, nodes };
+      designTitle:run.design_title, status:run.status, baseCommit:run.base_commit, worktreePath:run.worktree_path, workflowTemplate:run.workflow_template,
+      maxParallel:run.max_parallel, error:run.error, createdAt:run.created_at, startedAt:run.started_at, finishedAt:run.finished_at, nodes, tasks };
   }
 
   setRunStatus(id, status, patch = {}) {
@@ -150,8 +211,54 @@ export class OrchestratorStore {
     const finishedAt = patch.finishedAt ?? node.finished_at;
     this.db.prepare('UPDATE run_nodes SET status=?,exit_code=?,stdout=?,stderr=?,started_at=?,finished_at=? WHERE id=?')
       .run(status,exitCode,stdout,stderr,startedAt,finishedAt,nodeId);
+    this.refreshTaskStatuses(runId);
     this.audit(runId,'node.status',{ nodeId, name:node.name, status, exitCode });
     return this.getRun(runId);
+  }
+
+  retryNode(runId, nodeId) {
+    const run = this.getRun(runId);
+    if (!run) throw new Error('运行不存在');
+    if (run.status !== 'failed') throw new Error('只有失败运行可以重试');
+    const node = run.nodes.find(item => item.id === nodeId);
+    if (!node) throw new Error('节点不存在');
+    if (node.status !== 'failed') throw new Error('只有失败节点可以重试');
+    this.db.prepare(`UPDATE run_nodes SET status='pending', exit_code=NULL, stdout='', stderr='', started_at=NULL, finished_at=NULL WHERE id=?`).run(nodeId);
+    this.db.prepare(`UPDATE runs SET status='ready', error=NULL, finished_at=NULL WHERE id=?`).run(runId);
+    this.refreshTaskStatuses(runId);
+    this.audit(runId,'node.retry',{ nodeId, name:node.name });
+    return this.getRun(runId);
+  }
+
+  refreshTaskStatuses(runId) {
+    const run = this.getRun(runId);
+    if (!run?.tasks?.length) return;
+    const update = this.db.prepare('UPDATE run_tasks SET status=?,updated_at=? WHERE run_id=? AND task_id=?');
+    for (const task of run.tasks) {
+      const linked = run.nodes.filter(node => node.taskIds.includes(task.taskId));
+      let status = 'pending';
+      if (linked.some(node => node.status === 'failed')) status = 'blocked';
+      else if (linked.length && linked.every(node => node.status === 'succeeded')) status = 'verified';
+      else if (linked.some(node => node.status === 'running')) status = 'running';
+      else if (linked.some(node => node.status === 'succeeded')) status = 'checking';
+      if (status !== task.status) update.run(status,now(),runId,task.taskId);
+    }
+  }
+
+  recoverInterruptedRuns() {
+    const rows = this.db.prepare("SELECT id FROM runs WHERE status='running' ORDER BY created_at").all();
+    const recovered = [];
+    for (const row of rows) {
+      const stamp = now();
+      const message = '服务重启：在途节点已标记失败，运行已暂停，可从界面继续或重试。';
+      this.db.prepare("UPDATE run_nodes SET status='failed',exit_code=-1,stderr=CASE WHEN stderr='' THEN ? ELSE stderr || CHAR(10) || ? END,finished_at=? WHERE run_id=? AND status='running'")
+        .run(message,message,stamp,row.id);
+      this.db.prepare("UPDATE runs SET status='paused',error=?,finished_at=NULL WHERE id=?").run(message,row.id);
+      this.refreshTaskStatuses(row.id);
+      this.audit(row.id,'run.recovered',{ message });
+      recovered.push({ id:row.id, status:'paused' });
+    }
+    return recovered;
   }
 
   audit(runId, action, detail) {
@@ -166,6 +273,43 @@ export class OrchestratorStore {
       ? this.db.prepare('SELECT * FROM audit_logs WHERE run_id=? ORDER BY created_at').all(runId)
       : this.db.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100').all();
     return rows.map(row => ({ id:row.id, runId:row.run_id, action:row.action, detail:parseJson(row.detail_json,{}), createdAt:row.created_at }));
+  }
+
+  recordObservation(input) {
+    const item = {
+      id: randomUUID(), runId: input.runId, traceId: input.traceId || input.runId,
+      category: input.category || 'runtime', type: input.type,
+      nodeId: input.nodeId || null, actor: input.actor || 'system',
+      payload: input.payload || {}, createdAt: input.createdAt || now(),
+    };
+    this.db.prepare(`INSERT INTO observability_events(id,run_id,trace_id,category,type,node_id,actor,payload_json,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?)`).run(item.id,item.runId,item.traceId,item.category,item.type,item.nodeId,item.actor,JSON.stringify(item.payload),item.createdAt);
+    return item;
+  }
+
+  listObservations({ runId = null, category = '', type = '', limit = 500 } = {}) {
+    const where = [], params = [];
+    if (runId) { where.push('run_id=?'); params.push(runId); }
+    if (category) { where.push('category=?'); params.push(category); }
+    if (type) { where.push('type=?'); params.push(type); }
+    const sql = `SELECT * FROM observability_events ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at ASC LIMIT ?`;
+    params.push(Math.max(1, Math.min(5000, Number(limit) || 500)));
+    return this.db.prepare(sql).all(...params).map(row => ({
+      id: row.id, runId: row.run_id, traceId: row.trace_id, category: row.category, type: row.type,
+      nodeId: row.node_id, actor: row.actor, payload: parseJson(row.payload_json,{}), createdAt: row.created_at,
+    }));
+  }
+
+  listRuns(limit = 50) {
+    return this.db.prepare(`SELECT r.*, d.title AS design_title, w.name AS workspace_name,
+      (SELECT COUNT(*) FROM observability_events e WHERE e.run_id=r.id) AS event_count
+      FROM runs r JOIN designs d ON d.id=r.design_id JOIN workspaces w ON w.id=r.workspace_id
+      ORDER BY r.created_at DESC LIMIT ?`).all(Math.max(1, Math.min(200, Number(limit) || 50))).map(row => ({
+        id:row.id, designId:row.design_id, workspaceId:row.workspace_id, workspaceName:row.workspace_name,
+        designTitle:row.design_title, status:row.status, workflowTemplate:row.workflow_template,
+        createdAt:row.created_at, startedAt:row.started_at, finishedAt:row.finished_at,
+        error:row.error, eventCount:row.event_count,
+      }));
   }
 }
 

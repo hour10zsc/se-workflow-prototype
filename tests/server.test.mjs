@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import { OrchestratorStore } from '../server/db.mjs';
-import { validateCommand, createIsolatedWorktree } from '../server/runner.mjs';
+import { validateCommand, createIsolatedWorktree, runCommand } from '../server/runner.mjs';
 
 function gitEnv() {
   const env = { ...process.env };
@@ -77,11 +77,11 @@ async function apiFixture(t) {
   const design = store.createDesign({title:'API fixture',plan:{tasks:[]}});
   store.approveDesign(design.id);
   const makeRun = () => store.createRun({
-    designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:workspacePath,
+    designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:workspacePath,maxParallel:1,
     nodes:[{name:'Slow test',kind:'tool',command:'node --test slow.test.mjs'},{name:'Syntax check',kind:'tool',command:'node --check slow.test.mjs'}],
   });
   const run=makeRun(),readyRun=makeRun();
-  const request = (route,body,headers={}) => new Promise((resolve,reject) => {
+  const requestRaw = (route,body,headers={}) => new Promise((resolve,reject) => {
     const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);
     req.url=route;req.method=body===undefined?'GET':'POST';
     req.headers={host:'127.0.0.1:4173',...(body===undefined?{}:{'content-type':'application/json'})};
@@ -91,9 +91,13 @@ async function apiFixture(t) {
     res.statusCode=200;
     res.writeHead=(status,responseHeaders)=>{res.statusCode=status;res.headers=responseHeaders;return res;};
     res.on('error',reject);
-    res.on('finish',()=>{try{resolve({status:res.statusCode,data:JSON.parse(Buffer.concat(chunks).toString())});}catch(error){reject(error);}});
+    res.on('finish',()=>resolve({status:res.statusCode,headers:res.headers,text:Buffer.concat(chunks).toString()}));
     server.emit('request',req,res);
   });
+  const request = async (route,body,headers={}) => {
+    const result=await requestRaw(route,body,headers);
+    return {status:result.status,headers:result.headers,data:JSON.parse(result.text)};
+  };
   const wait = async predicate => {
     const deadline=Date.now()+5000;
     do{if(await predicate())return;await new Promise(resolve=>setTimeout(resolve,30));}while(Date.now()<deadline);
@@ -104,7 +108,7 @@ async function apiFixture(t) {
     await wait(()=>!['running','paused'].includes(store.getRun(run.id).status));
     store.close();
   });
-  return {request,wait,run,readyRun};
+  return {request,requestRaw,wait,run,readyRun,workspace,design,store};
 }
 
 test('API rejects cross-origin writes, simple-form writes and foreign Host headers', async t => {
@@ -164,4 +168,105 @@ test('classroom2 API persists validated PM plans and refuses invalid proposals',
     assert.ok(rejected.data.issues.length);
     assert.equal((await request('/api/audit')).data.filter(e=>e.action==='plan.generated').length,before);
   }finally{globalThis.fetch=previous;}
+});
+
+
+test('homework 3 API exposes templates, event replay, metrics and classroom1 entry', async t => {
+  const {request,requestRaw,run}=await apiFixture(t);
+  const templates=await request('/api/workflow-templates');
+  assert.equal(templates.status,200);
+  assert.deepEqual(templates.data.map(item=>item.id),['web','cli','data','bugfix','custom']);
+
+  const ingested=await request('/api/observability/ingest',{runId:run.id,events:[
+    {type:'requirements.completed',category:'requirements',actor:'classroom1',payload:{requirements:4,gates:[{id:'G1',passed:true},{id:'G2',passed:true}]}},
+    {type:'workflow.created',actor:'system',payload:{workflowTemplate:'cli',run}},
+  ]});
+  assert.equal(ingested.status,201);
+  assert.equal(ingested.data.recorded.length,2);
+
+  const replay=await request('/api/observability/runs/'+run.id+'/replay');
+  assert.equal(replay.status,200);
+  assert.equal(replay.data.frames.length,2);
+  assert.equal(replay.data.frames[0].type,'requirements.completed');
+
+  const metrics=await request('/api/observability/metrics');
+  assert.equal(metrics.status,200);
+  assert.ok(metrics.data.totalEvents>=2);
+
+  const page=await requestRaw('/classroom1/offline.html');
+  assert.equal(page.status,200);
+  assert.match(page.text,/课堂作业/);
+  assert.equal((await requestRaw('/classroom1/%2e%2e%2fserver.mjs')).status,403);
+});
+
+
+test('verification subprocess receives a safe environment allowlist', async () => {
+  const root=mkdtempSync(path.join(tmpdir(),'orch-env-test-'));
+  writeFileSync(path.join(root,'env.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('secret environment is removed',()=>{assert.equal(process.env.HOMEWORK3_SECRET,undefined);assert.equal(process.env.OPENAI_API_KEY,undefined);assert.ok(process.env.PATH);});\n");
+  process.env.HOMEWORK3_SECRET='must-not-leak';
+  process.env.OPENAI_API_KEY='must-not-leak';
+  try {
+    const result=await runCommand('node --test env.test.mjs',root,30000);
+    assert.equal(result.exitCode,0,result.stderr||result.stdout);
+  } finally {
+    delete process.env.HOMEWORK3_SECRET;
+    delete process.env.OPENAI_API_KEY;
+  }
+});
+
+
+test('API run creation maps design tasks to verification nodes', async t => {
+  const {request,store}=await apiFixture(t);
+  const root=mkdtempSync(path.join(tmpdir(),'orch-task-run-'));
+  git(['init','-b','main'],root);
+  git(['config','user.name','Task Fixture'],root);
+  git(['config','user.email','task@example.invalid'],root);
+  writeFileSync(path.join(root,'package.json'),'{"name":"task-fixture","private":true}\n','utf8');
+  git(['add','.'],root);
+  git(['commit','-m','base'],root);
+  const workspace=store.createWorkspace({name:'Task-linked workspace',rootPath:root,workflowTemplate:'cli',testCommand:'node --check package.json',buildCommand:'node --check package.json'});
+  const tasks=[
+    {id:'T01',title:'设计契约',kind:'design',role:'架构师',deps:[],requirementIds:['R01']},
+    {id:'T05',title:'集成验证',kind:'qa',role:'测试',deps:['T01'],requirementIds:['R01']},
+    {id:'T06',title:'交付说明',kind:'release',role:'项目经理',deps:['T05'],requirementIds:['R01']},
+  ];
+  const design=store.createDesign({title:'Task-linked design',spec:{},plan:{tasks},schedule:{}});
+  store.approveDesign(design.id);
+  const created=await request('/api/runs',{designId:design.id,workspaceId:workspace.id,workflowTemplate:'cli'});
+  assert.equal(created.status,201);
+  assert.equal(created.data.tasks.length,3);
+  assert.deepEqual(created.data.nodes.map(node=>node.kind),['diff','test','build']);
+  assert.ok(created.data.nodes.every(node=>node.taskIds.length>0));
+  assert.equal(created.data.tasks.every(task=>task.status==='pending'),true);
+});
+
+
+test('DAG executor starts independent ready nodes concurrently and waits for dependencies', async t => {
+  const {request,store,wait}=await apiFixture(t);
+  const root=mkdtempSync(path.join(tmpdir(),'orch-dag-'));
+  writeFileSync(path.join(root,'a.test.mjs'), "import test from 'node:test';\ntest('a',async()=>{await new Promise(r=>setTimeout(r,450));});\n");
+  writeFileSync(path.join(root,'b.test.mjs'), "import test from 'node:test';\ntest('b',async()=>{await new Promise(r=>setTimeout(r,450));});\n");
+  writeFileSync(path.join(root,'c.test.mjs'), "import test from 'node:test';\ntest('c',async()=>{});\n");
+  const workspace=store.createWorkspace({name:'DAG workspace',rootPath:root,maxParallel:2});
+  const design=store.createDesign({title:'DAG design',spec:{},plan:{tasks:[]},schedule:{}});
+  store.approveDesign(design.id);
+  const run=store.createRun({
+    designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:root,maxParallel:2,
+    nodes:[
+      {key:'a',name:'A',kind:'test',command:'node --test a.test.mjs'},
+      {key:'b',name:'B',kind:'test',command:'node --test b.test.mjs'},
+      {key:'c',name:'C',kind:'test',command:'node --test c.test.mjs',dependsOnKeys:['a','b']},
+    ],
+  });
+  assert.equal(run.maxParallel,2);
+  assert.deepEqual(run.nodes[2].dependsOn,[run.nodes[0].id,run.nodes[1].id]);
+  assert.equal((await request('/api/runs/'+run.id+'/start',{})).status,200);
+  await wait(()=>store.getRun(run.id).status==='succeeded');
+  const rows=store.db.prepare("SELECT detail_json FROM audit_logs WHERE run_id=? AND action='node.status' ORDER BY rowid").all(run.id);
+  const events=rows.map(row=>JSON.parse(row.detail_json));
+  assert.equal(events[0].status,'running');
+  assert.equal(events[1].status,'running');
+  assert.notEqual(events[0].nodeId,events[1].nodeId);
+  const completed=store.getRun(run.id);
+  assert.ok(completed.nodes.every(node=>node.status==='succeeded'));
 });

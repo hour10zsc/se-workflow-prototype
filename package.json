@@ -1,15 +1,17 @@
 {
   "name": "se-workflow-prototype",
-  "version": "3.7.0",
+  "version": "3.10.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node scripts/start-local.mjs",
-    "test": "node --test tests/engine.test.mjs tests/server.test.mjs tests/pm.test.mjs tests/classroom1.test.mjs tests/classroom1-ui.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/server.test.mjs tests/pm.test.mjs tests/classroom1.test.mjs tests/classroom1-ui.test.mjs tests/observability.test.mjs",
     "build:offline": "node build-offline.mjs",
     "build:classroom1": "node build-classroom1.mjs",
     "verify:classroom1": "node scripts/verify-classroom1.mjs",
-    "verify:classroom2": "node scripts/verify-classroom2.mjs"
+    "verify:classroom2": "node scripts/verify-classroom2.mjs",
+    "verify:homework3": "node scripts/verify-homework3.mjs",
+    "check": "node --check server.mjs && node --check server/db.mjs && node --check server/runner.mjs && node --check server/observability.mjs && node --check server/workflows.mjs && node --check dist/app.mjs && node --check scripts/verify-homework3.mjs"
   },
   "engines": {
     "node": ">=24"

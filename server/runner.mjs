@@ -25,17 +25,27 @@ export function validateCommand(command) {
   return value;
 }
 
-function cleanEnv() {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_CONFIG_') || key === 'GIT_DIR' || key === 'GIT_WORK_TREE' || key === 'NODE_TEST_CONTEXT') delete env[key];
+const SAFE_ENV_KEYS = new Set([
+  'path','pathext','comspec','systemroot','windir','temp','tmp','home','userprofile','homedrive','homepath',
+  'appdata','localappdata','programdata','programfiles','programfiles(x86)','commonprogramfiles','commonprogramfiles(x86)',
+  'number_of_processors','processor_architecture','os','username','userdomain','lang','lc_all',
+]);
+
+export function cleanEnv() {
+  const env = {};
+  for (const [key,value] of Object.entries(process.env)) {
+    if (SAFE_ENV_KEYS.has(key.toLowerCase())) env[key] = value;
   }
+  for (const key of Object.keys(env)) {
+    if (['path','pathext'].includes(key.toLowerCase())) delete env[key];
+  }
+  const existingPath = process.env.Path || process.env.PATH || process.env.path || '';
+  env.PATH = `${path.dirname(process.execPath)};${existingPath}`;
+  env.PATHEXT = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD';
   env.GIT_CONFIG_COUNT = '0';
   env.GIT_TERMINAL_PROMPT = '0';
-  env.CI = env.CI || '1';
-  const existingPath = env.Path || env.PATH || env.path || '';
-  delete env.Path; delete env.PATH; delete env.path;
-  env.PATH = `${path.dirname(process.execPath)};${existingPath}`;
+  env.CI = '1';
+  env.NO_COLOR = '1';
   return env;
 }
 
