@@ -428,7 +428,7 @@ function renderEvaluation(){
     const c=e.secondCheckRecord;
     const sign=c?'<span class="c1-tag">'+esc(c.conclusion)+'</span> '+esc(c.reviewer)+'｜'+esc(c.evidence)+'｜'+esc(c.at)+(c.source==='人工复核'?'（人工签署）':'（示例留痕）'):'不适用';
     return '<div class="c1-row"><span class="c1-tag">'+esc(e.verdict)+'</span><b>'+esc(e.id)+' '+esc(e.agent)+'</b>｜'+esc(e.dimension)+'<br>证据：'+esc(e.evidence)+'<br>门槛：'+esc(e.threshold)+'<br>独立性：'+esc(e.independence)+'｜不确定性：'+esc(e.uncertainty)+'<br>二次核查：'+sign+(e.note?'<br>备注：'+esc(e.note):'')
-      +(c?'':'<div class="c1-form" style="padding:6px 0 0"><input id="sc-rev-'+e.id+'" placeholder="复核人"><input id="sc-ev-'+e.id+'" placeholder="复核证据"><select id="sc-con-'+e.id+'"><option>通过</option><option>退回</option></select><button class="button secondary" data-secondcheck="'+e.id+'">签署复核</button></div>')+'</div>';
+      +('<div class="c1-form" style="padding:6px 0 0"><input id="sc-rev-'+e.id+'" placeholder="复核人"><input id="sc-ev-'+e.id+'" placeholder="复核证据"><select id="sc-con-'+e.id+'"><option>通过</option><option>退回</option></select><button class="button secondary" data-secondcheck="'+e.id+'">签署 / 更新复核</button></div>')+'</div>';
   }).join('');
   const gates=(state.evaluation.hardGates||[]).map(g=>'<div class="c1-row"><span class="c1-tag">'+(g.ok?'已处理':'未处理')+'</span><b>'+esc(g.name)+'</b></div>').join('');
   return '<div class="c1-sec"><h3>四维独立评价报告</h3>'+reports+'</div>'
@@ -440,7 +440,7 @@ function renderGovernance(){
   const cards=['proposal','baseline'].map(k=>{const a=ap[k]||{};const rev=a.reviewers?Object.entries(a.reviewers).map(([key,val])=>key+' '+val).join('；'):'';return '<div class="c1-card"><span class="c1-kicker">'+(k==='proposal'?'人工方案审批（阶段 5）':'人工需求确认（阶段 7）')+'</span><h3>'+esc(a.status||'未记录')+'</h3><p>批准人：'+esc(a.approver||'未指定')+'<br>时间：'+esc(a.at||'—')+'<br>范围：'+esc(a.scope||'—')+'<br>版本：'+esc(a.version||'—')+'<br>条件：'+esc((a.conditions||[]).join('；')||'无')+(rev?'<br>四角色：'+esc(rev):'')+'</p></div>';}).join('');
   const crs=(state.changeRequests||[]).map(c=>'<div class="c1-row"><span class="c1-tag">'+esc(c.status)+'</span><b>'+esc(c.id)+' → '+esc(c.requirementId)+'</b><br>原因：'+esc(c.reason)+'<br>影响：'+esc(c.impact)+'<br>路由：'+esc(c.route)+'｜时间：'+esc(c.at)+'</div>').join('');
   const conds=(state.approvals.proposal.conditions||[]);
-  const condView=conds.length?conds.map(c=>{const rel=(state.conditionReleases||[]).find(x=>x.condition===c&&x.status==='已放行');return '<div class="c1-row"><span class="c1-tag">'+(rel?'已放行':'待放行')+'</span><b>'+esc(c)+'</b>'+(rel?'<br>批准人：'+esc(rel.approver)+'｜证据：'+esc(rel.evidence)+'｜'+esc(rel.at):'<div class="c1-form" style="padding:6px 0 0"><input id="cr-by" placeholder="批准人"><input id="cr-ev" placeholder="放行验证证据"><button class="button secondary" data-condition="'+esc(c)+'">放行条件</button></div>')+'</div>';}).join(''):'<div class="c1-row">无附加条件</div>';
+  const condView=conds.length?conds.map((c,i)=>{const rel=(state.conditionReleases||[]).find(x=>x.condition===c&&x.status==='已放行');return '<div class="c1-row"><span class="c1-tag">'+(rel?'已放行':'待放行')+'</span><b>'+esc(c)+'</b>'+(rel?'<br>批准人：'+esc(rel.approver)+'｜证据：'+esc(rel.evidence)+'｜'+esc(rel.at):'<div class="c1-form" style="padding:6px 0 0"><input id="cr-by-'+i+'" placeholder="批准人"><input id="cr-ev-'+i+'" placeholder="放行验证证据"><button class="button secondary" data-condition-index="'+i+'" data-condition="'+esc(c)+'">放行条件</button></div>')+'</div>';}).join(''):'<div class="c1-row">无附加条件</div>';
   const rulings=(state.decisions||[]).map(d=>'<div class="c1-row"><span class="c1-tag">'+esc(d.id)+'</span><b>'+esc(d.targetId)+'</b>：'+esc(d.ruling)+'<br>裁决人：'+esc(d.decider)+'｜依据：'+esc(d.basis)+'｜'+esc(d.at)+'</div>').join('');
   const changes=(state.stateChanges||[]).slice(-10).reverse().map(c=>'<div class="c1-row"><b>'+esc(c.item)+'</b>：'+esc(c.from)+' → '+esc(c.to)+'<br>操作者：'+esc(c.actor)+'｜原因：'+esc(c.reason)+'｜版本：'+esc(c.version)+'｜'+esc(c.at)+'</div>').join('');
   return '<div class="c1-grid">'+cards+'</div>'
@@ -480,12 +480,8 @@ function renderControl(){
     +'<div class="c1-note">三条回路会真实退回阶段并更新制品状态；异常必须走完闭环——关闭时强制填写验证证据，未关闭异常会计入「未解决冲突数」并阻止交接质量门通过。</div>';
 }
 function bindView(){
-  const specText=()=>toDesignSpec(state);
-  const copy=$('#copy-spec'); if(copy)copy.onclick=()=>{navigator.clipboard.writeText(specText()).then(()=>toast('设计规格已复制，可粘贴到作业 2 的规格编辑器'));};
-  const dl=$('#download-spec'); if(dl)dl.onclick=()=>{
-    const blob=new Blob([specText()],{type:'text/markdown;charset=utf-8'}), a=document.createElement('a');
-    a.href=URL.createObjectURL(blob); a.download=state.title+'-设计规格.md'; a.click(); URL.revokeObjectURL(a.href);
-  };
+  const copy=$('#copy-spec'); if(copy)copy.onclick=()=>exportSpec('copy');
+  const dl=$('#download-spec'); if(dl)dl.onclick=()=>exportSpec();
   const persist=()=>localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state}));
   const done=(r)=>{state=r.state;render();persist();toast(r.message);};
   const reviewBtn=$('#review-consensus'); if(reviewBtn)reviewBtn.onclick=()=>done(reviewConsensus(state,{tech:$('#review-tech').value.trim(),po:$('#review-po').value.trim()}));
@@ -502,7 +498,7 @@ function bindView(){
   document.querySelectorAll('[data-loop]').forEach(b=>b.onclick=()=>done(triggerLoop(state,{loopId:b.dataset.loop,reason:$('#loop-reason').value.trim()})));
   document.querySelectorAll('[data-loop-satisfy]').forEach(b=>b.onclick=()=>done(satisfyLoopExit(state,{loopId:b.dataset.loopSatisfy,evidence:$('#ls-ev-'+b.dataset.loopSatisfy).value.trim(),approver:$('#ls-by-'+b.dataset.loopSatisfy).value.trim()})));
   document.querySelectorAll('[data-secondcheck]').forEach(b=>b.onclick=()=>done(performSecondCheck(state,{reportId:b.dataset.secondcheck,reviewer:$('#sc-rev-'+b.dataset.secondcheck).value.trim(),conclusion:$('#sc-con-'+b.dataset.secondcheck).value,evidence:$('#sc-ev-'+b.dataset.secondcheck).value.trim()})));
-  document.querySelectorAll('[data-condition]').forEach(b=>b.onclick=()=>done(releaseCondition(state,{condition:b.dataset.condition,approver:$('#cr-by').value.trim(),evidence:$('#cr-ev').value.trim()})));
+  document.querySelectorAll('[data-condition]').forEach(b=>b.onclick=()=>done(releaseCondition(state,{condition:b.dataset.condition,approver:$('#cr-by-'+b.dataset.conditionIndex).value.trim(),evidence:$('#cr-ev-'+b.dataset.conditionIndex).value.trim()})));
   const rulingBtn=$('#record-ruling'); if(rulingBtn)rulingBtn.onclick=()=>done(recordRuling(state,{targetType:'issue',targetId:$('#ruling-target').value.trim(),decider:$('#ruling-by').value.trim(),ruling:$('#ruling-text').value.trim(),basis:$('#ruling-basis').value.trim()}));
   // 回放：拖动/播放只更新回放卡片，不重绘整页，避免打断播放。
   const range=$('#replay-range');
@@ -601,8 +597,20 @@ $('#anomaly-demo-button').onclick=()=>{
 };
 $('#reset-button').onclick=()=>{ if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';} fillInput({...SAMPLE_IDEAS.campus,sample:'campus'}); generate(); };
 const download=(text,name,mime)=>{const blob=new Blob([text],{type:(mime||'text/markdown')+';charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);};
-$('#export-spec').onclick=()=>{ if(!state)return toast('请先生成案例'); download(toDesignSpec(state),state.title+'-设计规格.md'); toast('已导出；可直接导入课堂作业 2'); };
-$('#handoff-button').onclick=()=>{ if(!state)return toast('请先生成案例'); download(toDesignSpec(state),state.title+'-设计规格.md'); toast('已下载设计规格，打开 ../dist/index.html 导入即可接力作业 2'); };
+function exportSpec(action='download'){
+  if(!state)return toast('请先生成案例');
+  let text;
+  try { text=toDesignSpec(state,{handoff:true}); } catch(e) { toast(e.message); return; }
+  if(action==='copy'){
+    if(!navigator.clipboard?.writeText)return toast('当前浏览器不支持复制，请下载 Markdown');
+    navigator.clipboard.writeText(text).then(()=>toast('已复制确认后的规格，可导入作业 2')).catch(()=>toast('复制失败，请下载 Markdown'));
+    return;
+  }
+  download(text,state.title+'-设计规格.md');
+  toast('已导出确认后的设计规格，可导入课堂作业 2');
+}
+$('#export-spec').onclick=()=>exportSpec();
+$('#handoff-button').onclick=()=>exportSpec();
 try{
   const saved=JSON.parse(localStorage.getItem(STORE)||'null');
   if(saved?.state?.idea){ fillInput(saved.cfg||saved.state.idea); state=saved.state; selectedStage=state.stage; }

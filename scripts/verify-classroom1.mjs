@@ -26,7 +26,7 @@ for (const sample of ['campus', 'cli']) {
   const finalGates = allGates(state);
   if (!finalGates.every(g => g.passed)) throw new Error(sample + ' 阶段门未通过：' + finalGates.filter(g => !g.passed).map(g => g.id).join(','));
 
-  const specText = toDesignSpec(state);
+  const specText = toDesignSpec(state, { handoff: true });
   if (!specText.includes('设计版本') || !specText.includes('需求基线')) throw new Error(sample + ' 规格缺少版本或基线');
 
   // 真正的交接验证：作业 1 的产出必须能被作业 2 的解析器消费。

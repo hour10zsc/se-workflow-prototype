@@ -491,3 +491,73 @@ test('回放分轨：每帧有轨道，轨道统计与事件总数一致', () =>
   assert.ok(summary.find(t => t.track === '人门与裁决').count >= 3);
   assert.ok(evidenceChain(state, 'md').includes('｜轨道 '));
 });
+
+test('退回复核和硬性否决会阻止评价与后续确认', () => {
+  let state = createCase({ sample: 'campus' });
+  for (let i = 0; i < 3; i++) {
+    if (state.stage === 'integration') state = reviewConsensus(state).state;
+    state = advance(state).state;
+  }
+  state = performSecondCheck(state, { reportId: 'EV-02', reviewer: '技术负责人', conclusion: '退回', evidence: '并发约束尚未复核' }).state;
+  assert.equal(gateReport(state, 'G2').passed, false);
+  assert.equal(advance(state).ok, false);
+  const signed = performSecondCheck(state, { reportId: 'EV-02', reviewer: '技术负责人', conclusion: '通过', evidence: '已完成并发复核' }).state;
+  assert.equal(gateReport(signed, 'G2').passed, true);
+  signed.evaluationReports[0].hardVeto = true;
+  assert.equal(gateReport(signed, 'G2').passed, false);
+});
+
+test('需求确认不能提前执行或绕过复核和回路', () => {
+  const initial = createCase({ sample: 'campus' });
+  assert.equal(confirmBaseline(initial).ok, false);
+  assert.equal(initial.approvals.baseline.status, '待确认');
+  let state = toBaseline(initial);
+  state = performSecondCheck(state, { reportId: 'EV-02', reviewer: '技术负责人', conclusion: '退回', evidence: '证据不足' }).state;
+  assert.equal(confirmBaseline(state).ok, false);
+  assert.equal(advance(state).ok, false);
+  const looped = triggerLoop(toBaseline(initial), { loopId: 'C' }).state;
+  assert.equal(confirmBaseline(looped).ok, false);
+  const finished = toBaseline(initial);
+  assert.equal(confirmBaseline(finished, { po: '', tech: '', qa: '', user: '' }).ok, false);
+});
+
+test('需求返工使基线和追踪同时失效并要求重新确认', () => {
+  let state = toBaseline(createCase({ sample: 'campus' }));
+  state = triggerLoop(state, { loopId: 'C', reason: '需求验收重新评审' }).state;
+  assert.equal(state.approvals.baseline.status, '待重新确认');
+  assert.equal(gateReport(state, 'EX').passed, false);
+  assert.ok(state.trace.every(t => t.status === '待确认'));
+  assert.ok(state.requirements.every(r => r.status === '待确认'));
+  assert.ok(Object.values(state.artifactStates.requirements).every(v => v === '待确认'));
+  state = satisfyLoopExit(state, { loopId: 'C', evidence: '已修订并复核可测性', approver: 'PO' }).state;
+  state = advance(state).state;
+  assert.equal(state.stage, 'confirmation');
+  assert.equal(advance(state).ok, false);
+  const confirmed = confirmBaseline(state);
+  assert.equal(confirmed.ok, true);
+  assert.ok(confirmed.state.trace.every(t => t.status === '已基线'));
+});
+
+test('规格交接必须通过全部门禁且草稿不冒充已确认基线', () => {
+  const initial = createCase({ sample: 'campus' });
+  assert.throws(() => toDesignSpec(initial, { handoff: true }), /交接/);
+  assert.match(toDesignSpec(initial), /需求基线：未确认/);
+  const state = toBaseline(initial);
+  assert.doesNotThrow(() => toDesignSpec(state, { handoff: true }));
+  for (const blocked of [
+    triggerLoop(state, { loopId: 'C' }).state,
+    approveProposal(state, { result: '否决', approver: 'PO' }).state,
+    logAnomaly(state, { type: 'X6', detail: '验收缺证据' }).state,
+    createCase({ sample: 'campus', type: 'poc' })
+  ]) assert.throws(() => toDesignSpec(blocked, { handoff: true }), /交接/);
+});
+
+test('同文条件在重新审批后必须重新放行', () => {
+  const condition = '并发验证通过';
+  let state = approveProposal(toBaseline(createCase({ sample: 'campus' })), { result: '附条件批准', approver: 'PO', conditions: [condition] }).state;
+  state = releaseCondition(state, { condition, approver: '技术负责人', evidence: '第一次验证通过' }).state;
+  assert.equal(gateReport(state, 'G3').passed, true);
+  state = approveProposal(state, { result: '附条件批准', approver: 'PO', conditions: [condition] }).state;
+  assert.equal(gateReport(state, 'G3').passed, false);
+  assert.equal(state.events.filter(e => e.action === 'condition.released').length, 1);
+});

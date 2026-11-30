@@ -1,6 +1,6 @@
 // 课堂作业 1（想法 → 需求）纯逻辑引擎。
 // HAMA-Loop 人机协同需求工程闭环：7 阶段、角色权限、四轮讨论协议、独立评价、
-// 两道人工关口、制品状态机、三条反馈回路、异常与交接质量门。
+// 三道人工关口、制品状态机、三条反馈回路、异常与交接质量门。
 // 不依赖 DOM / Node API：浏览器内联与 Node 测试共用同一份实现。
 // 所有结论均为规则演示产物；方案审批与需求基线必须由人确认。
 
@@ -435,10 +435,11 @@ export function gateReport(state, gateId) {
     add('每维有证据与阈值', state.evaluationReports.every(r => r.evidence && r.threshold));
     add('不确定性已标记', state.evaluationReports.every(r => Boolean(r.uncertainty)));
     add('硬性否决项已处理', state.evaluation.hardGates.every(g => g.ok));
+    add('无否决或退回复核', state.evaluationReports.every(r => !r.hardVeto && !/不通过|否决|退回/.test(r.verdict || '') && r.secondCheckRecord?.conclusion !== '退回'));
     add('评价结论可追溯', state.evaluationReports.every(r => r.id && r.verdict));
     add('二次核查已真实签署', !cfg.secondCheck || state.evaluationReports.every(r => {
       const c = r.secondCheckRecord;
-      return Boolean(c && c.reviewer && c.conclusion && c.evidence && c.at);
+      return Boolean(c && c.reviewer && c.conclusion === '通过' && c.evidence && c.at);
     }));
   } else if (gateId === 'G3') {
     add('审批结果在四种之内', APPROVAL_RESULTS.includes(state.approvals.proposal.result));
@@ -505,6 +506,9 @@ export function reviewConsensus(state, { tech, po, note } = {}) {
 export function approveProposal(state, { result = '批准', approver, conditions, risks } = {}) {
   if (!APPROVAL_RESULTS.includes(result)) return { ok: false, state, message: '审批结果必须是：' + APPROVAL_RESULTS.join(' / ') };
   const next = JSON.parse(JSON.stringify(state));
+  invalidateBaseline(next, approver || 'PO', '方案重新审批使旧需求确认失效');
+  // 放行只适用于当前审批，历史证据保留在事件中。
+  next.conditionReleases = [];
   next.approvals.proposal = {
     status: result, result, approver: approver || next.idea.owner, at: stamp(next.events.length + 1),
     scope: next.artifacts.goals, conditions: conditions || [], version: next.proposal.version,
@@ -519,10 +523,16 @@ export function approveProposal(state, { result = '批准', approver, conditions
 // 阶段 7：需求确认。四角色确认齐备才形成基线，AI 生成 PRD 不自动生效。
 export function confirmBaseline(state, { approver, po, tech, qa, user, conditions } = {}) {
   if (!state || state.type === 'poc') return { ok: false, message: 'POC 不建立需求基线。', state };
+  if (state.stage !== 'confirmation') return { ok: false, state, message: '只能在需求确认阶段冻结基线，不能提前确认。' };
+  if ((state.pendingLoops || []).some(p => !p.satisfied)) return { ok: false, state, message: '回路结束条件未确认，不得冻结需求基线。' };
+  const failed = allGates(state).filter(g => g.id !== 'EX' && !g.passed);
+  if (failed.length) return { ok: false, state, message: '确认前门禁未通过：' + failed.map(g => g.id).join('、') };
   const reviewers = {
-    po: po || approver || state.approvals.proposal.approver || state.idea.owner,
-    tech: tech || '技术负责人', qa: qa || '测试负责人', user: user || '用户代表'
+    po: po ?? approver ?? state.approvals.proposal.approver ?? state.idea.owner,
+    tech: tech ?? '技术负责人', qa: qa ?? '测试负责人', user: user ?? '用户代表'
   };
+  for (const role of Object.keys(reviewers)) reviewers[role] = String(reviewers[role] ?? '').trim();
+  if (Object.values(reviewers).some(v => !v)) return { ok: false, state, message: '四角色确认人不能为空。' };
   const next = JSON.parse(JSON.stringify(state));
   next.approvals.baseline = {
     status: 'Confirmed', approver: approver || reviewers.po,
@@ -530,10 +540,12 @@ export function confirmBaseline(state, { approver, po, tech, qa, user, condition
     conditions: conditions || next.decision.conditions, version: next.designVersion, reviewers
   };
   next.trace.forEach(t => { t.status = '已基线'; });
-  next.requirements.forEach(r => { r.status = '已基线'; change(next, 'Requirement:' + r.id, '待确认', '已基线', approver || reviewers.po, '需求基线确认', next.designVersion); });
+  next.requirements.forEach(r => { r.status = '已基线'; next.artifactStates.requirements[r.id] = '已基线'; change(next, 'Requirement:' + r.id, '待确认', '已基线', approver || reviewers.po, '需求基线确认', next.designVersion); });
   change(next, 'Proposal', 'Approved', 'Approved', reviewers.po, '需求基线 ' + next.baseline + ' 冻结', next.designVersion);
   event(next, 'human.confirmation', 'Under Review', 'Baselined', { approver: approver || reviewers.po, baseline: next.baseline, reviewers });
   event(next, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: next.baseline, version: next.designVersion });
+  const quality = handoffReport(next).find(h => h.id === 'H6');
+  if (!quality.passed) return { ok: false, state, message: '确认前交接门禁未通过：' + quality.items.filter(i => !i.ok).map(i => i.label).join('、') };
   return { ok: true, state: next, message: '四角色确认完成，需求基线 ' + next.baseline + ' 冻结。' };
 }
 
@@ -627,6 +639,14 @@ export function satisfyLoopExit(state, { loopId, evidence, approver } = {}) {
   return { ok: true, state: next, message: loopId + ' 回路结束条件已确认：' + target.end + '。' };
 }
 
+function invalidateBaseline(state, actor, reason) {
+  if (state.approvals.baseline.status !== 'Confirmed') return;
+  state.approvals.baseline = { ...state.approvals.baseline, status: '待重新确认', approver: '', at: null, reviewers: {} };
+  state.requirements.forEach(r => { r.status = '待确认'; state.artifactStates.requirements[r.id] = '待确认'; });
+  state.trace.forEach(t => { t.status = '待确认'; });
+  change(state, 'Requirement', '已基线', '待确认', actor, reason);
+}
+
 // 三条回路真的把阶段退回，而不是只在界面上写一段说明。
 export function triggerLoop(state, { loopId, reason, actor } = {}) {
   const loop = LOOPS.find(l => l.id === loopId);
@@ -644,17 +664,12 @@ export function triggerLoop(state, { loopId, reason, actor } = {}) {
     next.approvals.proposal = { ...next.approvals.proposal, status: '待审批', result: '待审批' };
     next.issues.forEach(i => { if (i.status === 'Resolved') { i.status = 'Discussing'; next.artifactStates.issues[i.id] = 'Discussing'; } });
     change(next, 'Proposal', 'Integrated', 'Revision Required', record.actor, record.reason);
-    // 方案级回退不能保留旧基线：范围 / 方向变了，原确认自动失效。
-    if (next.approvals.baseline.status === 'Confirmed') {
-      next.approvals.baseline = { ...next.approvals.baseline, status: '待重新确认', approver: '', at: null, reviewers: {} };
-      next.requirements.forEach(r => { if (r.status === '已基线') r.status = '待确认'; });
-      next.trace.forEach(t => { t.status = '待确认'; });
-      change(next, 'Requirement', '已基线', '待确认', record.actor, '方案级回退使原基线失效');
-    }
+
   } else {
     next.requirements.forEach(r => { if (r.status === '已基线') r.status = '待确认'; });
     change(next, 'Requirement', '待确认', '返工', record.actor, record.reason);
   }
+  invalidateBaseline(next, record.actor, '回路 ' + loopId + ' 使原基线失效');
   event(next, 'loop.triggered', record.from, loop.back, { loop: loopId, reason: record.reason, actor: record.actor, end: loop.end });
   return { ok: true, state: next, message: loop.name + '已触发，返回' + (STAGES.find(s => s.id === loop.back)?.name || loop.back) + '。' };
 }
@@ -691,6 +706,13 @@ export function advance(state) {
   if (current.id === 'confirmation' && next.approvals.baseline.status !== 'Confirmed' && next.type !== 'poc') {
     event(next, 'gate.blocked', 'Under Review', '待人工确认', { gate: 'EX', missing: ['四角色需求确认尚未完成'] });
     return { state: next, ok: false, message: 'PRD 已生成但未确认：请由 PO / 技术 / 测试 / 用户代表完成需求确认，AI 生成不等于基线生效。' };
+  }
+  if (current.id === 'confirmation' && next.approvals.baseline.status === 'Confirmed') {
+    const handoff = handoffStatus(next);
+    if (!handoff.ready) {
+      event(next, 'gate.blocked', current.name, current.name, { gate: 'HANDOFF', missing: handoff.reasons });
+      return { ok: false, state: next, message: '交接门禁未通过：' + handoff.reasons.join('、') };
+    }
   }
   const gate = gateReport(next, current.gate);
   if (!gate.passed) {
@@ -979,7 +1001,7 @@ export function handoffReport(state) {
   add('质量指标硬门槛达标', metricGate(state).passed);
   const h6 = items.splice(0);
 
-  add('需求基线已冻结', Boolean(state.approvals.baseline.approver && state.baseline && !/POC/.test(state.baseline)));
+  add('需求基线已冻结', Boolean(state.approvals.baseline.status === 'Confirmed' && state.approvals.baseline.version === state.designVersion && state.approvals.baseline.approver && state.baseline && !/POC/.test(state.baseline)));
   add('未决项处理方案可见', state.changeRequests.every(c => c.route) && (state.brief.openQuestions || []).every(q => q.owner));
   add('变更规则明确', Boolean(state.changeRule));
   const h7 = items.splice(0);
@@ -1121,7 +1143,22 @@ function stageNameOf(id) {
   return s ? s.name : (id || '-');
 }
 
-export function toDesignSpec(state) {
+export function handoffStatus(state) {
+  const reasons = [];
+  if (state.type === 'poc') reasons.push('POC 不建立需求基线');
+  if (state.stage !== 'confirmation') reasons.push('尚未到需求确认阶段');
+  if (state.approvals.baseline.status !== 'Confirmed') reasons.push('需求基线未确认');
+  if (state.approvals.baseline.version !== state.designVersion) reasons.push('确认版本已失效');
+  if (state.trace.some(t => t.status !== '已基线') || state.requirements.some(r => r.status !== '已基线')) reasons.push('需求追踪未冻结');
+  if ((state.pendingLoops || []).some(p => !p.satisfied)) reasons.push('回路结束条件待确认');
+  reasons.push(...allGates(state).filter(g => !g.passed).map(g => g.id + ' 未通过'));
+  reasons.push(...handoffReport(state).filter(h => h.applicable && !h.passed).map(h => h.id + ' 未通过'));
+  return { ready: reasons.length === 0, reasons };
+}
+
+export function toDesignSpec(state, { handoff = false } = {}) {
+  const status = handoffStatus(state);
+  if (handoff && !status.ready) throw new Error('不能交接作业 2：' + status.reasons.join('、'));
   const a = state.artifacts, r = state.requirements;
   const reqText = r.map(x => [
     x.id + ' ' + x.title + '：' + x.rule + (x.deps?.length ? '。依赖 ' + x.deps.join('、') : ''),
@@ -1154,7 +1191,8 @@ export function toDesignSpec(state) {
   return [
     '# ' + state.title + '设计规格',
     '设计版本：' + state.designVersion,
-    '需求基线：' + state.baseline,
+    '需求基线：' + (status.ready ? state.baseline : '未确认（草稿）'),
+    '交接状态：' + (status.ready ? '门禁通过（规则演示）' : '草稿，仅供评审；' + status.reasons.join('、')),
     '交付形态：' + state.idea.deliverable,
     '',
     '## 产品目标',

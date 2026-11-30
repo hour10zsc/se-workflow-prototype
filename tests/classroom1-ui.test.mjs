@@ -32,10 +32,12 @@ function boot() {
   seed('#idea-problem', '学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。');
   seed('#idea-users', '学生、实验室管理员');
   seed('#idea-constraints', '复用校园身份；首版不接支付与门禁硬件；Node.js 24 + SQLite + 原生前端。');
+  const buttonGroups = new Map();
+  let downloads = 0;
   const document = {
     querySelector(sel) { if (!els.has(sel)) els.set(sel, makeElement()); return els.get(sel); },
-    querySelectorAll() { return []; },
-    createElement() { return makeElement(); },
+    querySelectorAll(sel) { return buttonGroups.get(sel) || []; },
+    createElement() { const el = makeElement(); el.click = () => { downloads++; }; return el; },
     body: makeElement()
   };
   const storage = new Map();
@@ -58,10 +60,16 @@ function boot() {
     startTour: () => { tourIndex = 0; gotoView(TOUR[0].view); },
     getView: () => view, getTourIndex: () => tourIndex, getState: () => state,
     logAnomaly, assignAnomaly, resolveAnomaly, closeAnomaly,
+    approveProposal, triggerLoop, bindView, exportSpec,
+    setState: s => { state = s; render(); },
     step: () => { ensureHumanGates(); const r = advance(state); state = r.state; return r; }
   };`;
   vm.runInContext(appJs + expose, ctx, { filename: 'classroom1-offline-inline.js' });
-  return ctx.__ui;
+  const ui = ctx.__ui;
+  ui.element = sel => document.querySelector(sel);
+  ui.buttons = (sel, buttons) => buttonGroups.set(sel, buttons);
+  ui.downloads = () => downloads;
+  return ui;
 }
 
 test('离线页内联脚本可执行并出现新增交互', () => {
@@ -164,4 +172,58 @@ test('导览按讲解顺序切换视图并可退出', () => {
   ui.tourStep(-1);
   assert.equal(ui.getView(), 'gates');
   assert.doesNotThrow(() => ui.renderTour());
+});
+
+test('未确认和返工规格无法通过页面按钮交接', () => {
+  const ui = boot();
+  ui.generate(false);
+  ui.element('#handoff-button').onclick();
+  assert.equal(ui.downloads(), 0);
+  assert.match(ui.element('#toast').textContent, /不能交接/);
+  ui.gotoView('spec');
+  ui.element('#download-spec').onclick();
+  assert.equal(ui.downloads(), 0);
+  const state = finished(ui);
+  ui.element('#handoff-button').onclick();
+  assert.equal(ui.downloads(), 1);
+  ui.setState(ui.triggerLoop(state, { loopId: 'C' }).state);
+  ui.element('#export-spec').onclick();
+  assert.equal(ui.downloads(), 1);
+  assert.match(ui.element('#toast').textContent, /不能交接/);
+});
+
+test('已存在的示例复核仍可由用户重新签署', () => {
+  const ui = boot();
+  ui.generate(false);
+  const out = ui.renderEvaluation();
+  for (const report of ui.getState().evaluationReports) {
+    assert.ok(out.includes('data-secondcheck="' + report.id + '"'));
+    assert.ok(out.includes('id="sc-rev-' + report.id + '"'));
+  }
+});
+
+test('多个审批条件分别读取各自的批准人和证据', () => {
+  const ui = boot();
+  const state = ui.approveProposal(finished(ui), {
+    result: '附条件批准', approver: 'PO', conditions: ['并发验证通过', '权限验证通过']
+  }).state;
+  ui.setState(state);
+  const out = ui.renderGovernance();
+  assert.ok(out.includes('id="cr-by-0"') && out.includes('id="cr-by-1"'));
+  assert.ok(out.includes('id="cr-ev-0"') && out.includes('id="cr-ev-1"'));
+  ui.element('#cr-by-0').value = '并发复核人';
+  ui.element('#cr-ev-0').value = '并发报告';
+  ui.element('#cr-by-1').value = '权限复核人';
+  ui.element('#cr-ev-1').value = '权限报告';
+  const buttons = state.approvals.proposal.conditions.map((condition, i) => ({
+    dataset: { condition, conditionIndex: String(i) }
+  }));
+  ui.buttons('[data-condition]', buttons);
+  ui.bindView();
+  buttons[1].onclick();
+  const releases = ui.getState().conditionReleases;
+  assert.equal(releases.length, 1);
+  assert.equal(releases[0].condition, '权限验证通过');
+  assert.equal(releases[0].approver, '权限复核人');
+  assert.equal(releases[0].evidence, '权限报告');
 });
