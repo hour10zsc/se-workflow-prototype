@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="序流 · 课堂作业 1：HAMA-Loop 想法到需求的可视化工作流原型。">
+<meta name="theme-color" content="#153e36"><title>序流 · 想法到需求</title>
+<link rel="icon" href="../dist/favicon.svg" type="image/svg+xml">
+<style>/*__STYLE__*/</style>
+<style>
+.c1-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px;padding:14px 18px 0}
+.c1-card{border:1px solid #e4eadb;border-radius:8px;background:#fff;padding:12px}
+.c1-card h3{font-size:11px;margin:0 0 6px;color:#3f5638;font-weight:600}
+.c1-card p{font-size:9px;color:#8c9b80;line-height:1.8;margin:0}
+.c1-card .c1-kicker{font-size:8px;letter-spacing:1px;color:#9aab8d}
+.c1-chip{display:inline-block;font-size:8px;border:1px solid #dce7d5;background:#f4f8ee;color:#718765;border-radius:10px;padding:2px 7px;margin:3px 4px 0 0}
+.c1-gate{border:1px solid #e3e9de;border-radius:8px;background:#fff;padding:14px;margin:0 18px 10px}
+.c1-gate-head{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;color:#43583c}
+.c1-gate-head .c1-state{margin-left:auto;font-size:8px;border-radius:10px;padding:2px 7px}
+.c1-pass{background:#eef6e6;color:#658b53}.c1-block{background:#fbeeea;color:#a26351}
+.c1-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 12px;margin-top:9px;font-size:9px;color:#8fa084}
+.c1-items i{font-style:normal;display:inline-block;width:13px}
+.c1-events{padding:6px 18px 18px}
+.c1-event{border-left:2px solid #c6d7bb;padding:4px 0 9px 11px;margin-left:5px;font-size:9px;color:#8a9b7d;position:relative}
+.c1-event:before{content:"";position:absolute;left:-5px;top:9px;width:7px;height:7px;border-radius:50%;background:#7d9d66}
+.c1-event b{color:#516a49;font-size:10px}
+.c1-event code{font-family:Consolas,monospace;font-size:8px;color:#9ba88e}
+.c1-spec{font:10px/1.75 Consolas,"Microsoft YaHei",monospace;background:#fbfcf9;border:1px solid #e6ebdf;border-radius:7px;padding:14px;color:#627453;white-space:pre-wrap;margin:0;max-height:460px;overflow:auto}
+.c1-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid #edf1e7;background:#fafbf8}
+.c1-flow{display:flex;gap:5px;align-items:stretch;padding:14px 18px 0;overflow-x:auto}
+.c1-stage{flex:1 0 110px;border:1px solid #e3e9de;border-radius:8px;padding:10px;background:#fff;cursor:pointer;text-align:left;min-width:110px}
+.c1-stage:hover{border-color:#8fae7d;background:#fbfdf8}
+.c1-stage.selected{border-color:#6d9357;background:#f3f8ec;box-shadow:0 0 0 2px #e8f1dd}
+.c1-stage.off{opacity:.42;filter:grayscale(.4)}
+.c1-stage small{display:block;font-size:8px;color:#a2ae96}
+.c1-stage strong{display:block;font-size:10px;color:#476040;margin:3px 0 6px}
+.c1-stage em{font-style:normal;font-size:8px;color:#7f9a6c}
+.c1-arrow{display:flex;align-items:center;color:#a9b89e;font-size:12px}
+.c1-loops{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px 0}
+.c1-loop{flex:1 1 220px;border:1px dashed #dbe5d2;border-radius:7px;background:#fbfcf9;padding:9px 11px;font-size:9px;line-height:1.75;color:#8b9c7f}
+.c1-loop b{color:#64804c}
+.c1-note{font-size:9px;color:#9aa78e;background:#f7f9f3;border:1px solid #e8ede1;border-radius:6px;padding:9px 11px;margin:12px 18px 0;line-height:1.8}
+.c1-input textarea{height:154px}
+.c1-warn{color:#a26351;background:#fbf0eb;border:1px solid #eedbd2;border-radius:6px;padding:8px 10px;font-size:9px;margin-top:10px;line-height:1.7}
+.c1-handoff{border:1px solid #d7e5cd;background:#f3f8ee;border-radius:8px;padding:12px 14px;margin:12px 18px 0;font-size:10px;color:#5f7a50;line-height:1.8}
+.c1-handoff b{color:#405a35}
+.c1-sec{padding:12px 18px 0}
+.c1-sec h3{font-size:11px;margin:0 0 8px;color:#43583c;font-weight:600}
+.c1-row{border:1px solid #e4eadb;border-radius:7px;background:#fff;padding:9px 11px;margin-bottom:7px;font-size:9px;color:#8a9b7d;line-height:1.75}
+.c1-row b{color:#516a49;font-size:10px}
+.c1-row .c1-tag{float:right;font-size:8px;border-radius:9px;padding:2px 7px;background:#f4f8ee;color:#718765;border:1px solid #dce7d5}
+.c1-dep{font:9px/1.9 Consolas,"Microsoft YaHei",monospace;color:#718765;white-space:pre-wrap}
+.c1-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;padding:10px 18px 0}
+.c1-form input,.c1-form textarea,.c1-form select{font-size:9px;padding:7px 9px;border:1px solid #dce7d5;border-radius:6px;background:#fff;color:#516a49;width:100%;box-sizing:border-box}
+.c1-form textarea{height:46px;resize:vertical}
+.c1-form .button{white-space:nowrap;align-self:end}
+.c1-table{width:100%;border-collapse:collapse;font-size:9px;color:#718765}
+.c1-table th{text-align:left;font-weight:600;color:#516a49;background:#f5f8f0;padding:7px 9px;border-bottom:1px solid #e0e8d9;white-space:nowrap}
+.c1-table td{padding:7px 9px;border-bottom:1px solid #edf1e7;line-height:1.6;vertical-align:top}
+.c1-table tr:hover td{background:#fcfdf9}
+.c1-scroll{overflow:auto;padding:0 18px 14px}
+.c1-statechain{font:9px/2 Consolas,"Microsoft YaHei",monospace;color:#718765}
+.c1-statechain b{color:#4f6b41;font-weight:600}
+.c1-human{border-left:3px solid #9ab784;background:#f6faf1;border-radius:6px;padding:9px 11px;margin-bottom:8px;font-size:9px;color:#7f9473;line-height:1.8}
+.c1-human b{color:#506945}
+.c1-play{border:1px solid #d7e5cd;background:#f6faf1;border-radius:8px;padding:12px 14px;margin:14px 18px 0}
+.c1-play-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:10px;color:#4f6b41}
+.c1-play-head b{color:#3f5638}
+.c1-play-bar{width:100%;margin:12px 0 8px;accent-color:#6d9357}
+.c1-play-frame{border:1px solid #e4eadb;background:#fff;border-radius:7px;padding:11px 13px;font-size:9px;color:#7f9473;line-height:1.85}
+.c1-play-frame b{color:#4f6b41;font-size:10px}
+.c1-play-frame .c1-frame-idx{font:10px Consolas,monospace;color:#9aab8d}
+.c1-play-stat{display:flex;gap:14px;flex-wrap:wrap;font-size:9px;color:#8a9b7d;margin-top:8px}
+.c1-play-stat span b{color:#4f6b41}
+.c1-anom{border:1px solid #e4eadb;border-radius:7px;background:#fff;padding:9px 11px;margin-bottom:7px;font-size:9px;color:#8a9b7d;line-height:1.75}
+.c1-anom .c1-anom-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.c1-anom .c1-anom-head b{color:#516a49}
+.c1-anom .c1-anom-head .c1-tag{margin-left:auto}
+.c1-a-closed{background:#eef6e6;color:#658b53}.c1-a-open{background:#fbeeea;color:#a26351}.c1-a-wait{background:#fdf5e6;color:#a1814f}
+.c1-anom .c1-form{padding:7px 0 0;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.c1-tl{border-left:2px solid #c6d7bb;margin:0 0 0 8px;padding:0 0 4px 14px}
+.c1-tl-row{position:relative;padding:4px 0 10px;font-size:9px;color:#8a9b7d;line-height:1.75}
+.c1-tl-row:before{content:"";position:absolute;left:-20px;top:10px;width:8px;height:8px;border-radius:50%;background:#7d9d66;border:2px solid #fff}
+.c1-tl-row b{color:#516a49}
+.c1-tl-row code{font:8px Consolas,monospace;color:#9ba88e}
+.c1-ho{border:1px solid #e3e9de;border-radius:8px;background:#fff;padding:11px 13px;margin-bottom:8px}
+.c1-ho-head{display:flex;gap:8px;align-items:center;font-size:10px;color:#43583c;font-weight:600}
+.c1-ho-head .c1-state{margin-left:auto;font-size:8px;border-radius:10px;padding:2px 7px}
+.c1-ho-items{font-size:9px;color:#8fa084;margin-top:7px;line-height:1.8}
+.c1-ho-items i{font-style:normal;display:inline-block;width:13px}
+.c1-auto{width:100%;margin-top:8px}
+.c1-ev{display:block;margin:2px 0 0 13px;font-size:8px;color:#a3b098;line-height:1.5}
+.c1-tourbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin:0 0 14px;border:1px solid #cfdcc4;border-radius:9px;background:#f3f8ec;font-size:10px;color:#4a5f40}
+.c1-tourbar[hidden]{display:none}
+.c1-tourstep{font-weight:700;color:#2f4a29;white-space:nowrap}
+.c1-tourbtns{margin-left:auto;display:flex;gap:6px}
+.c1-tourbtns .button{padding:5px 9px;font-size:9px}
+.c1-trackbar{display:flex;flex-wrap:wrap;gap:5px;padding:0 0 10px;font-size:8px}
+.c1-track{cursor:pointer;border:1px solid #dce7d5;background:#f4f8ee;color:#718765;border-radius:10px;padding:3px 8px}
+.c1-track.on{background:#dceccb;color:#3f5b34;border-color:#a9c497;font-weight:700}
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="../dist/index.html" aria-label="序流首页"><span class="brand-icon">↳</span><span>序流<span class="brand-en">SE WORKFLOW</span></span></a>
+  <div class="workspace-switch"><span class="group-avatar">11</span><span>第 11 组工作空间<small>软件工程与项目实践</small></span><span class="switch-arrow">⌄</span></div>
+  <div class="nav-label">工作空间</div>
+  <nav aria-label="主导航">
+    <button class="nav-item active" data-nav="overview">流程总览<span class="nav-active-dot"></span></button>
+    <button class="nav-item" data-nav="gates">阶段门<span id="nav-gate-count" class="nav-count">—</span></button>
+    <button class="nav-item" data-nav="handoffs">交接质量门</button>
+    <button class="nav-item" data-nav="replay">回放复盘</button>
+    <button class="nav-item" data-nav="timeline">版本演变</button>
+    <button class="nav-item" data-nav="roles">组织与权限</button>
+    <button class="nav-item" data-nav="discussion">讨论过程</button>
+    <button class="nav-item" data-nav="evaluation">评价报告</button>
+    <button class="nav-item" data-nav="governance">审批与变更</button>
+    <button class="nav-item" data-nav="control">闭环控制</button>
+    <button class="nav-item" data-nav="trace">需求追踪</button>
+    <button class="nav-item" data-nav="clarify">待澄清清单</button>
+    <button class="nav-item" data-nav="events">观测事件</button>
+    <button class="nav-item" data-nav="config">流程配置</button>
+    <button class="nav-item" data-nav="spec">设计规格</button>
+  </nav>
+  <div class="nav-label">演示辅助</div>
+  <nav aria-label="演示辅助"><button class="nav-item" id="tour-start">▶ 开始导览讲解</button></nav>
+  <div class="sidebar-note"><span class="tiny-pulse"></span>课堂作业 01<span>HAMA-Loop · 想法 → 需求</span></div>
+  <div class="sidebar-bottom"><div class="profile"><span class="avatar">G11</span><span>想法到需求原型<small>v2.0 · 7 阶段规则演示</small></span></div></div>
+</aside>
+<div class="app-shell">
+  <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong>想法到需求</strong></div><div class="topbar-right"><span class="engine-badge"><i></i>规则引擎 · 三道人工关口</span><button class="button secondary" id="handoff-button">接力到作业 2 ↗</button></div></header>
+  <main>
+    <div class="page-heading"><div><div class="eyebrow">HUMAN–AI MULTI-AGENT ALIGNMENT LOOP</div><h1>想法到需求<span class="version-tag">课堂作业 1</span></h1><p>HAMA-Loop：7 阶段、12 角色、四轮讨论协议、四维独立评价、三道人门；产出需求基线与设计规格，交接作业 2。</p></div><button class="button primary" id="export-spec">导出设计规格<span class="key-hint">MD</span></button></div>
+    <div class="pipeline" id="pipeline" aria-label="七阶段流程"></div>
+    <div id="tour-bar" class="c1-tourbar" hidden><span class="c1-tourstep" id="tour-step"></span><span id="tour-tip"></span><span class="c1-tourbtns"><button class="button secondary" id="tour-prev">← 上一步</button><button class="button primary" id="tour-next">下一步 →</button><button class="button secondary" id="tour-exit">退出导览</button></span></div>
+    <div class="workbench">
+      <section class="spec-panel c1-input" aria-label="想法输入">
+        <div class="panel-heading"><h2>想法卡</h2><span class="small-tag">INPUT</span></div>
+        <label class="field-label" for="sample-select">案例</label><div class="select-wrap"><select id="sample-select"><option value="campus">校园实验室预约 · Web</option><option value="cli">CSV 去重工具 · CLI</option></select></div>
+        <label class="field-label" for="project-type">项目类型</label><div class="select-wrap"><select id="project-type"><option value="fast">快速通道</option><option value="standard" selected>HAMA 完整 7 阶段</option><option value="major">重大项目</option><option value="poc">POC</option></select></div>
+        <label class="field-label" for="idea-title">想法名称</label><input id="idea-title" class="search-input" style="width:100%">
+        <label class="field-label" for="idea-problem" style="margin-top:12px">问题</label><textarea id="idea-problem"></textarea>
+        <label class="field-label" for="idea-users">目标用户</label><input id="idea-users" class="search-input" style="width:100%">
+        <label class="field-label" for="idea-constraints" style="margin-top:12px">约束</label><input id="idea-constraints" class="search-input" style="width:100%">
+        <div class="config-heading"><h3>流程控制</h3><span>可定制</span></div>
+        <button class="button primary generate-button" id="generate-button">生成案例与证据链 →</button>
+        <button class="button secondary generate-button" id="advance-button" style="margin-top:8px">模拟推进一个阶段</button>
+        <button class="button secondary generate-button c1-auto" id="auto-demo-button">▶ 一键自动演示全流程</button>
+        <button class="button secondary generate-button c1-auto" id="anomaly-demo-button">▶ 异常闭环演练</button>
+        <button class="button secondary generate-button" id="reset-button" style="margin-top:8px">恢复默认示例</button>
+        <p class="engine-note">规则演示不调用模型。三道人门（共识校对、方案审批、需求确认）在推进时按示例人审动作留痕，可到“审批与变更”修改。</p>
+        <div id="input-error" class="c1-warn" hidden></div>
+      </section>
+      <section class="result-panel" aria-label="工作流结果">
+        <div class="result-heading"><div><div class="result-eyebrow"><span class="status-dot"></span><span id="plan-status">设计已就绪</span><span id="run-version" class="run-version"></span></div><h2 id="project-title">校园实验室预约</h2></div><div class="result-heading-actions"><div class="mode-switch" role="group" aria-label="视图"><button type="button" data-view="overview" class="selected">总览</button><button type="button" data-view="gates">阶段门</button></div></div></div>
+        <div class="metrics" id="metrics"></div>
+        <div id="view-content"></div>
+        <div class="result-footer"><span><span class="valid-dot"></span><span id="validation-label">等待生成</span></span><span>第 11 组 · 课堂作业 1 · HAMA-Loop</span></div>
+      </section>
+    </div>
+    <div class="below-workbench"><span>所有状态迁移写入观测事件；方案审批与需求基线由人确认，AI 生成文档不自动生效。</span><span>序流 · 想法到需求 v2.0</span></div>
+  </main>
+</div>
+<div id="toast" role="status" class="toast" hidden></div>
+<script>
+/*__ENGINE__*/
+
+// ---------- UI ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+let state = null, view = 'overview', selectedStage = 'intake', toastTimer;
+let replayIndex = 0, replayTimer = null, autoTimer = null, tourIndex = -1;
+const eventFilter = { query: '', type: 'all' };
+const replayFilter = { track: '全部' };
+const STORE = 'se-workflow-classroom1-v2';
+const TOUR = [
+  { view: 'overview', name: '流程总览', tip: '看 7 阶段骨架与三条回路：每个阶段都有门、责任方与产出' },
+  { view: 'gates', name: '阶段门', tip: '每项检查都带证据指针；找一条 ○ 回总览现场演示被阻断' },
+  { view: 'handoffs', name: '交接质量门', tip: 'H1–H7 检查「交出去够不够格」，重点看 H6 的双向追踪与指标硬门槛' },
+  { view: 'replay', name: '回放复盘', tip: '逐帧还原当时的门检；按轨道筛选快速定位人门 / 回路 / 异常' },
+  { view: 'timeline', name: '版本演变', tip: '四条制品状态链，每次迁移含操作者、原因、版本与时间' },
+  { view: 'clarify', name: '待澄清清单', tip: '开放问题、未采纳意见、未关闭异常都显式记账，不被静默吞掉' },
+  { view: 'roles', name: '组织与权限', tip: '12 个角色分层；AI 权限与最终责任方在表中分开' },
+  { view: 'discussion', name: '讨论过程', tip: '四轮协议、未采纳意见附原因、超轮次上限后升级' },
+  { view: 'evaluation', name: '评价报告', tip: '四维独立评价、硬性否决项、二次核查真实签署' },
+  { view: 'governance', name: '审批与变更', tip: '四种审批结果、附条件逐条放行、人工裁决、变更请求' },
+  { view: 'control', name: '闭环控制', tip: '三条回路结束条件、X1–X8 异常专属校验；可点「异常闭环演练」' },
+  { view: 'trace', name: '需求追踪', tip: '正向来源链与反向模块回溯覆盖率，缺口会拉低 H6' },
+  { view: 'events', name: '观测事件', tip: '全量事件按类型筛选、按关键词搜索，可复核每条结论' },
+  { view: 'config', name: '流程配置', tip: '四种项目类型裁剪门、轮次与评价严格度' },
+  { view: 'spec', name: '设计规格', tip: '导出 Markdown 接力作业 2，解析与结构检查满分' }
+];
+const stageName = id => (STAGES.find(s => s.id === id) || {name: id}).name;
+
+function toast(msg){ const el=$('#toast'); el.textContent=msg; el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.hidden=true,3400); }
+function readInput(){
+  return {
+    sample: $('#sample-select').value, type: $('#project-type').value,
+    title: $('#idea-title').value.trim(), problem: $('#idea-problem').value.trim(),
+    users: $('#idea-users').value.trim(), constraints: $('#idea-constraints').value.trim()
+  };
+}
+function fillInput(cfg){
+  $('#sample-select').value = cfg.sample || 'campus';
+  $('#project-type').value = cfg.type || 'standard';
+  $('#idea-title').value = cfg.title;
+  $('#idea-problem').value = cfg.problem;
+  $('#idea-users').value = cfg.users;
+  $('#idea-constraints').value = cfg.constraints;
+}
+function generate(save=true){
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;const b=$('#auto-demo-button');if(b)b.textContent='▶ 一键自动演示全流程';}
+  const cfg=readInput();
+  try{ state=createCase(cfg); }catch(e){ $('#input-error').hidden=false; $('#input-error').textContent=e.message; return; }
+  $('#input-error').hidden=true;
+  selectedStage=state.stage;
+  if(save) localStorage.setItem(STORE,JSON.stringify({cfg,state}));
+  render(); toast('已生成：'+state.title+'（'+PROJECT_TYPES[state.type].label+'）');
+}
+// 推进时按示例人审动作留痕；真实批准仍需在审批与变更视图核实。
+function ensureHumanGates(){
+  const acted=[];
+  if(state.stage==='integration' && !state.proposal.techReviewed){ state=reviewConsensus(state).state; acted.push('技术负责人 / PO 校对'); }
+  // 只在尚未审批时代填示例人审；用户显式选择的“退回修改 / 否决”不得被覆盖。
+  if(state.stage==='approval' && state.approvals.proposal.result==='待审批'){ state=approveProposal(state).state; acted.push('方案审批'); }
+  if(state.stage==='confirmation' && ['待确认','待重新确认'].includes(state.approvals.baseline.status)){ state=confirmBaseline(state).state; acted.push('四角色需求确认'); }
+  return acted;
+}
+function render(){
+  if(!state)return;
+  const cfg=PROJECT_TYPES[state.type]||PROJECT_TYPES.standard;
+  $('#project-title').textContent=state.title;
+  $('#plan-status').textContent='当前阶段 · '+stageName(state.stage);
+  $('#run-version').textContent=state.baseline;
+  $('#pipeline').innerHTML=STAGES.map((s,i)=>{
+    const off=!cfg.stages.includes(s.id);
+    return '<button class="c1-stage'+(selectedStage===s.id?' selected':'')+(off?' off':'')+'" data-stage="'+s.id+'"><small>0'+(i+1)+'</small><strong>'+esc(s.name)+'</strong><em>'+esc(s.gate)+'</em></button>'+(i<STAGES.length-1?'<span class="c1-arrow">→</span>':'');
+  }).join('');
+  document.querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{selectedStage=b.dataset.stage;render();});
+  const gates=allGates(state), passed=gates.filter(g=>g.passed).length;
+  $('#nav-gate-count').textContent=passed+'/'+gates.length;
+  $('#metrics').innerHTML=qualityMetrics(state).map(([k,v])=>'<div class="metric"><div class="metric-top">'+k+'</div><div class="metric-value">'+esc(v)+'</div></div>').join('');
+  $('#validation-label').textContent=passed===gates.length?'全部 7 道门通过 · 可导出交接':'阶段门未全部通过 · 请补齐证据或完成人审';
+  const views={overview:renderOverview,gates:renderGates,handoffs:renderHandoffs,replay:renderReplay,timeline:renderTimeline,clarify:renderClarify,roles:renderRoles,discussion:renderDiscussion,evaluation:renderEvaluation,governance:renderGovernance,control:renderControl,trace:renderTrace,events:renderEvents,config:renderConfig,spec:renderSpec};
+  $('#view-content').innerHTML=(views[view]||renderOverview)();
+  bindView();
+  renderTour();
+}
+function renderTour(){
+  const bar=$('#tour-bar'); if(!bar)return;
+  if(tourIndex<0){ bar.hidden=true; return; }
+  bar.hidden=false;
+  const t=TOUR[tourIndex];
+  const st=$('#tour-step'); if(st)st.textContent='导览 '+(tourIndex+1)+'/'+TOUR.length+' · '+t.name;
+  const tp=$('#tour-tip'); if(tp)tp.textContent=t.tip;
+  const p=$('#tour-prev'); if(p)p.disabled=tourIndex===0;
+  const n=$('#tour-next'); if(n)n.textContent=tourIndex===TOUR.length-1?'完成 ✓':'下一步 →';
+}
+function tourStep(delta){
+  tourIndex=Math.min(TOUR.length-1,Math.max(0,tourIndex+delta));
+  gotoView(TOUR[tourIndex].view);
+}
+function gotoView(v){
+  if(replayTimer){clearInterval(replayTimer);replayTimer=null;}
+  view=v;
+  document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav===v));
+  document.querySelectorAll('.mode-switch button').forEach(x=>x.classList.toggle('selected',x.dataset.view==='overview'&&v==='overview'));
+  render();
+}
+function renderOverview(){
+  const s=STAGES.find(x=>x.id===selectedStage)||STAGES[0];
+  const g=gateReport(state,s.gate);
+  const handoffReady=allGates(state).every(x=>x.passed)&&state.approvals.baseline.status==='Confirmed';
+  return '<div class="c1-grid">'
+    +'<div class="c1-card"><span class="c1-kicker">当前阶段</span><h3>'+esc(s.name)+'</h3><p><b>核心问题：</b>'+esc(s.question)+'<br><b>产出：</b>'+esc(s.output)+'<br><b>责任：</b>'+esc(s.owner)+'</p></div>'
+    +'<div class="c1-card"><span class="c1-kicker">讨论与共识</span><h3>收敛机制</h3><p>'+esc(state.brief.conclusion)+'<br>反对意见：'+esc(state.brief.objections.map(o=>o.text).join('；'))+'</p></div>'
+    +'<div class="c1-card"><span class="c1-kicker">人工关口</span><h3>'+esc(state.approvals.proposal.result)+'</h3><p>方案审批：'+esc(state.approvals.proposal.approver||'待指定')+'<br>需求确认：'+esc(state.approvals.baseline.status)+'｜'+esc(state.approvals.baseline.approver||'待指定')+'<br>条件：'+esc(state.decision.conditions.join('；')||'无')+'</p></div>'
+    +'</div>'
+    +'<div class="c1-loops">'+LOOPS.map(l=>'<div class="c1-loop"><b>'+esc(l.name)+'</b><br>触发：'+esc(l.trigger)+'<br>回到：'+esc(stageName(l.back))+'<br>结束：'+esc(l.end)+'</div>').join('')+'</div>'
+    +'<div class="c1-note">当前门 <b>'+esc(g.id)+'</b>：'+g.checked+'/'+g.total+' 项证据满足。'+esc(g.passed?'可以进入下一阶段。':'未满足项见“阶段门”视图。')+'</div>'
+    +'<div class="c1-handoff"><b>与课堂作业 2 的交接：</b>'+(handoffReady?'7 道门通过且需求基线已冻结，可在“设计规格”视图导出 Markdown，导入序流作业 2 的规格编辑器。':'先补齐阶段门证据并完成人审；基线 '+esc(state.baseline)+' 只在四角色确认后冻结。')+'</div>'
+    +trendHTML();
+}
+function trendHTML(){
+  const mt=metricTrend(state);
+  if(!mt.snapshots.length) return '';
+  const rows=['节点｜阶段｜人工｜回路｜门通过｜阻断｜异常开/关｜制品变更｜Δ人工｜Δ阻断',
+    ...mt.snapshots.map((s,i)=>{const d=mt.deltas[i];
+      return s.index+'｜'+s.stage+'｜'+s.humanActions+'｜'+s.loops+'｜'+s.gatesPassed+'｜'+s.blocked+'｜'+s.anomaliesOpened+'/'+s.anomaliesClosed+'｜'+s.changes+'｜+'+d.humanActions+'｜+'+d.blocked;})];
+  return '<div class="c1-sec"><h3>指标趋势（按阶段节点累计）</h3>'
+    +'<div class="c1-note" style="margin:0 0 8px">每到达一个阶段节点记一次累计快照；Δ 列是与上一节点相比的增量，用于定位「哪一阶段开始失控」。当前 7 项指标见左侧指标卡，导出的证据链含完整趋势。</div>'
+    +'<div class="c1-dep">'+esc(rows.join('\n'))+'</div>'
+    +'<div class="c1-note">累计：人工动作 '+mt.summary.humanActions+'｜回路 '+mt.summary.loops+'｜门通过 '+mt.summary.gatesPassed+'｜阻断 '+mt.summary.blocked+'｜未关闭异常 '+mt.summary.anomaliesOpen+(mt.summary.peakBlockedStage?'｜阻断最多阶段 '+esc(mt.summary.peakBlockedStage):'')+'。</div></div>';
+}
+function renderGates(){
+  return '<div class="c1-note" style="margin:12px 18px 0">每项检查都附证据指针，写明由哪个事件动作或制品字段证明；缺证据显示 ○ 且推进被 <code>gate.blocked</code> 拒绝。</div>'
+    +allGates(state).map(g=>
+    '<div class="c1-gate"><div class="c1-gate-head"><span>'+esc(g.name)+'</span><span class="c1-state '+(g.passed?'c1-pass':'c1-block')+'">'+(g.passed?'通过':'待补证据')+' '+g.checked+'/'+g.total+'</span></div>'
+    +'<div class="c1-items">'+g.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+(i.evidence?'<small class="c1-ev">证据：'+esc(i.evidence)+'</small>':'')+'</div>').join('')+'</div></div>').join('');
+}
+function renderHandoffs(){
+  const hs=handoffReport(state).filter(h=>h.applicable);
+  return '<div style="padding:14px 18px 0"><div class="c1-note" style="margin:0 0 12px">交接质量门检查的是「这一步交出去的东西够不够格」，与阶段门检查「本阶段证据齐不齐」互补。任一交接点未通过，下游责任方可以拒收。</div>'
+    +hs.map(h=>'<div class="c1-ho"><div class="c1-ho-head"><span>'+esc(h.id)+' '+esc(h.from)+'</span><span class="c1-state '+(h.passed?'c1-pass':'c1-block')+'">'+(h.passed?'可交接':'待补齐')+' '+h.checked+'/'+h.total+'</span></div>'
+    +'<div class="c1-ho-items">必要交付物：'+esc(h.artifacts)+'<br>最低质量要求：'+esc(h.quality)+'<br>下一责任方：'+esc(h.next)+'<br>'
+    +h.items.map(i=>'<div><i>'+(i.ok?'✓':'○')+'</i>'+esc(i.label)+'</div>').join('')+'</div></div>').join('')+'</div>';
+}
+function currentFrames(){
+  const all=replayFrames(state);
+  const picked=replayFilter.track==='全部'?all:all.filter(f=>f.track===replayFilter.track);
+  return picked.map((f,i)=>Object.assign({},f,{index:i+1}));
+}
+function frameHTML(f,total){
+  return '<div class="c1-play-frame"><span class="c1-frame-idx">帧 '+f.index+' / '+total+' · '+esc(f.ts)+'</span> <span class="c1-chip">轨道 '+esc(f.track||'其他')+'</span><br><b>'+esc(f.action)+'</b>　'+esc(f.stage)+'：'+esc(f.from)+' → '+esc(f.to)+(f.detail?'<br>'+esc(f.detail):'')+'<br>操作者：'+esc(f.actor)+'</div>'
+    +'<div class="c1-play-stat"><span>已通过门 <b>'+f.gatesPassed+'/'+f.gatesTotal+'</b></span><span>阻断次数 <b>'+f.blockedCount+'</b></span><span>人工动作 <b>'+f.humanCount+'</b></span></div>';
+}
+function renderReplay(){
+  const frames=currentFrames();
+  if(!frames.length) return '<div class="c1-note">该轨道暂无观测事件，请切换轨道或先生成案例。</div>';
+  replayIndex=Math.min(replayIndex,frames.length-1);
+  const totals=replayTrackSummary(state);
+  const legend='<div class="c1-trackbar">'+[['全部',state.events.length],...totals.map(t=>[t.track,t.count])].map(([n,c])=>'<span class="c1-track'+(replayFilter.track===n?' on':'')+'" data-track="'+esc(n)+'">'+esc(n)+' '+c+'</span>').join('')+'</div>';
+  return legend+'<div class="c1-play"><div class="c1-play-head"><b>事件回放 · 事后追溯复盘</b><span>逐帧还原当时的门检、人审与状态</span><button class="button secondary" id="replay-toggle" style="margin-left:auto;font-size:9px">▶ 播放</button></div>'
+    +'<input class="c1-play-bar" type="range" id="replay-range" min="0" max="'+(frames.length-1)+'" value="'+replayIndex+'">'
+    +'<div id="replay-frame-box">'+frameHTML(frames[replayIndex],frames.length)+'</div></div>'
+    +'<div class="c1-actions" style="border-top:0"><button class="button secondary" id="export-evidence-md">导出证据链 .md</button><button class="button secondary" id="export-evidence-json">导出证据链 .json</button><button class="button secondary" data-nav="events">查看完整事件表 →</button></div>'
+    +'<div class="c1-note">回放基于观测事件逐帧重建，不是重新计算当前状态；因此可以看到「当时门没过」「当时还没人审」等历史瞬间。点上方轨道标签可只看该轨道（阶段推进 / 门检 / 人门与裁决 / 回路 / 异常 / 制品与变更），复盘时能快速定位；播放不会打断其他视图。</div>';
+}
+function renderTimeline(){
+  const rows=versionTimeline(state);
+  const grouped={};
+  rows.forEach(r=>{const k=(r.item.split(':')[0]);(grouped[k]=grouped[k]||[]).push(r);});
+  const chain=Object.entries(ARTIFACT_STATES).map(([k,v])=>'<div><b>'+esc(k)+'</b>：'+esc(v.join(' → '))+'</div>').join('');
+  return '<div class="c1-sec"><h3>制品状态链（最小状态集）</h3><div class="c1-statechain">'+chain+'</div></div>'
+    +'<div class="c1-sec"><h3>版本演变时间轴（'+rows.length+' 次迁移）</h3>'
+    +(rows.length?'<div class="c1-tl">'+rows.map(r=>'<div class="c1-tl-row"><code>'+esc(r.at)+'</code>　<b>'+esc(r.item)+'</b>：'+esc(r.from)+' → '+esc(r.to)+'　<span class="c1-chip">'+esc(r.version)+'</span><br>操作者：'+esc(r.actor)+'｜原因：'+esc(r.reason)+'</div>').join('')+'</div>':'<div class="c1-row">暂无状态迁移</div>')+'</div>'
+    +'<div class="c1-sec"><h3>按制品分组</h3>'+Object.entries(grouped).map(([k,v])=>'<div class="c1-row"><b>'+esc(k)+'</b>　'+v.length+' 次迁移：'+esc(v.map(r=>r.from+'→'+r.to).join('，'))+'</div>').join('')+'</div>';
+}
+function renderRoles(){
+  const layers=['人类治理层','协同编排层','讨论与方案层','独立评价层','需求工程层'];
+  const agents=layers.map(layer=>{
+    const list=AGENTS.filter(a=>a.layer===layer);
+    if(!list.length) return '';
+    return '<div class="c1-sec"><h3>'+esc(layer)+(layer==='人类治理层'?'（发起人 / 用户代表 / PO / 技术 / 测试）':'')+'</h3>'
+      +(list.length?list.map(a=>'<div class="c1-row"><span class="c1-tag">'+esc(a.id)+'</span><b>'+esc(a.name)+'</b><br>职责：'+esc(a.duty)+'<br>权限：'+esc(a.authority)+'</div>').join(''):'<div class="c1-row">PO / 技术负责人 / 测试负责人 / 用户代表：负责范围、技术边界、验收与场景核实；跨角色分歧由指定责任人裁决，不靠 AI 多数票。</div>')+'</div>';
+  }).join('');
+  const authority=HANDOFFS.map(h=>'<tr><td>'+esc(h.from)+'</td><td>'+esc(h.artifacts)+'</td><td>'+esc(h.quality)+'</td><td>'+esc(h.next)+'</td></tr>').join('');
+  const matrix=AUTHORITY.map(a=>'<tr><td>'+esc(a.item)+'</td><td>'+esc(a.ai)+'</td><td>'+esc(a.human)+'</td></tr>').join('');
+  const chains=Object.entries(ARTIFACT_STATES).map(([k,v])=>'<div><b>'+esc(k)+'</b>：'+esc(v.join(' → '))+'</div>').join('');
+  return agents
+    +'<div class="c1-sec"><h3>决策权限矩阵（AI 权限 vs 最终责任方）</h3><div class="c1-scroll" style="padding:0"><table class="c1-table"><thead><tr><th>决策事项</th><th>AI 权限</th><th>最终责任方</th></tr></thead><tbody>'+matrix+'</tbody></table></div></div>'
+    +'<div class="c1-sec"><h3>制品最小状态集</h3><div class="c1-statechain">'+chains+'</div></div>'
+    +'<div class="c1-sec"><h3>阶段交接质量门</h3><div class="c1-scroll" style="padding:0"><table class="c1-table"><thead><tr><th>交接点</th><th>必要交付物</th><th>最低质量要求</th><th>下一责任方</th></tr></thead><tbody>'+authority+'</tbody></table></div></div>';
+}
+function renderTrace(){
+  const tc=traceCoverage(state), mg=metricGate(state);
+  const deps=state.requirements.map(r=>(r.deps||[]).map(d=>d+' → '+r.id)).flat();
+  const modDeps=(state.artifacts.modules||[]).map(m=>(m.deps||[]).map(d=>d+' → '+m.id)).flat();
+  return '<div class="c1-scroll" style="padding-top:14px"><table class="c1-table"><thead><tr><th>Idea</th><th>Issue</th><th>Proposal</th><th>Approval</th><th>Requirement</th><th>业务价值 / 优先级</th><th>状态</th><th>Acceptance</th></tr></thead><tbody>'
+    +state.trace.map((t,i)=>{const r=state.requirements[i]||{};return '<tr><td>'+esc(t.idea)+'</td><td>'+esc(t.issue)+'</td><td>'+esc(t.proposal)+'</td><td>'+esc(t.approval)+'</td><td>'+esc(t.requirement)+'</td><td>'+esc(r.priority||'—')+'｜'+esc((r.value||'').slice(0,24))+'</td><td>'+esc(r.status||t.status)+'</td><td>'+esc(t.acceptance)+'</td></tr>';}).join('')
+    +'</tbody></table></div>'
+    +'<div class="c1-sec"><h3>依赖图（需求 / 模块）</h3><div class="c1-dep">'+esc([...deps,...modDeps].join('\n')||'（无显式依赖）')+'</div></div>'
+    +'<div class="c1-sec"><h3>双向覆盖与指标硬门槛</h3><div class="c1-row">正向 '+tc.forwardPercent+'｜反向 '+tc.backwardPercent+'｜合计 '+tc.percent+'；缺口 '+(tc.gaps.join('、')||'无')+'</div><div class="c1-row">指标硬门槛：'+(mg.failures.join('、')||'全部达标')+'；不达标会拉低交接质量门 H6。</div></div>'
+    +'<div class="c1-note">追踪矩阵覆盖 Idea → Issue → Proposal → Approval → Requirement → Acceptance；反向还要求设计规格里的每条需求被模块承接、每个模块指回已存在的需求。状态来自制品状态机，每次迁移有操作者、原因、版本和时间。</div>';
+}
+function filterEvents(){
+  const q=(eventFilter.query||'').trim().toLowerCase(), t=eventFilter.type||'all';
+  return (state.events||[]).filter(e=>{
+    if(t!=='all' && !String(e.action||'').startsWith(t)) return false;
+    if(!q) return true;
+    return [e.action,e.eventId,e.itemId,e.stage,e.from,e.to,e.actor,e.reason,e.gate,e.result,e.loop,e.change,e.anomaly,e.detail,e.condition,e.verification]
+      .some(v=>String(v??'').toLowerCase().includes(q));
+  });
+}
+function eventListHTML(){
+  const rows=filterEvents();
+  return '<div class="c1-note" id="event-count" style="margin:0 0 10px">共 '+state.events.length+' 条，当前显示 '+rows.length+' 条。</div>'
+    +(rows.length?'<div class="c1-events">'+rows.map(e=>{
+      const extra=[e.reason?'原因 '+e.reason:'',e.change?'变更 '+e.change:'',e.loop?'回路 '+e.loop:'',e.detail?'详情 '+e.detail:'',e.condition?'条件 '+e.condition:'',e.verification?'验证 '+e.verification:''].filter(Boolean).join('｜');
+      return '<div class="c1-event"><b>'+esc(e.action)+'</b> <code>'+esc(e.eventId)+'</code> · '+esc(e.itemId)+' · '+esc(e.stage)+' · '+esc(e.from)+' → '+esc(e.to)+'<br>'+esc(e.ts)+' ｜ '+esc(e.actor)+(e.gate?' ｜ '+esc(e.gate)+' '+esc(e.result||''):'')+(extra?'<br>'+esc(extra):'')+'</div>';
+    }).join('')+'</div>':'<div class="c1-row">没有匹配的事件，试试切换类型或清空关键词。</div>');
+}
+function renderEvents(){
+  const types=[['all','全部事件'],['gate','门检 gate'],['human','人门 human'],['loop','回路 loop'],['anomaly','异常 anomaly'],['change','变更 change'],['stage','阶段 stage'],['requirement','需求 requirement'],['workflow','创建 workflow']];
+  return '<div class="c1-sec" style="padding:14px 18px 0"><div class="c1-form" style="padding:0">'
+    +'<input id="event-query" placeholder="搜索事件内容 / 编号 / 操作者" value="'+esc(eventFilter.query)+'">'
+    +'<select id="event-type">'+types.map(([v,l])=>'<option value="'+v+'"'+(eventFilter.type===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'
+    +'</div></div><div id="event-list" style="padding:0 18px 14px">'+eventListHTML()+'</div>';
+}
+function refreshEventsOnly(){ const box=$('#event-list'); if(box) box.innerHTML=eventListHTML(); }
+function renderClarify(){
+  const rows=[];
+  (state.brief?.openQuestions||[]).forEach(q=>{ if(!q.owner) rows.push(['开放问题',q.text,'未指定责任人']); });
+  (state.discussionRounds||[]).forEach(r=>(r.rejected||[]).forEach(x=>rows.push(['未采纳意见','第 '+r.round+' 轮：'+x.opinion,x.reason])));
+  (state.requirements||[]).forEach(r=>{ if(['待澄清','返工'].includes(r.status)) rows.push(['需求状态',r.id+' '+r.title,r.status]); });
+  (state.anomalies||[]).forEach(a=>{ if(a.status!=='已关闭') rows.push(['未关闭异常',a.id+' '+a.name,a.status+'｜责任 '+(a.assignee||a.owner)]); });
+  (state.issues||[]).forEach(i=>{ if(['Escalated','Blocked'].includes(i.status)) rows.push(['升级议题',i.id+' '+i.title,i.status+'｜决策 '+(i.decisionOwner||'待指定')]); });
+  const tc=traceCoverage(state), mg=metricGate(state);
+  return '<div class="c1-sec"><h3>待澄清清单（'+rows.length+' 项）</h3>'
+    +(rows.length?'<div class="c1-scroll" style="padding:0"><table class="c1-table"><thead><tr><th>类别</th><th>事项</th><th>原因 / 状态 / 责任</th></tr></thead><tbody>'
+      +rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td></tr>').join('')+'</tbody></table></div>':'<div class="c1-row">当前没有未决项</div>')+'</div>'
+    +'<div class="c1-sec"><h3>硬门槛自检</h3><div class="c1-row">双向追踪：正向 '+tc.forwardPercent+'｜反向 '+tc.backwardPercent+'｜缺口 '+(tc.gaps.join('、')||'无')+'</div><div class="c1-row">指标硬门槛：'+(mg.failures.join('、')||'全部达标')+'</div></div>'
+    +'<div class="c1-note">分歧、未采纳意见和未关闭异常都显式记账；它们会计入「未解决冲突数」，并在交接质量门前被拦住。冲突不会被静默吞掉。</div>';
+}
+function renderConfig(){
+  const cfg=PROJECT_TYPES[state.type];
+  const json=JSON.stringify({type:state.type,label:cfg.label,stages:cfg.stages,gates:cfg.gates,maxRounds:cfg.maxRounds,reviewMode:cfg.review,baseline:cfg.baseline,secondCheck:cfg.secondCheck},null,2);
+  return '<div style="padding:14px 18px"><pre class="c1-spec" style="max-height:260px">'+esc(json)+'</pre>'
+    +'<div class="c1-note" style="margin:12px 0 0">项目类型决定启用阶段、门、讨论轮次、评价严格度与基线策略；7 阶段骨架不变，人工关口不可裁剪（POC 不建基线）。</div></div>';
+}
+function renderSpec(){
+  const text=toDesignSpec(state);
+  return '<div class="c1-actions" style="border-top:0"><button class="button secondary" id="copy-spec">复制 Markdown</button><button class="button secondary" id="download-spec">下载 .md</button></div>'
+    +'<div style="padding:0 18px 18px"><pre class="c1-spec" id="spec-text">'+esc(text)+'</pre></div>';
+}
+function renderDiscussion(){
+  const issues=(state.issues||[]).map(i=>'<div class="c1-row"><span class="c1-tag">'+esc(i.status)+'</span><b>'+esc(i.id)+' '+esc(i.title)+'</b><br>责任 Agent：'+esc(i.owner)+'｜关联需求：'+esc(i.requirement)+(i.decisionOwner?'｜待决策人：'+esc(i.decisionOwner):'')+(i.blocker?'<br>阻塞：'+esc(i.blocker):'')+'</div>').join('');
+  const rounds=(state.discussionRounds||[]).map(r=>'<div class="c1-row"><span class="c1-tag">第 '+r.round+' 轮</span><b>四轮协议</b><br>'
+    +r.phases.map(p=>'· '+esc(p.phase)+'（'+esc(p.agents)+'）：'+esc(p.claim)+'；依据 '+esc(p.evidence)+' → '+esc(p.result)).join('<br>')
+    +'<br>未采纳意见：'+(r.rejected.length?r.rejected.map(x=>esc(x.opinion)+'（'+esc(x.reason)+'）').join('、'):'无')
+    +(r.escalation?'<br>升级：'+esc(r.escalation.reason)+' → '+esc(r.escalation.to):'')+'</div>').join('');
+  const proto=DISCUSSION_PROTOCOL.map(p=>'<div class="c1-row"><b>'+esc(p.phase)+'</b>：'+esc(p.rule)+'</div>').join('');
+  return '<div class="c1-sec"><h3>议题看板（Issue Board）</h3>'+(issues||'<div class="c1-row">无议题</div>')+'</div>'
+    +'<div class="c1-sec"><h3>讨论轮次（Discussion Log · 四轮协议）</h3>'+(rounds||'<div class="c1-row">无讨论记录</div>')+'</div>'
+    +'<div class="c1-sec"><h3>协议规则</h3>'+proto+'</div>';
+}
+function renderEvaluation(){
+  const reports=(state.evaluationReports||[]).map(e=>{
+    const c=e.secondCheckRecord;
+    const sign=c?'<span class="c1-tag">'+esc(c.conclusion)+'</span> '+esc(c.reviewer)+'｜'+esc(c.evidence)+'｜'+esc(c.at)+(c.source==='人工复核'?'（人工签署）':'（示例留痕）'):'不适用';
+    return '<div class="c1-row"><span class="c1-tag">'+esc(e.verdict)+'</span><b>'+esc(e.id)+' '+esc(e.agent)+'</b>｜'+esc(e.dimension)+'<br>证据：'+esc(e.evidence)+'<br>门槛：'+esc(e.threshold)+'<br>独立性：'+esc(e.independence)+'｜不确定性：'+esc(e.uncertainty)+'<br>二次核查：'+sign+(e.note?'<br>备注：'+esc(e.note):'')
+      +('<div class="c1-form" style="padding:6px 0 0"><input id="sc-rev-'+e.id+'" placeholder="复核人"><input id="sc-ev-'+e.id+'" placeholder="复核证据"><select id="sc-con-'+e.id+'"><option>通过</option><option>退回</option></select><button class="button secondary" data-secondcheck="'+e.id+'">签署 / 更新复核</button></div>')+'</div>';
+  }).join('');
+  const gates=(state.evaluation.hardGates||[]).map(g=>'<div class="c1-row"><span class="c1-tag">'+(g.ok?'已处理':'未处理')+'</span><b>'+esc(g.name)+'</b></div>').join('');
+  return '<div class="c1-sec"><h3>四维独立评价报告</h3>'+reports+'</div>'
+    +'<div class="c1-sec"><h3>强制门槛（不得用平均分抵消）</h3>'+gates+'</div>'
+    +'<div class="c1-note">评价 Agent 独立提交，不照抄他人结论；缺证据标不确定。二次核查必须给出复核人、结论与证据才计入生效签署（示例留痕可覆盖）。评价通过只是建议进入人工审批，不是批准。</div>';
+}
+function renderGovernance(){
+  const ap=state.approvals||{};
+  const cards=['proposal','baseline'].map(k=>{const a=ap[k]||{};const rev=a.reviewers?Object.entries(a.reviewers).map(([key,val])=>key+' '+val).join('；'):'';return '<div class="c1-card"><span class="c1-kicker">'+(k==='proposal'?'人工方案审批（阶段 5）':'人工需求确认（阶段 7）')+'</span><h3>'+esc(a.status||'未记录')+'</h3><p>批准人：'+esc(a.approver||'未指定')+'<br>时间：'+esc(a.at||'—')+'<br>范围：'+esc(a.scope||'—')+'<br>版本：'+esc(a.version||'—')+'<br>条件：'+esc((a.conditions||[]).join('；')||'无')+(rev?'<br>四角色：'+esc(rev):'')+'</p></div>';}).join('');
+  const crs=(state.changeRequests||[]).map(c=>'<div class="c1-row"><span class="c1-tag">'+esc(c.status)+'</span><b>'+esc(c.id)+' → '+esc(c.requirementId)+'</b><br>原因：'+esc(c.reason)+'<br>影响：'+esc(c.impact)+'<br>路由：'+esc(c.route)+'｜时间：'+esc(c.at)+'</div>').join('');
+  const conds=(state.approvals.proposal.conditions||[]);
+  const condView=conds.length?conds.map((c,i)=>{const rel=(state.conditionReleases||[]).find(x=>x.condition===c&&x.status==='已放行');return '<div class="c1-row"><span class="c1-tag">'+(rel?'已放行':'待放行')+'</span><b>'+esc(c)+'</b>'+(rel?'<br>批准人：'+esc(rel.approver)+'｜证据：'+esc(rel.evidence)+'｜'+esc(rel.at):'<div class="c1-form" style="padding:6px 0 0"><input id="cr-by-'+i+'" placeholder="批准人"><input id="cr-ev-'+i+'" placeholder="放行验证证据"><button class="button secondary" data-condition-index="'+i+'" data-condition="'+esc(c)+'">放行条件</button></div>')+'</div>';}).join(''):'<div class="c1-row">无附加条件</div>';
+  const rulings=(state.decisions||[]).map(d=>'<div class="c1-row"><span class="c1-tag">'+esc(d.id)+'</span><b>'+esc(d.targetId)+'</b>：'+esc(d.ruling)+'<br>裁决人：'+esc(d.decider)+'｜依据：'+esc(d.basis)+'｜'+esc(d.at)+'</div>').join('');
+  const changes=(state.stateChanges||[]).slice(-10).reverse().map(c=>'<div class="c1-row"><b>'+esc(c.item)+'</b>：'+esc(c.from)+' → '+esc(c.to)+'<br>操作者：'+esc(c.actor)+'｜原因：'+esc(c.reason)+'｜版本：'+esc(c.version)+'｜'+esc(c.at)+'</div>').join('');
+  return '<div class="c1-grid">'+cards+'</div>'
+    +'<div class="c1-sec"><h3>附加条件逐条放行（未放行不得进入 PRD）</h3>'+condView+'</div>'
+    +'<div class="c1-sec"><h3>人工裁决记录（事实矛盾 / 升级议题）</h3><div class="c1-form" style="padding:0"><input id="ruling-target" placeholder="对象编号（异常 AN-xx / 议题 ISS-xx）"><input id="ruling-text" placeholder="裁决结论"><input id="ruling-basis" placeholder="裁决依据"><input id="ruling-by" placeholder="裁决人"><button class="button secondary" id="record-ruling">记录裁决</button></div>'+(rulings||'<div class="c1-row">暂无裁决</div>')+'</div>'
+    +'<div class="c1-sec"><h3>共识候选方案校对（阶段 3 · 技术负责人 + PO）</h3><div class="c1-form" style="padding:0"><input id="review-tech" placeholder="技术负责人"><input id="review-po" placeholder="产品负责人"><button class="button secondary" id="review-consensus">校对并记录</button></div></div>'
+    +'<div class="c1-sec"><h3>方案审批（阶段 5 · 四种结果）</h3><div class="c1-form" style="padding:0"><select id="approval-result">'+APPROVAL_RESULTS.map(r=>'<option>'+r+'</option>').join('')+'</select><input id="approval-approver" placeholder="审批人"><input id="approval-conditions" placeholder="附加条件，用分号分隔"><button class="button primary" id="approve-proposal">记录审批</button></div></div>'
+    +'<div class="c1-sec"><h3>需求确认（阶段 7 · 四角色）</h3><div class="c1-form" style="padding:0"><input id="confirm-po" placeholder="PO（范围 / 版本）"><input id="confirm-tech" placeholder="技术负责人（边界）"><input id="confirm-qa" placeholder="测试负责人（验收）"><input id="confirm-user" placeholder="用户代表（场景）"><button class="button primary" id="confirm-baseline">确认需求基线</button></div></div>'
+    +'<div class="c1-sec"><h3>基线后变更请求（不静默覆盖）</h3><div class="c1-form" style="padding:0"><input id="change-reason" placeholder="变更原因"><input id="change-impact" placeholder="影响范围（含“方案”则回讨论）"><button class="button secondary" id="request-change">登记变更请求</button></div>'+(crs||'<div class="c1-row">暂无变更请求</div>')+'</div>'
+    +'<div class="c1-sec"><h3>制品状态变更留痕（最近 10 条）</h3>'+(changes||'<div class="c1-row">暂无状态变更</div>')+'</div>'
+    +'<div class="c1-note">变更规则：'+esc(state.changeRule)+' 退回修改或否决不会进入 PRD；方案级变化必须回讨论—评价—审批。</div>';
+}
+function renderControl(){
+  const loops=LOOPS.map(l=>'<div class="c1-loop"><b>'+esc(l.name)+'</b><br>触发：'+esc(l.trigger)+'<br>回到：'+esc(stageName(l.back))+'<br>结束：'+esc(l.end)+'<br><button class="button secondary" style="margin-top:6px;font-size:9px" data-loop="'+l.id+'">触发回路</button></div>').join('');
+  const cls=a=>a.status==='已关闭'?'c1-a-closed':(a.status==='待验证'?'c1-a-wait':'c1-a-open');
+  const anomalies=(state.anomalies||[]).map(a=>{
+    let form='';
+    if(a.status==='处理中'&&!a.assignee) form='<div class="c1-form"><input id="asg-'+a.id+'" placeholder="指派给谁（如 技术负责人）"><button class="button secondary" data-anom-action="assign" data-id="'+a.id+'">指派</button></div>';
+    else if(a.status==='处理中') form='<div class="c1-form"><input id="res-'+a.id+'" placeholder="处理措施"><input id="rev-'+a.id+'" placeholder="处理证据"><button class="button primary" data-anom-action="resolve" data-id="'+a.id+'">提交处理</button></div>';
+    else if(a.status==='待验证') form='<div class="c1-form"><input id="ver-'+a.id+'" placeholder="验证证据（必填，不可凭声明关闭）"><input id="vby-'+a.id+'" placeholder="验证人"><button class="button primary" data-anom-action="close" data-id="'+a.id+'">验证并关闭</button></div>';
+    return '<div class="c1-anom"><div class="c1-anom-head"><span class="c1-tag '+cls(a)+'">'+esc(a.status)+' · '+esc(a.type)+'</span><b>'+esc(a.name)+'</b></div>'
+      +'详情：'+esc(a.detail)+'<br>建议处理：'+esc(a.handling)+'<br>责任：'+esc(a.assignee||a.owner)
+      +(a.action?'<br>处理措施：'+esc(a.action)+'｜证据：'+esc(a.evidence||'—'):'')
+      +(a.ruling?'<br>人工裁决：'+esc(a.ruling)+'（'+esc(a.ruledBy)+'）':'')
+      +(a.verification?'<br>验证：'+esc(a.verification)+'（'+esc(a.verifier)+'）':'')
+      +(a.closeChecks?'<br><span class="c1-tag">'+esc(a.type)+' 专属校验通过</span>':'')
+      +(a.closeBlockedBy?.length?'<br><span class="c1-tag">关闭受阻</span> '+esc(a.closeBlockedBy.join('；')):'')
+      +'<br>时间：'+esc(a.at)+form+'</div>';
+  }).join('');
+  const loopLog=(state.loops||[]).map(l=>'<div class="c1-row"><b>'+esc(l.id)+' '+esc(l.name)+'</b>：'+esc(l.from)+' → '+esc(l.back)+'<br>原因：'+esc(l.reason)+'｜操作者：'+esc(l.actor)+'｜'+esc(l.at)+(l.satisfiedAt?'<br><span class="c1-tag">结束条件已确认</span> '+esc(l.satisfactionEvidence):'<br><span class="c1-tag">结束条件待确认</span>')+'</div>').join('');
+  const pending=(state.pendingLoops||[]).filter(p=>!p.satisfied).map(p=>'<div class="c1-row"><span class="c1-tag">待确认</span><b>'+esc(p.loopId)+' 回路</b>：'+esc(p.end)+'<div class="c1-form" style="padding:6px 0 0"><input id="ls-ev-'+p.loopId+'" placeholder="结束条件达成证据"><input id="ls-by-'+p.loopId+'" placeholder="确认人"><button class="button primary" data-loop-satisfy="'+p.loopId+'">确认结束</button></div></div>').join('');
+  return '<div class="c1-loops" style="padding-top:14px">'+loops+'</div>'
+    +'<div class="c1-form"><input id="loop-reason" placeholder="回路触发原因（留空用默认触发条件）"></div>'
+    +'<div class="c1-sec"><h3>回路结束条件确认（未确认前无法推进阶段）</h3>'+(pending||'<div class="c1-row">无待确认回路</div>')+'</div>'
+    +'<div class="c1-sec"><h3>异常闭环（8 类 · 登记 → 指派 → 处理 → 验证 → 关闭）</h3><div class="c1-form" style="padding:0"><select id="anomaly-type">'+ANOMALIES.map(a=>'<option value="'+a.id+'">'+a.id+' '+a.name+'</option>').join('')+'</select><input id="anomaly-detail" placeholder="具体情况"><button class="button secondary" id="log-anomaly">登记异常</button></div>'+(anomalies||'<div class="c1-row">暂无异常</div>')+'</div>'
+    +'<div class="c1-sec"><h3>回路触发记录</h3>'+(loopLog||'<div class="c1-row">未触发反馈回路</div>')+'</div>'
+    +'<div class="c1-note">三条回路会真实退回阶段并更新制品状态；异常必须走完闭环——关闭时强制填写验证证据，未关闭异常会计入「未解决冲突数」并阻止交接质量门通过。</div>';
+}
+function bindView(){
+  const copy=$('#copy-spec'); if(copy)copy.onclick=()=>exportSpec('copy');
+  const dl=$('#download-spec'); if(dl)dl.onclick=()=>exportSpec();
+  const persist=()=>localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state}));
+  const done=(r)=>{state=r.state;render();persist();toast(r.message);};
+  const reviewBtn=$('#review-consensus'); if(reviewBtn)reviewBtn.onclick=()=>done(reviewConsensus(state,{tech:$('#review-tech').value.trim(),po:$('#review-po').value.trim()}));
+  const approveBtn=$('#approve-proposal'); if(approveBtn)approveBtn.onclick=()=>done(approveProposal(state,{result:$('#approval-result').value,approver:$('#approval-approver').value.trim(),conditions:$('#approval-conditions').value.split(/[；;]/).map(x=>x.trim()).filter(Boolean)}));
+  const confirmBtn=$('#confirm-baseline'); if(confirmBtn)confirmBtn.onclick=()=>done(confirmBaseline(state,{po:$('#confirm-po').value.trim(),tech:$('#confirm-tech').value.trim(),qa:$('#confirm-qa').value.trim(),user:$('#confirm-user').value.trim()}));
+  const changeBtn=$('#request-change'); if(changeBtn)changeBtn.onclick=()=>done(requestChange(state,{reason:$('#change-reason').value.trim(),impact:$('#change-impact').value.trim()}));
+  const anomalyBtn=$('#log-anomaly'); if(anomalyBtn)anomalyBtn.onclick=()=>done(logAnomaly(state,{type:$('#anomaly-type').value,detail:$('#anomaly-detail').value.trim()}));
+  document.querySelectorAll('[data-anom-action]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.id, act=b.dataset.anomAction;
+    if(act==='assign') return done(assignAnomaly(state,{id,owner:$('#asg-'+id).value.trim()}));
+    if(act==='resolve') return done(resolveAnomaly(state,{id,action:$('#res-'+id).value.trim(),evidence:$('#rev-'+id).value.trim()}));
+    if(act==='close') return done(closeAnomaly(state,{id,verification:$('#ver-'+id).value.trim(),verifier:$('#vby-'+id).value.trim()}));
+  });
+  document.querySelectorAll('[data-loop]').forEach(b=>b.onclick=()=>done(triggerLoop(state,{loopId:b.dataset.loop,reason:$('#loop-reason').value.trim()})));
+  document.querySelectorAll('[data-loop-satisfy]').forEach(b=>b.onclick=()=>done(satisfyLoopExit(state,{loopId:b.dataset.loopSatisfy,evidence:$('#ls-ev-'+b.dataset.loopSatisfy).value.trim(),approver:$('#ls-by-'+b.dataset.loopSatisfy).value.trim()})));
+  document.querySelectorAll('[data-secondcheck]').forEach(b=>b.onclick=()=>done(performSecondCheck(state,{reportId:b.dataset.secondcheck,reviewer:$('#sc-rev-'+b.dataset.secondcheck).value.trim(),conclusion:$('#sc-con-'+b.dataset.secondcheck).value,evidence:$('#sc-ev-'+b.dataset.secondcheck).value.trim()})));
+  document.querySelectorAll('[data-condition]').forEach(b=>b.onclick=()=>done(releaseCondition(state,{condition:b.dataset.condition,approver:$('#cr-by-'+b.dataset.conditionIndex).value.trim(),evidence:$('#cr-ev-'+b.dataset.conditionIndex).value.trim()})));
+  const rulingBtn=$('#record-ruling'); if(rulingBtn)rulingBtn.onclick=()=>done(recordRuling(state,{targetType:'issue',targetId:$('#ruling-target').value.trim(),decider:$('#ruling-by').value.trim(),ruling:$('#ruling-text').value.trim(),basis:$('#ruling-basis').value.trim()}));
+  // 回放：拖动/播放只更新回放卡片，不重绘整页，避免打断播放。
+  const range=$('#replay-range');
+  if(range){
+    range.oninput=e=>{replayIndex=+e.target.value;const frames=currentFrames(),f=frames[replayIndex];
+      const box=$('#replay-frame-box'); if(box&&f) box.innerHTML=frameHTML(f,frames.length);};
+    const toggle=$('#replay-toggle');
+    toggle.onclick=()=>{
+      if(replayTimer){clearInterval(replayTimer);replayTimer=null;toggle.textContent='▶ 播放';return;}
+      const frames=currentFrames();
+      if(replayIndex>=frames.length-1) replayIndex=0;
+      toggle.textContent='❚❚ 暂停';
+      replayTimer=setInterval(()=>{
+        replayIndex++;
+        if(replayIndex>=frames.length){clearInterval(replayTimer);replayTimer=null;toggle.textContent='▶ 播放';replayIndex=frames.length-1;}
+        if(range) range.value=replayIndex;
+        const box=$('#replay-frame-box'); if(box) box.innerHTML=frameHTML(frames[replayIndex],frames.length);
+      },620);
+    };
+  }
+  document.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
+    replayFilter.track=b.dataset.track; replayIndex=0;
+    if(replayTimer){clearInterval(replayTimer);replayTimer=null;}
+    render();
+  });
+  const eq=$('#event-query'); if(eq)eq.oninput=e=>{eventFilter.query=e.target.value;refreshEventsOnly();};
+  const et=$('#event-type'); if(et)et.onchange=e=>{eventFilter.type=e.target.value;refreshEventsOnly();};
+  const mdBtn=$('#export-evidence-md'); if(mdBtn)mdBtn.onclick=()=>{download(evidenceChain(state,'md'),state.title+'-全过程证据链.md');toast('证据链已导出（Markdown）');};
+  const jsonBtn=$('#export-evidence-json'); if(jsonBtn)jsonBtn.onclick=()=>{download(evidenceChain(state,'json'),state.title+'-全过程证据链.json','application/json');toast('证据链已导出（JSON）');};
+}
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{ if(tourIndex>=0)tourIndex=-1; gotoView(b.dataset.nav); });
+document.querySelectorAll('.mode-switch button').forEach(b=>b.onclick=()=>{ if(tourIndex>=0)tourIndex=-1; gotoView(b.dataset.view); });
+$('#tour-start').onclick=()=>{ tourIndex=0; gotoView(TOUR[0].view); toast('已进入导览：按讲解顺序共 '+TOUR.length+' 步，点「下一步」逐个视图讲'); };
+$('#tour-prev').onclick=()=>tourStep(-1);
+$('#tour-next').onclick=()=>{ if(tourIndex>=TOUR.length-1){ tourIndex=-1; render(); toast('导览结束，可自由查看任意视图'); return; } tourStep(1); };
+$('#tour-exit').onclick=()=>{ tourIndex=-1; render(); toast('已退出导览'); };
+$('#sample-select').onchange=e=>{
+  const base=SAMPLE_IDEAS[e.target.value]; $('#project-type').value=base.type; fillInput({...base,sample:e.target.value});
+};
+$('#generate-button').onclick=()=>generate();
+$('#advance-button').onclick=()=>{
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';}
+  if(!state)return generate(false);
+  const acted=ensureHumanGates();
+  const r=advance(state); state=r.state; selectedStage=state.stage;
+  localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state}));
+  render();
+  toast(r.message+(acted.length?'（已按示例留痕：'+acted.join('、')+'；可在“审批与变更”修改）':''));
+};
+$('#auto-demo-button').onclick=()=>{
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';toast('已停止自动演示');return;}
+  generate(false);
+  $('#auto-demo-button').textContent='❚❚ 停止演示';
+  const btn=$('#auto-demo-button');
+  let step=0;
+  const tick=()=>{
+    if(step>=12){clearInterval(autoTimer);autoTimer=null;btn.textContent='▶ 一键自动演示全流程';toast('演示结束：可到「回放复盘」逐帧回看，或导出证据链');return;}
+    step++;
+    ensureHumanGates();
+    const r=advance(state); state=r.state; selectedStage=state.stage;
+    localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state}));
+    render();
+    if(r.message.includes('已冻结')||r.message.includes('POC 在')||!r.ok){
+      clearInterval(autoTimer);autoTimer=null;btn.textContent='▶ 一键自动演示全流程';
+      toast('演示到达终点：'+r.message);
+    }
+  };
+  autoTimer=setInterval(tick,620);
+  tick();
+};
+$('#anomaly-demo-button').onclick=()=>{
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';}
+  if(!state){ generate(false); if(!state) return; }
+  const btn=$('#anomaly-demo-button'); if(btn.disabled) return;
+  btn.disabled=true;
+  const lastId=s=>s.anomalies[s.anomalies.length-1].id;
+  const steps=[
+    s=>logAnomaly(s,{type:'X6',detail:'验收标准不可观察：「结果及时返回」未定义时间边界'}),
+    s=>assignAnomaly(s,{id:lastId(s),owner:'测试负责人'}),
+    s=>resolveAnomaly(s,{id:lastId(s),action:'改写为可观测行为并补充边界条件',evidence:'AC-02 / AC-03 已给出状态码与并发结果'}),
+    s=>closeAnomaly(s,{id:lastId(s),verifier:'测试负责人',verification:'按 AC-02 / AC-03 复核，结论可复现'})
+  ];
+  let i=0;
+  const tick=()=>{
+    if(i>=steps.length){
+      btn.disabled=false; view='control';
+      document.querySelectorAll('[data-nav]').forEach(x=>x.classList.toggle('active',x.dataset.nav==='control'));
+      render(); toast('异常闭环演练完成：登记 → 指派 → 处理 → 验证 → 关闭'); return;
+    }
+    const r=steps[i++](state);
+    if(!r.ok){ btn.disabled=false; toast(r.message); return; }
+    state=r.state; localStorage.setItem(STORE,JSON.stringify({cfg:readInput(),state})); render();
+    setTimeout(tick,420);
+  };
+  tick();
+};
+$('#reset-button').onclick=()=>{ if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('#auto-demo-button').textContent='▶ 一键自动演示全流程';} fillInput({...SAMPLE_IDEAS.campus,sample:'campus'}); generate(); };
+const download=(text,name,mime)=>{const blob=new Blob([text],{type:(mime||'text/markdown')+';charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href);};
+function exportSpec(action='download'){
+  if(!state)return toast('请先生成案例');
+  let text;
+  try { text=toDesignSpec(state,{handoff:true}); } catch(e) { toast(e.message); return; }
+  if(action==='copy'){
+    if(!navigator.clipboard?.writeText)return toast('当前浏览器不支持复制，请下载 Markdown');
+    navigator.clipboard.writeText(text).then(()=>toast('已复制确认后的规格，可导入作业 2')).catch(()=>toast('复制失败，请下载 Markdown'));
+    return;
+  }
+  download(text,state.title+'-设计规格.md');
+  toast('已导出确认后的设计规格，可导入课堂作业 2');
+}
+$('#export-spec').onclick=()=>exportSpec();
+$('#handoff-button').onclick=()=>exportSpec();
+try{
+  const saved=JSON.parse(localStorage.getItem(STORE)||'null');
+  if(saved?.state?.idea){ fillInput(saved.cfg||saved.state.idea); state=saved.state; selectedStage=state.stage; }
+}catch(e){ /* ignore corrupted local state */ }
+if(!state) fillInput({...SAMPLE_IDEAS.campus,sample:'campus'});
+render();
+</script>
+</body>
+</html>
