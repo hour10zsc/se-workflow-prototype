@@ -11,6 +11,7 @@ import { configureModel, modelStatus, reviewSpec, testModel, generateModelPlan }
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const staticRoot = path.join(projectRoot, 'dist');
 const dataDir = process.env.ORCH_DATA_DIR || path.join(projectRoot, '.orchestrator');
+const appVersion = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')).version;
 const store = new OrchestratorStore(dataDir);
 const clients = new Map();
 const controls = new Map();
@@ -85,7 +86,7 @@ async function executeRun(runId) {
 }
 
 async function handleApi(req, res, pathname, url) {
-  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.2.0', database:path.join(dataDir,'orchestrator.sqlite') }); return true; }
+  if (pathname === '/api/health' && req.method === 'GET') { json(res, 200, { ok:true, application:'se-workflow-prototype', version:appVersion, database:path.join(dataDir,'orchestrator.sqlite') }); return true; }
   if (pathname === '/api/model/status' && req.method === 'GET') { json(res, 200, modelStatus()); return true; }
   if (pathname === '/api/model/config' && req.method === 'POST') { json(res, 200, configureModel(await readJson(req))); return true; }
   if (pathname === '/api/model/test' && req.method === 'POST') { json(res, 200, await testModel()); return true; }
@@ -103,7 +104,11 @@ async function handleApi(req, res, pathname, url) {
   }
 
   if (pathname === '/api/workspaces' && req.method === 'GET') { json(res, 200, store.listWorkspaces()); return true; }
-  if (pathname === '/api/workspaces' && req.method === 'POST') { json(res, 201, store.createWorkspace(await readJson(req))); return true; }
+  if (pathname === '/api/workspaces' && req.method === 'POST') {
+    const body = await readJson(req);
+    for (const key of ['testCommand','lintCommand','buildCommand']) if (body[key]) validateCommand(body[key]);
+    json(res, 201, store.createWorkspace(body)); return true;
+  }
   const workspaceMatch = pathname.match(/^\/api\/workspaces\/([^/]+)$/);
   if (workspaceMatch && req.method === 'GET') {
     const item = store.getWorkspace(workspaceMatch[1]);
@@ -137,6 +142,9 @@ async function handleApi(req, res, pathname, url) {
     if (!design) { json(res,404,{ error:'设计不存在' }); return true; }
     if (!workspace) { json(res,404,{ error:'工作区不存在' }); return true; }
     if (design.status !== 'approved') { json(res,409,{ error:'设计尚未批准，不能执行' }); return true; }
+    if (![workspace.testCommand, workspace.lintCommand, workspace.buildCommand].some(Boolean)) {
+      json(res,422,{error:'至少填写一项测试、Lint 或构建命令，Git 状态检查不能代替代码验证'}); return true;
+    }
     const runId = randomUUID();
     const worktreePath = path.join(dataDir, 'worktrees', runId);
     const commands = [
@@ -146,7 +154,7 @@ async function handleApi(req, res, pathname, url) {
       ...(workspace.buildCommand ? [{ name:'Build', kind:'tool', command:validateCommand(workspace.buildCommand) }] : []),
     ];
     const isolated = await createIsolatedWorktree({ rootPath:workspace.rootPath, baseRef:workspace.baseRef, worktreePath });
-    const run = store.createRun({ id:runId, designId:design.id, workspaceId:workspace.id, baseCommit:isolated.baseCommit, worktreePath, nodes:commands });
+    const run = store.createRun({ id:runId, designId:design.id, workspaceId:workspace.id, baseCommit:isolated.baseCommit, worktreePath:isolated.executionPath, nodes:commands });
     json(res, 201, run);
     return true;
   }
@@ -241,11 +249,32 @@ const server = http.createServer(async (req, res) => {
 
 export { server, store };
 
+export async function listenLocal(preferredPort = 4173, maxAttempts = 10) {
+  if (!Number.isInteger(preferredPort) || preferredPort < 0 || preferredPort > 65535) throw new Error('PORT 必须是 0–65535 的整数');
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const port = preferredPort === 0 ? 0 : preferredPort + attempt;
+    if (port > 65535) break;
+    try {
+      await new Promise((resolve, reject) => {
+        const onError = error => { server.off('listening', onListening); reject(error); };
+        const onListening = () => { server.off('error', onError); resolve(); };
+        server.once('error', onError); server.once('listening', onListening);
+        server.listen(port, '127.0.0.1');
+      });
+      return `http://127.0.0.1:${server.address().port}`;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      console.error(`端口 ${port} 已占用，正在尝试下一个端口。`);
+    }
+  }
+  throw new Error('可用端口不足，请在 .env 中修改 PORT 后重试');
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT) || 4173;
-  server.listen(port, '127.0.0.1', () => {
-    console.log(`Local: http://127.0.0.1:${server.address().port}`);
+  try {
+    const url = await listenLocal(process.env.PORT ? Number(process.env.PORT) : 4173);
+    console.log(`Local: ${url}`);
     console.log(`Data: ${path.join(dataDir,'orchestrator.sqlite')}`);
-  });
+  } catch (error) { console.error(`启动失败：${error.message}`); store.close(); process.exitCode = 1; }
 }
 
