@@ -1,0 +1,22 @@
+{
+  "version": "4.2.1",
+  "date": "2026-12-01",
+  "testCount": 107,
+  "regressions": [
+    "input-and-label-clicks-keep-dom-nodes",
+    "delivery-dropdown-keeps-selection",
+    "navigation-buttons-still-work"
+  ],
+  "realBrowser": {
+    "beforeOwnerClickFocusedId": "",
+    "afterOwnerClickFocusedId": "idea-owner",
+    "ownerInput": "verified-and-test-text-cleared",
+    "deliveryDropdown": "expanded-and-cli-web-switching-verified"
+  },
+  "files": [
+    "dist/app.mjs",
+    "tests/support/dom.mjs",
+    "tests/workspace.test.mjs"
+  ],
+  "result": "passed"
+}

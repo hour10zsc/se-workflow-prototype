@@ -1,67 +1,69 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="从产品设计规格到开发任务与执行编排，课堂作业 2 交互原型。">
-  <meta name="theme-color" content="#153e36"><title>序流 · 开发任务编排</title>
-  <link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="序流：从想法、讨论和需求确认，到设计规格、开发任务与执行编排的一体化工作台。">
+<meta name="theme-color" content="#174d40"><title>序流 · 连续流程工作台 v4.2.1</title>
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./workspace.css">
 </head>
-<body>
-  <aside class="sidebar">
-    <a class="brand" href="./" aria-label="序流首页"><span class="brand-icon">↳</span><span>序流<span class="brand-en">SE WORKFLOW</span></span></a>
-    <div class="workspace-switch"><span class="group-avatar">11</span><span>第 11 组工作空间<small>软件工程与项目实践</small></span><span class="switch-arrow">⌄</span></div>
-    <div class="nav-label">工作空间</div>
-    <nav aria-label="主导航">
-      <button class="nav-item active" data-nav="graph"><span data-icon="workflow"></span>编排工作台<span class="nav-active-dot"></span></button>
-      <button class="nav-item" data-nav="list"><span data-icon="list"></span>开发任务<span id="nav-task-count" class="nav-count">—</span></button>
-      <button class="nav-item" data-nav="timeline"><span data-icon="timeline"></span>执行计划</button>
-      <button class="nav-item" data-nav="trace"><span data-icon="link"></span>需求追踪</button>
-    </nav>
-    <div class="sidebar-note"><span class="tiny-pulse"></span>课堂作业 02<span>设计规格 → 任务编排</span></div>
-    <div class="sidebar-bottom"><button id="help-button"><span data-icon="help"></span>演示指南<span>↗</span></button><div class="profile"><span class="avatar">G11</span><span>任务编排器原型<small>v3.1 · 真实执行</small></span></div></div>
-  </aside>
-  <div class="app-shell">
-    <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong>开发任务编排</strong></div><div class="topbar-right"><span class="engine-badge"><i></i>规则引擎 · 模型可配置</span><button class="button secondary model-button" id="realrun-button"><span data-icon="play"></span>真实执行</button><button class="button secondary model-button" id="model-button"><span data-icon="settings"></span>模型 API</button><button id="reset-button" class="icon-button" title="恢复默认示例" aria-label="恢复默认示例"><span data-icon="reset"></span></button></div></header>
-    <main>
-      <div class="page-heading"><div><div class="eyebrow">FROM SPEC TO WORKFLOW</div><h1>开发任务编排<span class="version-tag">课堂作业 2</span></h1><p>输入产品设计规格，将需求转化为清晰、可调整的开发计划。</p></div><button class="button secondary" id="export-button"><span data-icon="download"></span>导出计划<span class="key-hint">JSON</span></button></div>
-      <div class="pipeline" aria-label="原型流程">
-        <div class="pipeline-step"><span class="step-number">01</span><div><strong>设计规格</strong><small>定义产品与需求</small></div><span class="step-check">✓</span></div><span class="pipeline-arrow">→</span>
-        <div class="pipeline-step"><span class="step-number">02</span><div><strong>Agent 与任务建模</strong><small>显式建模角色、任务和交付物</small></div><span class="step-check">✓</span></div><span class="pipeline-arrow">→</span>
-        <div class="pipeline-step"><span class="step-number">03</span><div><strong>设计校验</strong><small>校验规格、依赖与计划</small></div><span class="step-check">✓</span></div><span class="pipeline-arrow">→</span>
-        <div class="pipeline-step current"><span class="step-number">04</span><div><strong>执行快照</strong><small>隔离运行，不污染设计态</small></div><span class="step-spark">✧</span></div>
-      </div>
-      <div class="workbench">
+<body class="workspace">
+<a class="skip-link" href="#workspace-content">跳到工作区</a>
+<aside class="workspace-rail">
+  <a class="workspace-brand" href="#overview"><span class="workspace-mark">序</span><span>序流<small>软件开发工作台</small></span></a>
+  <div class="workspace-project"><span class="project-symbol">11</span><div><strong>第 11 组</strong><small id="rail-project-name">一个项目，一条完整流程</small></div></div>
+  <nav aria-label="工作流导航">
+    <button class="workspace-nav selected" data-page="overview"><span class="nav-symbol">⌂</span><span>流程总览</span></button>
+    <div class="rail-label">从想法到开发</div>
+    <button class="workspace-nav" data-page="idea"><span class="nav-index">01</span><span>想法输入</span><i id="step-idea"></i></button>
+    <button class="workspace-nav" data-page="discussion"><span class="nav-index">02</span><span>讨论与审批</span><i id="step-discussion"></i></button>
+    <button class="workspace-nav" data-page="requirements"><span class="nav-index">03</span><span>需求确认</span><i id="step-requirements"></i></button>
+    <button class="workspace-nav" data-page="design"><span class="nav-index">04</span><span>设计规格</span><i id="step-design"></i></button>
+    <button class="workspace-nav" data-page="plan"><span class="nav-index">05</span><span>任务编排</span><i id="step-plan"></i></button>
+    <button class="workspace-nav" data-page="execution"><span class="nav-index">06</span><span>执行与验证</span><i id="step-execution"></i></button>
+    <div class="rail-label">过程记录</div>
+    <button class="workspace-nav" data-page="evidence"><span class="nav-symbol">≡</span><span>过程记录</span></button>
+  </nav>
+  <div class="rail-bottom"><span class="rail-live-dot"></span><div>本机自动保存<small>序流 4.2.1 · 第 11 组</small></div></div>
+</aside>
+<div class="workspace-main">
+  <header class="workspace-topbar"><div><span class="topbar-caption">当前项目</span><strong id="workspace-project-name">未开始的新流程</strong></div><div class="workspace-top-actions"><button class="service-tag" id="workspace-service" type="button">检查连接…</button><button class="button secondary" id="workspace-export">导出流程记录</button><span class="environment-tag" id="environment-label">内容来源：规则</span><button class="button secondary" id="font-size-button" aria-pressed="false">大字模式</button><button class="button secondary" id="workspace-settings">模型设置</button></div></header>
+  <main id="workspace-content" tabindex="-1">
+    <div class="workspace-heading"><div><div class="workspace-eyebrow" id="workspace-eyebrow">WORKSPACE / OVERVIEW</div><h1 id="workspace-title">流程总览</h1><p id="workspace-subtitle">让每一步的输入、产出和下一步都清楚可见。</p></div><button class="button secondary" id="workspace-next">继续当前流程 </button></div>
+    <section id="workspace-overview" aria-label="流程总览"></section>
+    <div id="upstream-link-status" class="connection-note" role="status" hidden></div>
+    <section id="upstream-root" class="phase-panel" aria-label="想法与需求流程" hidden></section>
+    <button type="button" id="plan-confirm" class="button primary" hidden>确认任务并进入执行</button><div id="execution-controls" class="flow-card" hidden><h2>当前执行方式</h2><p id="execution-status"></p><div class="flow-actions"><button class="button primary" id="execution-simulate">开始进度模拟</button><button class="button secondary" id="execution-verify">验证实际代码</button></div></div><section id="planner-root" class="phase-panel" aria-label="设计与任务编排" hidden><div class="planner-toolbar"><div><span class="section-kicker">开发计划</span><h2>从设计到可执行的任务</h2></div><div class="toolbar-actions"><button class="button secondary" id="p-export-button">导出计划</button><button class="button secondary" id="p-model-button">模型设置</button><button class="button secondary" id="p-realrun-button">验证代码</button><button class="icon-button" id="p-reset-button" aria-label="载入预约案例">↺</button><button class="icon-button" id="p-help-button" aria-label="帮助">?</button></div></div><span id="p-nav-task-count" hidden></span><div class="workbench">
         <section class="spec-panel" aria-label="设计规格与配置">
           <div class="panel-heading"><h2><span data-icon="document"></span>设计规格</h2><span class="small-tag">INPUT</span></div>
-          <label class="field-label" for="sample-select">产品案例</label><div class="select-wrap"><select id="sample-select"><option value="campus">校园实验室预约 · 完整 Web 设计</option><option value="cli">CSV 去重工具 · 完整 CLI 设计</option><option value="social">轻聊 · 即时通讯产品</option><option value="notes">拾光 · 内容分享社区</option><option value="custom">自定义产品规格</option></select></div>
-          <div class="editor-heading"><label class="field-label" for="spec-editor">规格正文</label><label class="upload-link" for="file-input"><span data-icon="upload"></span>导入文件<input type="file" id="file-input" accept=".md,.txt,.docx" hidden></label></div>
-          <textarea id="spec-editor" spellcheck="false" aria-label="产品设计规格正文"></textarea><div class="editor-footer"><span>TXT / Markdown / DOCX</span><span id="char-count"></span></div>
+          <label class="field-label" for="p-sample-select">填入设计示例（不会完成流程）</label><div class="select-wrap"><select id="p-sample-select"><option value="campus">校园实验室预约 · 完整 Web 设计</option><option value="cli">CSV 去重工具 · 完整 CLI 设计</option><option value="social">轻聊 · 即时通讯产品</option><option value="notes">拾光 · 内容分享社区</option><option value="custom">自定义产品规格</option></select></div>
+          <div class="editor-heading"><label class="field-label" for="p-spec-editor">规格正文</label><label class="upload-link" for="p-file-input"><span data-icon="upload"></span>导入文件<input type="file" id="p-file-input" accept=".md,.txt,.docx" hidden></label></div>
+          <textarea id="p-spec-editor" spellcheck="false" aria-label="产品设计规格正文"></textarea><div class="editor-footer"><span>TXT / Markdown / DOCX</span><span id="p-char-count"></span></div>
           <div class="config-heading"><h3><span data-icon="settings"></span>流程配置</h3><span>可定制</span></div>
-          <div class="config-grid"><label class="field-label">任务粒度<select id="granularity"><option value="coarse">模块级</option><option value="standard" selected>开发任务级</option><option value="fine">详细任务级</option></select></label><label class="field-label">流程模板<select id="template"><option value="parallel">依赖驱动并行</option><option value="serial">顺序交付</option></select></label><label class="field-label">并发上限<select id="concurrency"><option value="1">1 个任务</option><option value="2">2 个任务</option><option value="3" selected>3 个任务</option><option value="4">4 个任务</option><option value="6">6 个任务</option></select></label><label class="field-label">质量策略<select id="quality"><option value="standard">标准验收</option><option value="strict">增加质量复核</option></select></label></div>
-          <label class="field-label pm-mode-field">任务生成方式<select id="pm-mode"><option value="rule">规则演示 · 不调用模型</option><option value="model">真实 PM 模型 · 本机服务</option></select></label>
-          <button class="button primary generate-button" id="generate-button"><span data-icon="sparkles"></span>生成任务与编排<span>→</span></button>
-          <p class="engine-note" id="pm-note">规则演示根据模块与契约拆分；连接本机模型 API 后可选择真实 PM。结构检查不等于设计正确性。</p>
-          <div id="input-error" class="error-box" role="alert" hidden></div>
+          <div class="config-grid"><label class="field-label">任务粒度<select id="p-granularity"><option value="coarse">模块级</option><option value="standard" selected>开发任务级</option><option value="fine">详细任务级</option></select></label><label class="field-label">流程模板<select id="p-template"><option value="parallel">依赖驱动并行</option><option value="serial">顺序交付</option></select></label><label class="field-label">并发上限<select id="p-concurrency"><option value="1">1 个任务</option><option value="2">2 个任务</option><option value="3" selected>3 个任务</option><option value="4">4 个任务</option><option value="6">6 个任务</option></select></label><label class="field-label">质量策略<select id="p-quality"><option value="standard">标准验收</option><option value="strict">增加质量复核</option></select></label></div>
+          <label class="field-label pm-mode-field">任务生成方式<select id="p-pm-mode"><option value="rule">规则生成 · 离线可用</option><option value="model">真实 PM 模型 · 本机服务</option></select></label>
+          <button class="button primary generate-button" id="p-generate-button"><span data-icon="sparkles"></span>生成开发任务<span></span></button>
+          <p class="engine-note" id="p-pm-note">规则生成根据模块与契约拆分；连接本机模型 API 后可选择真实 PM。结构检查不等于设计正确性。</p>
+          <div id="p-input-error" class="error-box" role="alert" hidden></div>
         </section>
         <section class="result-panel" aria-label="编排结果">
-          <div class="result-heading"><div><div class="result-eyebrow"><span class="status-dot"></span><span id="plan-status">设计已就绪</span><span id="dirty-badge" hidden>输入已修改 · 待重新生成</span><span id="run-version" class="run-version" hidden></span></div><h2 id="project-title">轻聊 即时通讯产品</h2></div><div class="result-heading-actions"><div class="mode-switch" role="group" aria-label="工作台状态"><button type="button" data-mode="design" class="selected">设计态</button><button type="button" data-mode="execution">执行态</button></div><button class="button simulate" id="simulate-button"><span data-icon="play"></span><span id="simulate-label">发布执行</span></button></div></div>
-          <div class="metrics" id="metrics"></div>
-          <div id="context-bar" class="context-bar"></div>
-          <div class="result-tabs" role="tablist" aria-label="编排视图"><button role="tab" data-view="gates" class="selected"><span data-icon="shield"></span>阶段门</button><button role="tab" data-view="agents"><span data-icon="agent"></span>Agent协作</button><button role="tab" data-view="graph"><span data-icon="workflow"></span>依赖图</button><button role="tab" data-view="list"><span data-icon="list"></span>任务清单</button><button role="tab" data-view="timeline"><span data-icon="timeline"></span>执行计划</button><button role="tab" data-view="trace"><span data-icon="link"></span>需求追踪</button><span class="tab-count" id="tab-count"></span></div>
-          <div id="view-content"></div>
-          <div class="result-footer"><span><span class="valid-dot"></span><span id="validation-label">依赖校验通过</span></span><span id="save-label">已保存到本机浏览器</span></div>
+          <div class="result-heading"><div><div class="result-eyebrow"><span class="status-dot"></span><span id="p-plan-status">设计已就绪</span><span id="p-dirty-badge" hidden>输入已修改 · 待重新生成</span><span id="p-run-version" class="run-version" hidden></span></div><h2 id="p-project-title">轻聊 即时通讯产品</h2></div><div class="result-heading-actions"><div class="mode-switch" role="group" aria-label="工作台状态"><button type="button" data-mode="design" class="selected">设计态</button><button type="button" data-mode="execution">执行态</button></div><button class="button simulate" id="p-simulate-button"><span data-icon="play"></span><span id="p-simulate-label">发布模拟快照</span></button></div></div>
+          <div class="metrics" id="p-metrics"></div>
+          <div id="p-context-bar" class="context-bar"></div>
+          <div class="result-tabs" role="tablist" aria-label="编排视图"><button role="tab" data-view="gates" class="selected"><span data-icon="shield"></span>计划检查</button><button role="tab" data-view="agents"><span data-icon="agent"></span>角色分工</button><button role="tab" data-view="graph"><span data-icon="workflow"></span>依赖图</button><button role="tab" data-view="list"><span data-icon="list"></span>任务清单</button><button role="tab" data-view="timeline"><span data-icon="timeline"></span>执行计划</button><button role="tab" data-view="trace"><span data-icon="link"></span>需求追踪</button><span class="tab-count" id="p-tab-count"></span></div>
+          <div id="p-view-content"></div>
+          <div class="result-footer"><span><span class="valid-dot"></span><span id="p-validation-label">依赖校验通过</span></span><span id="p-save-label">已保存到本机浏览器</span></div>
         </section>
       </div>
-      <div class="below-workbench"><span><span data-icon="info"></span>设计态可编辑，执行态只读；冻结快照不会污染后续设计修改。</span><span>第 11 组 · SE Workflow Prototype</span></div>
-    </main>
-  </div>
-  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div><aside id="task-drawer" class="task-drawer" aria-label="任务详情" role="dialog" aria-modal="true" hidden></aside>
-  <dialog id="model-dialog" class="model-dialog"><div class="dialog-heading"><span class="eyebrow">MODEL API</span><button class="icon-button" id="close-model" aria-label="关闭模型配置">✕</button></div><h2>模型 API 配置</h2><p class="dialog-intro">密钥只发送到本机服务内存，不写入 localStorage 和导出文件。离线 HTML 无法使用模型 API，请通过本地服务启动。</p><div class="model-form"><label class="field-label">提供商<select id="model-provider"><option value="deepseek">DeepSeek</option><option value="openai-compatible">OpenAI 兼容接口</option></select></label><label class="field-label">API Base URL<input id="model-base-url" value="https://api.deepseek.com" placeholder="https://api.deepseek.com"></label><label class="field-label">模型 ID<input id="model-name" value="deepseek-chat" placeholder="deepseek-chat"></label><label class="field-label">API Key<input id="model-api-key" type="password" autocomplete="off" placeholder="留空则使用服务端环境变量"></label></div><div id="model-status" class="model-status">正在检查模型服务…</div><div id="model-review-output" class="model-review-output" hidden></div><div class="dialog-actions"><button class="button secondary" id="review-spec-model">AI 检查当前规格</button><button class="button secondary" id="cancel-model">取消</button><button class="button primary" id="test-model">保存并测试连接</button></div></dialog>
-  <dialog id="realrun-dialog" class="model-dialog realrun-dialog"><div class="dialog-heading"><span class="eyebrow">REAL EXECUTION</span><button class="icon-button" id="close-realrun" aria-label="关闭真实执行">✕</button></div><h2>真实执行工作区</h2><p class="dialog-intro">注册本地 Git 仓库后，系统从指定提交创建独立 Worktree，只执行允许列表内的验证命令。不会自动合并或 push。</p><div class="model-form realrun-form"><label class="field-label">工作区名称<input id="workspace-name" placeholder="任务编排器"></label><label class="field-label">Git 仓库路径<input id="workspace-path" placeholder="C:\path\to\repo"></label><label class="field-label">基础引用<input id="workspace-base-ref" value="HEAD"></label><label class="field-label">已有工作区<select id="workspace-select"><option value="">尚未注册</option></select></label><label class="field-label">测试命令<input id="workspace-test" value="npm test"></label><label class="field-label">Lint 命令<input id="workspace-lint" placeholder="npm run lint"></label><label class="field-label">构建命令<input id="workspace-build" placeholder="npm run build"></label></div><div class="realrun-actions"><button class="button secondary" id="save-workspace">保存工作区</button><button class="button primary" id="create-realrun">创建真实运行</button></div><div id="realrun-status" class="model-status">尚未创建运行。</div><div class="realrun-actions secondary-actions"><button class="button secondary" id="start-realrun" disabled>开始</button><button class="button secondary" id="pause-realrun" disabled>暂停</button><button class="button secondary" id="resume-realrun" disabled>继续</button></div><pre id="realrun-log" class="realrun-log" hidden></pre></dialog>
-  <dialog id="help-dialog"><div class="dialog-heading"><span class="eyebrow">CLASSROOM DEMO</span><button class="icon-button" id="close-help" aria-label="关闭演示指南">✕</button></div><h2>用 3 分钟展示完整流程</h2><p class="dialog-intro">从结构化规格、Agent 分工和阶段门，到证据链、设计历史和冻结执行。</p><ol class="demo-steps"><li><b>检查规格与阶段门</b><p>G1 检查规格完整度，G2 需要人工确认设计，G3 冻结执行，G4 汇总验收证据。</p></li><li><b>确认设计与修改任务</b><p>确认设计后修改任务工时、负责 Agent 或证据，页面会显示下游影响并生成新的设计修订。</p></li><li><b>查看证据链与版本历史</b><p>任务详情可添加测试、文档、接口或评审证据；阶段门页显示证据覆盖和设计版本历史。</p></li><li><b>执行快照与跨视图联动</b><p>发布后执行态只读。点击任务、Agent 或需求时，其他视图同步高亮。</p></li><li><b>配置模型 API</b><p>右上角“模型 API”可配置 DeepSeek 或 OpenAI 兼容接口、测试连接，并调用模型审查当前规格。</p></li><li><b>真实执行验证</b><p>在“真实执行”中注册本地 Git 仓库。系统从指定提交创建独立 Worktree，并执行测试、Lint 和构建白名单命令，保存真实日志与审计记录。</p></li></ol><div class="help-limit"><b>当前边界</b><p>设计计划仍由规则引擎生成，模型当前用于规格审查。真实执行只运行验证类命令，不会自动修改代码、commit、push 或合并。</p></div><button class="button primary" id="start-demo">开始演示 →</button></dialog>
-  <div id="toast" role="status" class="toast" hidden></div>
-  <script type="module" src="./app.mjs"></script>
+      <div id="p-drawer-backdrop" class="drawer-backdrop" hidden></div><aside id="p-task-drawer" class="task-drawer" aria-label="任务详情" role="dialog" aria-modal="true" hidden></aside>
+  <dialog id="p-model-dialog" class="model-dialog"><div class="dialog-heading"><span class="eyebrow">MODEL API</span><button class="icon-button" id="p-close-model" aria-label="关闭模型配置">✕</button></div><h2>模型 API 配置</h2><p class="dialog-intro">密钥只发送到本机服务内存，不写入 localStorage 和导出文件。离线 HTML 无法使用模型 API，请通过本地服务启动。</p><div class="model-form"><label class="field-label">提供商<select id="p-model-provider"><option value="deepseek">DeepSeek</option><option value="openai-compatible">OpenAI 兼容接口</option></select></label><label class="field-label">API Base URL<input id="p-model-base-url" value="https://api.deepseek.com" placeholder="https://api.deepseek.com"></label><label class="field-label">模型 ID<input id="p-model-name" value="deepseek-chat" placeholder="deepseek-chat"></label><label class="field-label">API Key<input id="p-model-api-key" type="password" autocomplete="off" placeholder="留空则使用服务端环境变量"></label></div><div id="p-model-status" class="model-status">正在检查模型服务…</div><div id="p-model-review-output" class="model-review-output" hidden></div><div class="dialog-actions"><button class="button secondary" id="p-review-spec-model">AI 检查当前规格</button><button class="button secondary" id="p-cancel-model">取消</button><button class="button primary" id="p-test-model">保存并测试连接</button></div></dialog>
+  <dialog id="p-realrun-dialog" class="model-dialog realrun-dialog"><div class="dialog-heading"><span class="eyebrow">REAL EXECUTION</span><button class="icon-button" id="p-close-realrun" aria-label="关闭真实执行">✕</button></div><h2>代码验证工作区</h2><p class="dialog-intro">注册本地 Git 仓库后，系统从指定提交创建独立 Worktree，只执行允许列表内的验证命令。不会自动合并或 push。</p><div class="model-form realrun-form"><label class="field-label">工作区名称<input id="p-workspace-name" placeholder="任务编排器"></label><label class="field-label">Git 仓库路径<input id="p-workspace-path" placeholder="C:\path\to\repo"></label><label class="field-label">基础引用<input id="p-workspace-base-ref" value="HEAD"></label><label class="field-label">已有工作区<select id="p-workspace-select"><option value="">尚未注册</option></select></label><label class="field-label">测试命令<input id="p-workspace-test" value="npm test"></label><label class="field-label">Lint 命令<input id="p-workspace-lint" placeholder="npm run lint"></label><label class="field-label">构建命令<input id="p-workspace-build" placeholder="npm run build"></label></div><div class="realrun-actions"><button class="button secondary" id="p-save-workspace">保存工作区</button><button class="button primary" id="p-create-realrun">创建真实运行</button></div><div id="p-realrun-status" class="model-status">尚未创建运行。</div><div class="realrun-actions secondary-actions"><button class="button secondary" id="p-start-realrun" disabled>开始</button><button class="button secondary" id="p-pause-realrun" disabled>暂停</button><button class="button secondary" id="p-resume-realrun" disabled>继续</button></div><pre id="p-realrun-log" class="realrun-log" hidden></pre></dialog>
+  <dialog id="p-help-dialog"><div class="dialog-heading"><span class="eyebrow">CLASSROOM DEMO</span><button class="icon-button" id="p-close-help" aria-label="关闭演示指南">✕</button></div><h2>用 3 分钟展示完整流程</h2><p class="dialog-intro">从结构化规格、Agent 分工和阶段门，到证据链、设计历史和冻结执行。</p><ol class="demo-steps"><li><b>检查规格与阶段门</b><p>G1 检查规格完整度，G2 需要人工确认设计，G3 冻结执行，G4 汇总验收证据。</p></li><li><b>确认设计与修改任务</b><p>确认设计后修改任务工时、负责 Agent 或证据，页面会显示下游影响并生成新的设计修订。</p></li><li><b>查看证据链与版本历史</b><p>任务详情可添加测试、文档、接口或评审证据；阶段门页显示证据覆盖和设计版本历史。</p></li><li><b>执行快照与跨视图联动</b><p>发布后执行态只读。点击任务、Agent 或需求时，其他视图同步高亮。</p></li><li><b>配置模型 API</b><p>右上角“模型 API”可配置 DeepSeek 或 OpenAI 兼容接口、测试连接，并调用模型审查当前规格。</p></li><li><b>真实执行验证</b><p>在“真实执行”中注册本地 Git 仓库。系统从指定提交创建独立 Worktree，并执行测试、Lint 和构建白名单命令，保存真实日志与审计记录。</p></li></ol><div class="help-limit"><b>当前边界</b><p>设计计划可选择规则演示或真实 PM 模型。真实执行只运行验证类命令，不会自动修改代码、commit、push 或合并。</p></div><button class="button primary" id="p-start-demo">开始演示 </button></dialog>
+  <div id="p-toast" role="status" class="toast" hidden></div>
+</section>
+    <footer class="workspace-footer"><span>先完成当前步骤，再进入下一步。</span><span>内容来源和实际操作分别记录</span></footer>
+  </main>
+</div>
+<div id="workspace-toast" class="toast" role="status" hidden></div>
+<script type="module" src="./app.mjs"></script>
 </body></html>
-
-
-

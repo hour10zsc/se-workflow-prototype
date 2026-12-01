@@ -44,6 +44,13 @@ export class OrchestratorStore {
       CREATE INDEX IF NOT EXISTS idx_run_nodes_run ON run_nodes(run_id, seq);
       CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_logs(run_id, created_at);
     `);
+    const interrupted = this.db.prepare("SELECT id FROM runs WHERE status IN ('running','paused')").all();
+    for (const run of interrupted) {
+      this.db.prepare("UPDATE run_nodes SET status='pending', started_at=NULL WHERE run_id=? AND status='running'").run(run.id);
+      this.db.prepare("UPDATE runs SET status='paused', error='服务已重启，检查日志后点击继续可重新执行未完成的验证命令' WHERE id=?").run(run.id);
+      this.audit(run.id,'run.recovered',{status:'paused'});
+    }
+
   }
 
   close() { this.db.close(); }

@@ -35,7 +35,7 @@ function cleanEnv() {
   env.CI = env.CI || '1';
   const existingPath = env.Path || env.PATH || env.path || '';
   delete env.Path; delete env.PATH; delete env.path;
-  env.PATH = `${path.dirname(process.execPath)};${existingPath}`;
+  env.PATH = `${path.dirname(process.execPath)}${path.delimiter}${existingPath}`;
   return env;
 }
 
@@ -78,7 +78,10 @@ function runSpawn(executable, args, options = {}) {
 
 export async function runCommand(command, cwd, timeoutMs = 600000) {
   const safe = validateCommand(command);
-  const result = await runSpawn(process.env.ComSpec || 'cmd.exe', ['/d','/s','/c',safe], { cwd, timeoutMs });
+  const [executable, ...args] = safe.split(/\s+/);
+  const result = process.platform === 'win32'
+    ? await runSpawn(process.env.ComSpec || 'cmd.exe', ['/d','/s','/c',safe], { cwd, timeoutMs })
+    : await runSpawn(executable, args, { cwd, timeoutMs });
   return { command:safe, cwd, ...result };
 }
 
@@ -89,9 +92,11 @@ async function git(args, cwd) {
 }
 
 export async function createIsolatedWorktree({ rootPath, baseRef = 'HEAD', worktreePath }) {
+  if (typeof baseRef !== 'string' || !baseRef.trim() || baseRef.startsWith('-')) throw new Error('基础引用必须是有效提交、分支或 HEAD');
   const info = await stat(rootPath).catch(() => null);
   if (!info?.isDirectory()) throw new Error('工作区路径不存在或不是目录');
   const repoRoot = await git(['rev-parse','--show-toplevel'], rootPath);
+  const subpath = path.relative(repoRoot, rootPath);
   const baseCommit = await git(['rev-parse','--verify',`${baseRef}^{commit}`], repoRoot);
   mkdirSync(path.dirname(worktreePath), { recursive: true });
   await git(['worktree','add','--detach',worktreePath,baseCommit], repoRoot);
@@ -100,6 +105,8 @@ export async function createIsolatedWorktree({ rootPath, baseRef = 'HEAD', workt
   if (existsSync(sourceModules) && !existsSync(targetModules)) {
     try { await import('node:fs/promises').then(fs => fs.symlink(sourceModules, targetModules, 'junction')); } catch { /* Optional dependency reuse. */ }
   }
-  return { repoRoot, baseCommit, worktreePath };
+  const executionPath = path.join(worktreePath, subpath);
+  if (!(await stat(executionPath).catch(() => null))?.isDirectory()) throw new Error('指定提交中没有当前工程目录，请先提交工程文件');
+  return { repoRoot, baseCommit, worktreePath, executionPath };
 }
 

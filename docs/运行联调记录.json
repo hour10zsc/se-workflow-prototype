@@ -1,0 +1,121 @@
+{
+  "version": "4.2.1",
+  "at": "2026-12-01T04:58:45.118Z",
+  "mode": "actual-loopback-http-with-local-model-fixture",
+  "checks": [
+    {
+      "name": "启动自动避开占用端口",
+      "passed": true,
+      "detail": "http://127.0.0.1:49378"
+    },
+    {
+      "name": "真实 HTTP 健康检查",
+      "passed": true,
+      "detail": "4.2.1"
+    },
+    {
+      "name": "服务页面与模块全部可读取",
+      "passed": true,
+      "detail": "11 个脚本/样式资源，未发现 404"
+    },
+    {
+      "name": "模型 HTTP 协议与 PM 计划持久化",
+      "passed": true,
+      "detail": "本地协议夹具；不是商业模型实测"
+    },
+    {
+      "name": "拒绝无验证命令的假成功",
+      "passed": true,
+      "detail": "Git diff 不能单独构成代码验证"
+    },
+    {
+      "name": "Git 子目录隔离运行与 SSE",
+      "passed": true,
+      "detail": "Git diff、Node 测试、语法检查均实际执行成功"
+    },
+    {
+      "name": "运行日志与审计可查询",
+      "passed": true,
+      "detail": "9 条审计记录"
+    },
+    {
+      "name": "目标工程保持干净",
+      "passed": true,
+      "detail": "验证命令在隔离 Worktree 中执行"
+    }
+  ],
+  "run": {
+    "id": "b8b63f15-3a4d-48a6-aa46-e8dc3fc6cf6f",
+    "designId": "54532c91-bd59-4c2d-b4fc-08f72a0ced3c",
+    "workspaceId": "28e9d4d1-3268-4055-a0d1-bdbf4a8c07df",
+    "workspaceName": "nested project",
+    "designTitle": "校园实验室预约系统",
+    "status": "succeeded",
+    "baseCommit": "002b493d620c9c1752c89926c48020e07952232f",
+    "worktreePath": "$PROJECT_ROOT\\.orchestrator\\runtime-check\\run-GBxMhb\\data\\worktrees\\b8b63f15-3a4d-48a6-aa46-e8dc3fc6cf6f\\packages\\app",
+    "error": null,
+    "createdAt": "2026-12-01T04:58:44.412Z",
+    "startedAt": "2026-12-01T04:58:44.516Z",
+    "finishedAt": "2026-12-01T04:58:45.021Z",
+    "nodes": [
+      {
+        "id": "c8c67845-615f-4786-83dd-3f22a4971143",
+        "runId": "b8b63f15-3a4d-48a6-aa46-e8dc3fc6cf6f",
+        "seq": 0,
+        "name": "Git diff check",
+        "kind": "tool",
+        "command": "git diff --check",
+        "status": "succeeded",
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "startedAt": "2026-12-01T04:58:44.521Z",
+        "finishedAt": "2026-12-01T04:58:44.643Z"
+      },
+      {
+        "id": "71490daf-e3af-4484-a243-dd7987dbc8e4",
+        "runId": "b8b63f15-3a4d-48a6-aa46-e8dc3fc6cf6f",
+        "seq": 1,
+        "name": "Test",
+        "kind": "tool",
+        "command": "node --test verification.test.mjs",
+        "status": "succeeded",
+        "exitCode": 0,
+        "stdout": "✔ real verification fixture (0.5323ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 156.3844\n",
+        "stderr": "",
+        "startedAt": "2026-12-01T04:58:44.647Z",
+        "finishedAt": "2026-12-01T04:58:44.916Z"
+      },
+      {
+        "id": "23ca0b7a-68f8-4a74-9ad8-7f10264fb6d2",
+        "runId": "b8b63f15-3a4d-48a6-aa46-e8dc3fc6cf6f",
+        "seq": 2,
+        "name": "Lint",
+        "kind": "tool",
+        "command": "node --check verification.test.mjs",
+        "status": "succeeded",
+        "exitCode": 0,
+        "stdout": "",
+        "stderr": "",
+        "startedAt": "2026-12-01T04:58:44.920Z",
+        "finishedAt": "2026-12-01T04:58:45.016Z"
+      }
+    ]
+  },
+  "modelRequests": [
+    {
+      "path": "/chat/completions",
+      "model": "local-protocol-fixture"
+    },
+    {
+      "path": "/chat/completions",
+      "model": "local-protocol-fixture"
+    },
+    {
+      "path": "/chat/completions",
+      "model": "local-protocol-fixture"
+    }
+  ],
+  "browserVisualQA": "未完成：浏览器控制未获授权",
+  "commercialModelQA": "未完成：未提供真实 API 配置"
+}
