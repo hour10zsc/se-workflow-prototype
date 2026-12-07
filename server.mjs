@@ -7,12 +7,20 @@ import { randomUUID } from 'node:crypto';
 import { OrchestratorStore } from './server/db.mjs';
 import { validateCommand, runCommand, createIsolatedWorktree } from './server/runner.mjs';
 import { configureModel, modelStatus, reviewSpec, testModel, generateModelPlan } from './server/model.mjs';
+import { ObservabilityService } from './server/observability.mjs';
+import { WORKFLOW_TEMPLATES, executionNodesFor } from './server/workflows.mjs';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const staticRoot = path.join(projectRoot, 'dist');
+const classroom1Root = path.join(projectRoot, 'classroom1');
 const dataDir = process.env.ORCH_DATA_DIR || path.join(projectRoot, '.orchestrator');
-const appVersion = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8')).version;
 const store = new OrchestratorStore(dataDir);
+const observability = new ObservabilityService(store);
+const recoveredRuns = store.recoverInterruptedRuns();
+for (const item of recoveredRuns) {
+  const recoveredRun = store.getRun(item.id);
+  observability.record(item.id,'workflow.recovered',{run:recoveredRun,message:recoveredRun?.error},{category:'lifecycle',actor:'system'});
+}
 const clients = new Map();
 const controls = new Map();
 const types = { '.html':'text/html; charset=utf-8', '.css':'text/css', '.mjs':'text/javascript; charset=utf-8', '.svg':'image/svg+xml' };
@@ -33,60 +41,96 @@ async function readJson(req) {
 }
 
 function broadcast(runId, payload) {
+  if (payload?.type) observability.record(runId, payload.type, payload);
   const set = clients.get(runId);
   if (!set) return;
   const message = `event: run\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const res of set) res.write(message);
 }
 
+async function executeNode(runId, node, worktreePath) {
+  store.setNodeStatus(runId,node.id,'running',{startedAt:new Date().toISOString(),stderr:'',stdout:''});
+  broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id});
+  const result=await runCommand(node.command,worktreePath,600000);
+  const status=result.exitCode===0&&!result.timedOut?'succeeded':'failed';
+  store.setNodeStatus(runId,node.id,status,{
+    exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr,finishedAt:new Date().toISOString(),
+  });
+  broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id,result});
+  return status;
+}
+
 async function executeRun(runId) {
   if (controls.get(runId)?.active) return;
-  const existing = store.getRun(runId);
-  if (!existing) throw new Error('运行不存在');
-  const control = controls.get(runId) || { paused:false, resume:null };
-  control.active = true;
-  controls.set(runId, control);
-  store.setRunStatus(runId, 'running', { startedAt: existing.startedAt || new Date().toISOString() });
-  broadcast(runId, { type:'run.updated', run:store.getRun(runId) });
-
+  const existing=store.getRun(runId);
+  if(!existing) throw new Error('运行不存在');
+  const control=controls.get(runId)||{paused:false,resume:null};
+  control.active=true;
+  controls.set(runId,control);
+  store.setRunStatus(runId,'running',{startedAt:existing.startedAt||new Date().toISOString()});
+  broadcast(runId,{type:'run.updated',run:store.getRun(runId)});
+  const inFlight=new Map();
   try {
-    for (const original of existing.nodes) {
-      if (original.status === 'succeeded') continue;
-      if (control.paused) {
-        store.setRunStatus(runId, 'paused');
-        broadcast(runId, { type:'run.paused', run:store.getRun(runId) });
-        await new Promise(resolve => { control.resume = resolve; });
-        store.setRunStatus(runId, 'running');
-        broadcast(runId, { type:'run.resumed', run:store.getRun(runId) });
+    while(true){
+      if(control.paused){
+        const pausedRun=store.getRun(runId);
+        if(pausedRun.status!=='paused'){
+          store.setRunStatus(runId,'paused');
+          broadcast(runId,{type:'run.paused',run:store.getRun(runId)});
+        }
+        await new Promise(resolve=>{control.resume=resolve;});
+        control.resume=null;
+        store.setRunStatus(runId,'running');
+        broadcast(runId,{type:'run.resumed',run:store.getRun(runId)});
       }
-      const node = store.getRun(runId).nodes.find(item => item.id === original.id);
-      store.setNodeStatus(runId, node.id, 'running', { startedAt:new Date().toISOString(), stderr:'', stdout:'' });
-      broadcast(runId, { type:'node.updated', run:store.getRun(runId), nodeId:node.id });
-      const result = await runCommand(node.command, existing.worktreePath, 600000);
-      const status = result.exitCode === 0 && !result.timedOut ? 'succeeded' : 'failed';
-      store.setNodeStatus(runId, node.id, status, {
-        exitCode:result.exitCode, stdout:result.stdout, stderr:result.stderr,
-        finishedAt:new Date().toISOString(),
-      });
-      broadcast(runId, { type:'node.updated', run:store.getRun(runId), nodeId:node.id, result });
-      if (status === 'failed') {
-        store.setRunStatus(runId, 'failed', { error:result.timedOut ? '命令执行超时' : `命令失败：${node.command}`, finishedAt:new Date().toISOString() });
-        broadcast(runId, { type:'run.failed', run:store.getRun(runId) });
+
+      const run=store.getRun(runId);
+      const incomplete=run.nodes.filter(node=>node.status!=='succeeded');
+      const failed=run.nodes.find(node=>node.status==='failed');
+      if(!incomplete.length){
+        store.setRunStatus(runId,'succeeded',{finishedAt:new Date().toISOString()});
+        broadcast(runId,{type:'run.succeeded',run:store.getRun(runId)});
         return;
       }
+      if(failed&&!inFlight.size){
+        const message=failed.stderr||('命令失败：'+failed.command);
+        store.setRunStatus(runId,'failed',{error:message,finishedAt:new Date().toISOString()});
+        broadcast(runId,{type:'run.failed',run:store.getRun(runId)});
+        return;
+      }
+      if(!failed){
+        const byId=new Map(run.nodes.map(node=>[node.id,node]));
+        const ready=incomplete.filter(node=>node.status==='pending'&&(node.dependsOn||[]).every(id=>byId.get(id)?.status==='succeeded'));
+        while(ready.length&&inFlight.size<Math.max(1,run.maxParallel||2)){
+          const node=ready.shift();
+          const task=executeNode(runId,node,existing.worktreePath)
+            .catch(async error=>{
+              store.setNodeStatus(runId,node.id,'failed',{exitCode:-1,stderr:error.message,finishedAt:new Date().toISOString()});
+              broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id});
+              return 'failed';
+            })
+            .finally(()=>inFlight.delete(node.id));
+          inFlight.set(node.id,task);
+        }
+        if(!inFlight.size&&ready.length===0){
+          const waiting=incomplete.filter(node=>node.status==='pending').map(node=>node.key||node.name);
+          store.setRunStatus(runId,'failed',{error:'DAG 无法继续：'+(waiting.join('、')||'存在未满足依赖'),finishedAt:new Date().toISOString()});
+          broadcast(runId,{type:'run.failed',run:store.getRun(runId)});
+          return;
+        }
+      }
+      if(inFlight.size) await Promise.race(inFlight.values());
     }
-    store.setRunStatus(runId, 'succeeded', { finishedAt:new Date().toISOString() });
-    broadcast(runId, { type:'run.succeeded', run:store.getRun(runId) });
-  } catch (error) {
-    store.setRunStatus(runId, 'failed', { error:error.message, finishedAt:new Date().toISOString() });
-    broadcast(runId, { type:'run.failed', run:store.getRun(runId) });
+  } catch(error) {
+    store.setRunStatus(runId,'failed',{error:error.message,finishedAt:new Date().toISOString()});
+    broadcast(runId,{type:'run.failed',run:store.getRun(runId)});
   } finally {
-    control.active = false;
+    control.active=false;
   }
 }
 
 async function handleApi(req, res, pathname, url) {
-  if (pathname === '/api/health' && req.method === 'GET') { json(res, 200, { ok:true, application:'se-workflow-prototype', version:appVersion, database:path.join(dataDir,'orchestrator.sqlite') }); return true; }
+  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.10.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
   if (pathname === '/api/model/status' && req.method === 'GET') { json(res, 200, modelStatus()); return true; }
   if (pathname === '/api/model/config' && req.method === 'POST') { json(res, 200, configureModel(await readJson(req))); return true; }
   if (pathname === '/api/model/test' && req.method === 'POST') { json(res, 200, await testModel()); return true; }
@@ -103,12 +147,9 @@ async function handleApi(req, res, pathname, url) {
     return true;
   }
 
+  if (pathname === '/api/workflow-templates' && req.method === 'GET') { json(res,200,WORKFLOW_TEMPLATES); return true; }
   if (pathname === '/api/workspaces' && req.method === 'GET') { json(res, 200, store.listWorkspaces()); return true; }
-  if (pathname === '/api/workspaces' && req.method === 'POST') {
-    const body = await readJson(req);
-    for (const key of ['testCommand','lintCommand','buildCommand']) if (body[key]) validateCommand(body[key]);
-    json(res, 201, store.createWorkspace(body)); return true;
-  }
+  if (pathname === '/api/workspaces' && req.method === 'POST') { json(res, 201, store.createWorkspace(await readJson(req))); return true; }
   const workspaceMatch = pathname.match(/^\/api\/workspaces\/([^/]+)$/);
   if (workspaceMatch && req.method === 'GET') {
     const item = store.getWorkspace(workspaceMatch[1]);
@@ -142,20 +183,28 @@ async function handleApi(req, res, pathname, url) {
     if (!design) { json(res,404,{ error:'设计不存在' }); return true; }
     if (!workspace) { json(res,404,{ error:'工作区不存在' }); return true; }
     if (design.status !== 'approved') { json(res,409,{ error:'设计尚未批准，不能执行' }); return true; }
-    if (![workspace.testCommand, workspace.lintCommand, workspace.buildCommand].some(Boolean)) {
-      json(res,422,{error:'至少填写一项测试、Lint 或构建命令，Git 状态检查不能代替代码验证'}); return true;
-    }
     const runId = randomUUID();
+    const workflowTemplate = String(body.workflowTemplate || workspace.workflowTemplate || 'web');
+    const maxParallel = Math.max(1,Math.min(8,Number(body.maxParallel || workspace.maxParallel) || 2));
     const worktreePath = path.join(dataDir, 'worktrees', runId);
-    const commands = [
-      { name:'Git diff check', kind:'tool', command:validateCommand('git diff --check') },
-      ...(workspace.testCommand ? [{ name:'Test', kind:'tool', command:validateCommand(workspace.testCommand) }] : []),
-      ...(workspace.lintCommand ? [{ name:'Lint', kind:'tool', command:validateCommand(workspace.lintCommand) }] : []),
-      ...(workspace.buildCommand ? [{ name:'Build', kind:'tool', command:validateCommand(workspace.buildCommand) }] : []),
-    ];
+    const planTasks = Array.isArray(design.plan?.tasks) ? design.plan.tasks : [];
+    const commands = executionNodesFor(workspace, workflowTemplate, planTasks).map(node => ({ ...node, command:validateCommand(node.command) }));
     const isolated = await createIsolatedWorktree({ rootPath:workspace.rootPath, baseRef:workspace.baseRef, worktreePath });
-    const run = store.createRun({ id:runId, designId:design.id, workspaceId:workspace.id, baseCommit:isolated.baseCommit, worktreePath:isolated.executionPath, nodes:commands });
+    const run = store.createRun({ id:runId, designId:design.id, workspaceId:workspace.id, baseCommit:isolated.baseCommit, worktreePath, workflowTemplate, maxParallel, nodes:commands, tasks:planTasks });
+    observability.record(runId,'workflow.created',{run,workflowTemplate},{actor:'system'});
     json(res, 201, run);
+    return true;
+  }
+
+  const retryMatch = pathname.match(/^\/api\/runs\/([^/]+)\/nodes\/([^/]+)\/retry$/);
+  if (retryMatch && req.method === 'POST') {
+    const [,runId,nodeId] = retryMatch;
+    try {
+      const run=store.retryNode(runId,nodeId);
+      observability.record(runId,'node.retry',{run,nodeId},{actor:'operator'});
+      broadcast(runId,{type:'node.retry',run,nodeId});
+      json(res,200,run);
+    } catch(error) { json(res,409,{error:error.message}); }
     return true;
   }
 
@@ -208,6 +257,28 @@ async function handleApi(req, res, pathname, url) {
     return true;
   }
 
+  if (pathname === '/api/observability/ingest' && req.method === 'POST') {
+    const body=await readJson(req);
+    if(!store.getRun(body.runId)){json(res,404,{error:'运行不存在'});return true;}
+    const events=Array.isArray(body.events)?body.events:[];
+    const recorded=events.map(event=>observability.record(body.runId,event.type,event.payload||{},{category:event.category,actor:event.actor,nodeId:event.nodeId,traceId:event.traceId,createdAt:event.createdAt}));
+    json(res,201,{recorded});
+    return true;
+  }
+  if (pathname === '/api/observability/runs' && req.method === 'GET') {
+    json(res,200,observability.runs(Number(url.searchParams.get('limit'))||50));return true;
+  }
+  if (pathname === '/api/observability/metrics' && req.method === 'GET') {
+    json(res,200,observability.globalMetrics());return true;
+  }
+  const obsMatch = pathname.match(/^\/api\/observability\/runs\/([^/]+)\/(summary|events|replay)$/);
+  if (obsMatch && req.method === 'GET') {
+    const [,runId,kind]=obsMatch;
+    if (kind==='summary') json(res,200,observability.summary(runId));
+    else if (kind==='events') json(res,200,observability.events(runId,{category:url.searchParams.get('category')||'',type:url.searchParams.get('type')||'',limit:Number(url.searchParams.get('limit'))||500}));
+    else json(res,200,observability.replay(runId));
+    return true;
+  }
   if (pathname === '/api/audit' && req.method === 'GET') {
     json(res,200,store.listAudit(url.searchParams.get('runId')));
     return true;
@@ -235,8 +306,17 @@ const server = http.createServer(async (req, res) => {
       json(res,404,{ error:'API 不存在' });
       return;
     }
-    const candidate = path.resolve(staticRoot, '.' + (pathname === '/' ? '/index.html' : pathname));
-    const relative = path.relative(staticRoot, candidate);
+    let root = staticRoot;
+    let requestPath = pathname === '/' ? '/index.html' : pathname;
+    if (pathname === '/classroom1' || pathname === '/classroom1/') {
+      root = classroom1Root;
+      requestPath = '/offline.html';
+    } else if (pathname.startsWith('/classroom1/')) {
+      root = classroom1Root;
+      requestPath = pathname.slice('/classroom1'.length);
+    }
+    const candidate = path.resolve(root, '.' + requestPath);
+    const relative = path.relative(root, candidate);
     if (relative.startsWith('..') || path.isAbsolute(relative)) { res.writeHead(403).end(); return; }
     const data = await readFile(candidate);
     res.writeHead(200, { 'Content-Type':types[path.extname(candidate)] || 'application/octet-stream', 'Cache-Control':'no-store' });
@@ -249,32 +329,11 @@ const server = http.createServer(async (req, res) => {
 
 export { server, store };
 
-export async function listenLocal(preferredPort = 4173, maxAttempts = 10) {
-  if (!Number.isInteger(preferredPort) || preferredPort < 0 || preferredPort > 65535) throw new Error('PORT 必须是 0–65535 的整数');
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const port = preferredPort === 0 ? 0 : preferredPort + attempt;
-    if (port > 65535) break;
-    try {
-      await new Promise((resolve, reject) => {
-        const onError = error => { server.off('listening', onListening); reject(error); };
-        const onListening = () => { server.off('error', onError); resolve(); };
-        server.once('error', onError); server.once('listening', onListening);
-        server.listen(port, '127.0.0.1');
-      });
-      return `http://127.0.0.1:${server.address().port}`;
-    } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error;
-      console.error(`端口 ${port} 已占用，正在尝试下一个端口。`);
-    }
-  }
-  throw new Error('可用端口不足，请在 .env 中修改 PORT 后重试');
-}
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const url = await listenLocal(process.env.PORT ? Number(process.env.PORT) : 4173);
-    console.log(`Local: ${url}`);
+  const port = Number(process.env.PORT) || 4173;
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`Local: http://127.0.0.1:${server.address().port}`);
     console.log(`Data: ${path.join(dataDir,'orchestrator.sqlite')}`);
-  } catch (error) { console.error(`启动失败：${error.message}`); store.close(); process.exitCode = 1; }
+  });
 }
 

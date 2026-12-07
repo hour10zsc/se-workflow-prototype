@@ -95,8 +95,6 @@ export function enrichDesign(spec, original) {
   ];
   const missing = checks.filter(([,ok]) => !ok).map(([name]) => name);
   const warnings = [];
-  const unfinished = value => /待补充|由设计阶段确认|\b(?:TODO|TBD)\b/i.test(String(value));
-  if (modules.some(m => [...m.files,m.inputs,m.outputs].some(unfinished))) warnings.push('设计草案仍有待补充项：请填写真实模块文件、输入与输出后生成任务');
   for (const r of spec.requirements) if (!modules.some(m => m.requirementIds.includes(r.id))) warnings.push(r.id + ' 尚未分配负责模块');
   if (projectKind === 'cli' && modules.some(m => ['frontend','backend'].includes(m.type))) throw new Error('CLI 规格声明了 Web 前后端模块，请确认产品边界');
   const rawScore = Math.round(checks.filter(([,ok]) => ok).length * 100 / checks.length);
