@@ -20,50 +20,31 @@ export function modelStatus() {
 export function normalizeBaseUrl(value) {
   const url = new URL(String(value || '').trim());
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('API Base URL 必须使用 http 或 https');
-  if (url.username || url.password || url.search || url.hash) throw new Error('API 地址请只填写基础路径，密钥请单独填写');
-  url.pathname = url.pathname.replace(/\/chat\/completions\/?$/, '').replace(/\/+$/, '');
   return url.toString().replace(/\/$/, '');
 }
 
 export function configureModel(input) {
-  const next = {
-    ...runtimeModel,
-    provider: String(input.provider || runtimeModel.provider).trim(),
-    baseUrl: normalizeBaseUrl(input.baseUrl ?? runtimeModel.baseUrl),
-    model: String(input.model ?? runtimeModel.model).trim(),
-  };
-  if (!next.model) throw new Error('模型 ID 不能为空');
-  if (String(input.apiKey || '').trim()) {
-    next.apiKey = String(input.apiKey).trim();
-    next.source = 'runtime';
-  }
-  Object.assign(runtimeModel, next);
+  runtimeModel.provider = String(input.provider || runtimeModel.provider).trim();
+  runtimeModel.baseUrl = normalizeBaseUrl(input.baseUrl || runtimeModel.baseUrl);
+  runtimeModel.model = String(input.model || runtimeModel.model).trim();
+  if (input.apiKey && String(input.apiKey).trim()) runtimeModel.apiKey = String(input.apiKey).trim();
+  runtimeModel.source = input.apiKey ? 'runtime' : runtimeModel.source;
   return modelStatus();
 }
 
-async function chat(messages, maxTokens = 700, config = { ...runtimeModel }) {
-  if (!config.apiKey) throw new Error('未配置 API Key');
-  const endpoint = `${normalizeBaseUrl(config.baseUrl)}/chat/completions`;
-  let response;
-  try { response = await fetch(endpoint, {
+async function chat(messages, maxTokens = 700) {
+  if (!runtimeModel.apiKey) throw new Error('未配置 API Key');
+  const endpoint = `${runtimeModel.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type':'application/json', Authorization:`Bearer ${config.apiKey}` },
-    body: JSON.stringify({ model:config.model, messages, temperature:0.1, max_tokens:maxTokens }),
+    headers: { 'Content-Type':'application/json', Authorization:`Bearer ${runtimeModel.apiKey}` },
+    body: JSON.stringify({ model:runtimeModel.model, messages, temperature:0.1, max_tokens:maxTokens }),
     signal: AbortSignal.timeout(60000),
-  }); } catch (error) {
-    throw new Error(error.name === 'TimeoutError' ? '模型请求超过 60 秒，请稍后重试' : '无法连接模型服务，请检查 API 地址和网络连接');
-  }
+  });
   const text = await response.text();
-  if (!response.ok) {
-    const hints = {401:'API Key 无效或已过期',403:'当前密钥没有此模型的访问权限',404:'API 地址或模型 ID 不存在',429:'请求频率或账户额度受限'};
-    throw new Error(`模型接口 HTTP ${response.status}：${hints[response.status] || '服务暂时不可用，请稍后重试'}`);
-  }
-  let data;
-  try { data = JSON.parse(text); } catch { throw new Error('模型接口返回了非 JSON 内容，请检查 API Base URL'); }
-  const content = data.choices?.[0]?.message?.content || data.choices?.[0]?.text;
-  if (typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效正文，请检查模型是否支持 Chat Completions');
-  if (data.choices?.[0]?.finish_reason === 'length') throw new Error('模型输出达到长度上限，请精简规格或减少任务粒度后重试');
-  return content;
+  if (!response.ok) throw new Error(`模型接口返回 HTTP ${response.status}: ${text.slice(0,500)}`);
+  const data = JSON.parse(text);
+  return data.choices?.[0]?.message?.content || data.choices?.[0]?.text || '';
 }
 
 export async function testModel() {
@@ -102,7 +83,6 @@ export async function reviewSpec(specText) {
 }
 
 export async function generateModelPlan(specText, config = {}) {
-  const modelConfig = { ...runtimeModel };
   const spec = parseSpec(specText);
   if(spec.quality.score<80){
     const error=new Error('设计规格尚未达到生成门槛：'+spec.quality.missing.join('、'));
@@ -116,7 +96,7 @@ export async function generateModelPlan(specText, config = {}) {
   ];
   let raw='',candidate=null,issues=[];
   for(let attempt=1;attempt<=2;attempt++){
-    raw=await chat(messages,6000,modelConfig);
+    raw=await chat(messages,6000);
     try{
       candidate=extractJson(raw);
       const plan=planFromCandidate(spec,candidate,config,{provider:state.provider,model:state.model,attempts:attempt,generatedAt:new Date().toISOString()});

@@ -244,37 +244,6 @@ function genericArtifacts(input) {
   };
 }
 
-// Custom products carry their own user-written scope; sample business rules never cross this boundary.
-function customArtifacts(idea, text) {
-  const rows = String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-  if (!rows.length) throw new Error('自定义产品请填写功能、业务规则和可观察的验收条件，每行一项');
-  if (rows.length > 30) throw new Error('首版最多填写 30 项需求，请先收敛范围');
-  const acceptanceTexts = {};
-  const requirements = rows.map((row, i) => {
-    const parts = row.split(/[|｜]/).map(x => x.trim());
-    if (parts.length !== 3 || parts.some(x => x.length < 2)) throw new Error('第 '+(i+1)+' 行格式应为：功能名称 | 业务规则 | 可观察的验收条件');
-    const ac = 'AC-'+String(i+1).padStart(2,'0');
-    acceptanceTexts[ac] = parts[2];
-    return {id:'R'+String(i+1).padStart(2,'0'),title:parts[0],role:idea.users,rule:parts[1],data:parts[0]+'的输入及处理结果',api:'由设计阶段确认 '+parts[0]+' 的输入、输出与错误约定',acceptance:[ac],deps:[]};
-  });
-  return {
-    facts:[idea.problem,'目标用户：'+idea.users], assumptions:['技术选型和接口细节需要在设计阶段补齐'],
-    options:[{name:'A 全范围交付',summary:'一次交付当前列出的所有需求'},{name:'B 分批交付',summary:'按需求优先级逐项交付并验收'},{name:'暂缓',summary:'先补充业务证据再决定投入'}],
-    openQuestions:[{text:'技术选型、接口、数据和异常契约由谁确认',owner:idea.owner}],
-    objections:[{text:'规则只能整理显式输入，不能证明业务或技术方案正确',reason:'需要技术与产品负责人逐项复核'}],
-    conclusion:'以用户填写的 '+requirements.length+' 项需求作为讨论范围，不追加其他产品功能。',
-    recommendation:'先确认首版范围和验收口径，再在设计阶段补齐工程契约。',
-    estimate:'尚未估算；设计任务生成后核对',risks:['工程契约尚待补充','验收口径需要人工确认'],proposalAssumptions:[idea.constraints||'约束待设计阶段确认'],
-    hardGates:[{name:'范围与验收已显式填写',ok:true}],
-    dimensions:['价值','技术可行性','完整性','成本与风险'].map(name=>({name,verdict:'通过',note:'规则整理，需人工复核'})),
-    decision:{outcome:'Go',owner:idea.owner,due:'待负责人确定',conditions:[],objection:'设计尚未补齐'},
-    requirements,acceptanceTexts,
-    modules:requirements.map((r,i)=>({id:'M'+String(i+1).padStart(2,'0'),name:r.title,type:idea.deliverable==='cli'?'library':'backend',duty:r.rule,files:'由设计阶段确认',inputs:'待补充',outputs:'待补充',deps:[],reqs:[r.id]})),
-    goals:idea.value,roles:idea.users,tech:idea.constraints||'待补充技术选型',interfaces:'待补充接口路径、输入输出与错误码',dataModel:'待补充字段、唯一性与业务不变量',exceptions:'待补充失败行为与恢复方式',
-    openAssumptions:'范围外：未在本次需求清单列出的功能不实现。这是当前产品的需求交接草案。请在设计阶段补齐模块文件、输入输出、接口、数据与异常契约，再生成任务。'
-  };
-}
-
 // ---------- 过程产物 ----------
 function buildIssues(a) {
   const owners = ['BIZ', 'ARCH / DEV', 'QA', 'UX'];
@@ -359,12 +328,9 @@ export function createCase(input = {}, options = {}) {
     deliverable: pick('deliverable') || 'web'
   };
   const cfg = PROJECT_TYPES[idea.type] || PROJECT_TYPES.standard;
-  const sampleMatches = ['title','problem','users','value','constraints','deliverable'].every(key => !idea[key] || idea[key] === base[key]);
-  const a = input.requirementsText?.trim() || !sampleMatches
-    ? customArtifacts(idea, input.requirementsText)
-    : idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable:'cli' }) : campusArtifacts();
+  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : campusArtifacts();
   const requirements = (a.requirements || []).map((r, i) => ({
-    ...r, deps: r.deps || [],
+    ...r,
     value: r.value || (i === 0 ? idea.value : '支撑核心闭环，减少人工返工'),
     priority: r.priority || (i === 0 ? 'Must' : (i === 1 ? 'Must' : 'Should')),
     status: '草稿',
@@ -445,15 +411,15 @@ export function gateReport(state, gateId) {
     add('问题能用一句话说清', state.idea.problem.length >= 10);
     add('目标用户明确', Boolean(state.idea.users));
     add('负责人明确', Boolean(state.idea.owner));
-    add('基础需求单元已明确', state.requirements.length >= 1);
-    add('依赖与冲突初图已识别', state.issues.some(i => i.blocker) || state.requirements.every(r => Array.isArray(r.deps)));
+    add('基础需求单元不少于 2 个', state.requirements.length >= 2);
+    add('依赖与冲突初图已识别', state.issues.some(i => i.blocker) || state.requirements.some(r => (r.deps || []).length > 0));
     add('关键未知项已标记为待澄清', (state.brief.openQuestions || []).length > 0);
   } else if (gateId === 'G1') {
     add('事实与假设分开记录', state.brief.facts.length >= 2 && state.brief.assumptions.length >= 1);
     add('Issue Board 已建立', state.issues.length > 0);
     add('Discussion Log 按四轮协议留痕', state.discussionRounds.some(r => r.phases.length === 4));
     add('Proposal Drafts 含未采纳意见及原因', state.discussionRounds.some(r => r.rejected.length > 0 && r.rejected.every(x => x.reason)));
-    add('Dependency Map 有编号关联或明确独立', state.requirements.every(r => Array.isArray(r.deps) && r.deps.every(id => state.requirements.some(other => other.id === id))));
+    add('Dependency Map 有编号关联', state.requirements.some(r => (r.deps || []).length > 0));
     add('议题有结果或显式升级', state.issues.every(i => ['Resolved', 'Escalated', 'Blocked'].includes(i.status)) || state.discussionRounds.some(r => Boolean(r.escalation)));
     add('轮次未超上限', state.discussionRounds.length <= cfg.maxRounds);
   } else if (gateId === 'GI') {
@@ -1005,13 +971,13 @@ export function handoffReport(state) {
   const items = [];
   const add = (label, ok) => items.push({ label, ok: Boolean(ok) });
   add('想法卡字段完整', Boolean(state.idea.problem && state.idea.users && state.idea.value));
-  add('基础需求已编号', state.requirements.every(r => /^R\d+$/.test(r.id)) && state.requirements.length >= 1);
+  add('基础需求已编号', state.requirements.every(r => /^R\d+$/.test(r.id)) && state.requirements.length >= 2);
   add('关键未知项可见', (state.brief.openQuestions || []).length > 0);
   const h1 = items.splice(0);
 
   add('议题看板有状态', state.issues.length > 0 && state.issues.every(i => i.status));
   add('讨论记录含四轮协议', state.discussionRounds.some(r => r.phases.length === 4));
-  add('分歧与依赖留痕', state.discussionRounds.some(r => r.rejected.length > 0) && state.requirements.every(r => Array.isArray(r.deps)));
+  add('分歧与依赖留痕', state.discussionRounds.some(r => r.rejected.length > 0) && state.requirements.some(r => (r.deps || []).length > 0));
   const h2 = items.splice(0);
 
   add('候选方案唯一受控版本', Boolean(state.proposal.version));

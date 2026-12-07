@@ -103,6 +103,6 @@ test('provider failures do not silently produce rule plans',async()=>{
   const previous=globalThis.fetch;let calls=0;
   configureModel({apiKey:'fixture-only-key'});
   globalThis.fetch=async()=>{calls++;throw Error('provider unavailable');};
-  try{await assert.rejects(()=>generateModelPlan(cli),/无法连接模型服务/);assert.equal(calls,1);}
+  try{await assert.rejects(()=>generateModelPlan(cli),/provider unavailable/);assert.equal(calls,1);}
   finally{globalThis.fetch=previous;}
 });
