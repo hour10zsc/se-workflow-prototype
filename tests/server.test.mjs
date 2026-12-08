@@ -81,9 +81,9 @@ async function apiFixture(t) {
     nodes:[{name:'Slow test',kind:'tool',command:'node --test slow.test.mjs'},{name:'Syntax check',kind:'tool',command:'node --check slow.test.mjs'}],
   });
   const run=makeRun(),readyRun=makeRun();
-  const requestRaw = (route,body,headers={}) => new Promise((resolve,reject) => {
+  const requestRaw = (route,body,headers={},method=null) => new Promise((resolve,reject) => {
     const req=Readable.from(body===undefined?[]:[Buffer.from(JSON.stringify(body))]);
-    req.url=route;req.method=body===undefined?'GET':'POST';
+    req.url=route;req.method=method||(body===undefined?'GET':'POST');
     req.headers={host:'127.0.0.1:4173',...(body===undefined?{}:{'content-type':'application/json'})};
     for(const [key,value] of Object.entries(headers)) req.headers[key.toLowerCase()]=value;
     const chunks=[];
@@ -94,8 +94,8 @@ async function apiFixture(t) {
     res.on('finish',()=>resolve({status:res.statusCode,headers:res.headers,text:Buffer.concat(chunks).toString()}));
     server.emit('request',req,res);
   });
-  const request = async (route,body,headers={}) => {
-    const result=await requestRaw(route,body,headers);
+  const request = async (route,body,headers={},method=null) => {
+    const result=await requestRaw(route,body,headers,method);
     return {status:result.status,headers:result.headers,data:JSON.parse(result.text)};
   };
   const wait = async predicate => {
@@ -175,7 +175,7 @@ test('homework 3 API exposes templates, event replay, metrics and classroom1 ent
   const {request,requestRaw,run}=await apiFixture(t);
   const templates=await request('/api/workflow-templates');
   assert.equal(templates.status,200);
-  assert.deepEqual(templates.data.map(item=>item.id),['web','cli','data','bugfix','custom']);
+  assert.deepEqual(templates.data.map(item=>item.id),['web','cli','data','bugfix','custom','delivery','delivery-auto']);
 
   const ingested=await request('/api/observability/ingest',{runId:run.id,events:[
     {type:'requirements.completed',category:'requirements',actor:'classroom1',payload:{requirements:4,gates:[{id:'G1',passed:true},{id:'G2',passed:true}]}},
@@ -269,4 +269,110 @@ test('DAG executor starts independent ready nodes concurrently and waits for dep
   assert.notEqual(events[0].nodeId,events[1].nodeId);
   const completed=store.getRun(run.id);
   assert.ok(completed.nodes.every(node=>node.status==='succeeded'));
+});
+
+
+test('verification subprocess streams output chunks', async () => {
+  const root=mkdtempSync(path.join(tmpdir(),'orch-stream-'));
+  writeFileSync(path.join(root,'stream.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('stream marker',()=>{console.log('stream-marker-ok');assert.equal(1,1);});\n");
+  const chunks=[];
+  const result=await runCommand('node --test stream.test.mjs',root,30000,{onOutput:item=>chunks.push(item)});
+  assert.equal(result.exitCode,0);
+  assert.ok(chunks.some(item=>item.stream==='stdout'));
+  assert.match(chunks.map(item=>item.chunk).join(''),/stream-marker-ok/);
+});
+
+test('node automatically retries failed attempts and records history', async t => {
+  const {request,store,wait}=await apiFixture(t);
+  const root=mkdtempSync(path.join(tmpdir(),'orch-retry-'));
+  writeFileSync(path.join(root,'retry.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport fs from 'node:fs';\nimport path from 'node:path';\ntest('retry then pass',()=>{const marker=path.join(process.cwd(),'retry.marker');if(!fs.existsSync(marker)){fs.writeFileSync(marker,'1');assert.fail('first attempt fails');}assert.equal(1,1);});\n");
+  const workspace=store.createWorkspace({name:'Retry workspace',rootPath:root,maxParallel:1});
+  const design=store.createDesign({title:'Retry design',spec:{},plan:{tasks:[]},schedule:{}});store.approveDesign(design.id);
+  const run=store.createRun({designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:root,maxParallel:1,nodes:[{key:'retry',name:'Retry test',kind:'test',command:'node --test retry.test.mjs',maxAttempts:2}]});
+  assert.equal((await request('/api/runs/'+run.id+'/start',{})).status,200);
+  await wait(()=>store.getRun(run.id).status==='succeeded');
+  const attempts=store.listNodeAttempts(run.id);
+  assert.deepEqual(attempts.map(item=>item.status),['failed','succeeded']);
+  assert.equal(store.getRun(run.id).nodes[0].attemptCount,2);
+});
+
+test('running workflow can be cancelled and long node stops', async t => {
+  const {request,store,wait}=await apiFixture(t);
+  const root=mkdtempSync(path.join(tmpdir(),'orch-cancel-'));
+  writeFileSync(path.join(root,'slow.test.mjs'), "import test from 'node:test';\ntest('slow cancel',async()=>{await new Promise(r=>setTimeout(r,3000));});\n");
+  const workspace=store.createWorkspace({name:'Cancel workspace',rootPath:root,maxParallel:1});
+  const design=store.createDesign({title:'Cancel design',spec:{},plan:{tasks:[]},schedule:{}});store.approveDesign(design.id);
+  const run=store.createRun({designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:root,maxParallel:1,nodes:[{key:'slow',name:'Slow',kind:'test',command:'node --test slow.test.mjs',maxAttempts:1}]});
+  assert.equal((await request('/api/runs/'+run.id+'/start',{})).status,200);
+  await wait(()=>store.getRun(run.id).nodes[0].status==='running');
+  assert.equal((await request('/api/runs/'+run.id+'/cancel',{})).status,200);
+  await wait(()=>store.getRun(run.id).status==='cancelled');
+  assert.equal(store.getRun(run.id).nodes[0].status,'cancelled');
+});
+
+test('delivery workflow creates artifact, staging deployment, approval and production deployment', async t => {
+  const {request,store,wait}=await apiFixture(t);
+  const root=mkdtempSync(path.join(tmpdir(),'orch-delivery-'));
+  git(['init','-b','main'],root);git(['config','user.name','Delivery Fixture'],root);git(['config','user.email','delivery@example.invalid'],root);
+  writeFileSync(path.join(root,'smoke.test.mjs'),"import test from 'node:test';\ntest('smoke',()=>{});\n");
+  git(['add','.'],root);git(['commit','-m','base'],root);
+  const workspace=store.createWorkspace({name:'Delivery workspace',rootPath:root,workflowTemplate:'delivery',maxParallel:2,testCommand:'node --test smoke.test.mjs',lintCommand:'node --check smoke.test.mjs',buildCommand:'node --check smoke.test.mjs'});
+  const design=store.createDesign({title:'Delivery design',spec:{},plan:{tasks:[]},schedule:{}});store.approveDesign(design.id);
+  const created=await request('/api/runs',{designId:design.id,workspaceId:workspace.id,workflowTemplate:'delivery',maxParallel:2});
+  assert.equal(created.status,201);
+  assert.ok(created.data.nodes.some(node=>node.kind==='artifact'));
+  assert.ok(created.data.nodes.some(node=>node.kind==='approval'));
+  assert.equal((await request('/api/runs/'+created.data.id+'/start',{})).status,200);
+  await wait(()=>store.getRun(created.data.id).status==='waiting_human');
+  const approvals=store.listApprovals(created.data.id);
+  assert.equal(approvals.length,1);
+  assert.equal(approvals[0].status,'pending');
+  assert.equal((await request('/api/runs/'+created.data.id+'/approvals/'+approvals[0].id+'/decide',{decision:'approved',decidedBy:'test-reviewer',comment:'ok'})).status,200);
+  await wait(()=>store.getRun(created.data.id).status==='succeeded');
+  assert.equal(store.listArtifacts(created.data.id).length,1);
+  const deployments=store.listDeployments(created.data.id);
+  assert.deepEqual(new Set(deployments.map(item=>item.environment)),new Set(['staging','production']));
+  assert.equal(store.listApprovals(created.data.id)[0].status,'approved');
+  assert.equal((await request('/api/runs/'+created.data.id+'/rollback',{reason:'test rollback'})).status,200);
+  assert.equal(store.getRun(created.data.id).status,'rolled_back');
+  assert.ok(store.listDeployments(created.data.id).some(item=>item.status==='rolled_back'));
+});
+
+test('DAG editor rejects cycles and comparison API returns two summaries', async t => {
+  const {request,store}=await apiFixture(t);
+  const root=mkdtempSync(path.join(tmpdir(),'orch-graph-'));
+  const workspace=store.createWorkspace({name:'Graph workspace',rootPath:root});
+  const design=store.createDesign({title:'Graph design',spec:{},plan:{tasks:[]},schedule:{}});store.approveDesign(design.id);
+  const run=store.createRun({designId:design.id,workspaceId:workspace.id,baseCommit:'fixture',worktreePath:root,nodes:[{key:'a',name:'A',kind:'test',command:'node --check x.mjs'},{key:'b',name:'B',kind:'test',command:'node --check y.mjs'}]});
+  const cyclic={dependencies:[{nodeId:run.nodes[0].id,dependsOn:[run.nodes[1].id]},{nodeId:run.nodes[1].id,dependsOn:[run.nodes[0].id]}]};
+  assert.equal((await request('/api/runs/'+run.id+'/graph',cyclic,{},'PUT')).status,409);
+  const updated=await request('/api/runs/'+run.id+'/graph',{dependencies:[{nodeId:run.nodes[1].id,dependsOn:[run.nodes[0].id]}]},{},'PUT');
+  assert.equal(updated.status,200);
+  assert.deepEqual(updated.data.nodes[1].dependsOn,[run.nodes[0].id]);
+  const runs=await request('/api/observability/runs?limit=2');
+  const compared=await request('/api/observability/compare?left='+runs.data[0].id+'&right='+runs.data[1].id);
+  assert.equal(compared.status,200);
+  assert.ok(compared.data.left.runId);
+  assert.ok(compared.data.right.runId);
+});
+
+
+test('online classroom1 API creates, completes and exports an online case', async t => {
+  const {request,requestRaw}=await apiFixture(t);
+  const created=await request('/api/classroom1/cases',{sample:'campus',title:'在线 API 案例'});
+  assert.equal(created.status,201);
+  assert.equal(created.data.summary.stage,'intake');
+  const auto=await request('/api/classroom1/cases/'+created.data.id+'/auto',{approver:'PO',po:'PO',tech:'技术负责人',qa:'测试负责人',user:'用户代表'});
+  assert.equal(auto.status,200);
+  assert.equal(auto.data.state.approvals.baseline.status,'Confirmed');
+  assert.ok(auto.data.logs.some(item=>item.includes('需求基线')));
+  const page=await requestRaw('/classroom1-online.html');
+  assert.equal(page.status,200);
+  assert.match(page.text,/在线需求工作台/);
+  const spec=await requestRaw('/api/classroom1/cases/'+created.data.id+'/design-spec');
+  assert.equal(spec.status,200);
+  assert.match(spec.text,/在线 API 案例设计规格/);
+  const list=await request('/api/classroom1/cases');
+  assert.equal(list.status,200);
+  assert.ok(list.data.some(item=>item.id===created.data.id));
 });
