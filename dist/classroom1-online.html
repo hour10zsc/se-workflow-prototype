@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="课堂作业 1 在线需求工程工作台">
+  <title>序流 · 想法到需求在线工作台</title>
+  <link rel="stylesheet" href="./classroom1-online.css">
+</head>
+<body>
+  <aside class="c1-sidebar">
+    <a class="c1-brand" href="./"><span class="c1-brand-icon">↳</span><span>序流<small>ONLINE HAMA-LOOP</small></span></a>
+    <button id="new-case" class="c1-primary c1-wide">＋ 新建需求案例</button>
+    <div class="c1-side-label">案例列表</div>
+    <div id="case-list" class="c1-case-list"></div>
+    <div class="c1-side-bottom">
+      <a href="/classroom1/offline.html" target="_blank" rel="noopener">离线备用版 ↗</a>
+      <span>规则引擎 + DeepSeek Agent</span>
+    </div>
+  </aside>
+  <div class="c1-shell">
+    <header class="c1-topbar">
+      <div><span class="c1-muted">工作空间 / 课堂作业 1 /</span> <strong id="header-title">在线需求工作台</strong></div>
+      <div class="c1-top-actions">
+        <button id="model-config" class="c1-btn secondary" type="button">多Agent配置</button>
+        <a id="download-spec" class="c1-btn secondary" href="#">导出设计规格</a>
+        <a id="download-evidence" class="c1-btn secondary" href="#">导出证据链</a>
+        <button id="auto-demo" class="c1-btn primary">一键完成作业 1</button>
+      </div>
+    </header>
+    <main id="app" class="c1-main">
+      <div class="c1-empty">正在加载在线案例…</div>
+    </main>
+  </div>
+  <dialog id="new-case-dialog" class="c1-dialog">
+    <div class="c1-dialog-head"><div><div class="c1-kicker">NEW IDEA</div><h2>输入原始想法</h2></div><button id="close-case-dialog" class="c1-icon" type="button">✕</button></div>
+    <p class="c1-dialog-note">所有字段都可以自由修改。选择“自定义想法”会清空示例内容，系统据此生成 Idea Brief、讨论记录、评价与阶段门。</p>
+    <div class="c1-form-grid">
+      <label>快速填充 / 自定义<select id="idea-sample"><option value="campus">校园实验室预约</option><option value="cli">CSV 去重工具</option><option value="custom">自定义想法</option></select></label>
+      <label>项目类型<select id="idea-type"><option value="standard">标准项目</option><option value="fast">快速项目</option><option value="major">重大项目</option><option value="poc">POC</option></select></label>
+      <label class="wide">想法名称<input id="idea-title" value="校园实验室预约"></label>
+      <label class="wide">问题描述<textarea id="idea-problem" rows="3">学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。</textarea></label>
+      <label class="wide">目标用户<input id="idea-users" value="学生、实验室管理员"></label>
+      <label class="wide">业务价值<input id="idea-value" value="减少预约冲突与排队，管理员可审批并统计使用情况。"></label>
+      <label class="wide">约束条件<textarea id="idea-constraints" rows="2">复用校园身份；首版不接支付与门禁硬件；Node.js 24 + SQLite + 原生前端。</textarea></label>
+      <label>负责人<input id="idea-owner" value="第 11 组事项负责人"></label>
+      <label>交付形态<select id="idea-deliverable"><option value="web">Web 应用</option><option value="cli">CLI 工具</option></select></label>
+    </div>
+    <div class="c1-dialog-actions"><button id="cancel-case" class="c1-btn secondary" type="button">取消</button><button id="create-case" class="c1-btn primary" type="button">生成在线案例</button></div>
+  </dialog>
+  <dialog id="model-dialog" class="c1-dialog c1-agent-dialog">
+    <div class="c1-dialog-head"><div><div class="c1-kicker">MULTI-AGENT LOOP</div><h2>多 Agent 配置</h2></div><button id="close-model-dialog" class="c1-icon" type="button">✕</button></div>
+    <p class="c1-dialog-note">API Key 只保存在本机服务进程内。每个角色可单独启用或指定模型；Moderator 会按最大轮次自动判断继续、收敛或升级人工。</p>
+    <div class="c1-form-grid">
+      <label class="wide">Base URL<input id="model-base-url" value="https://api.deepseek.com"></label>
+      <label>默认模型<input id="model-name" value="deepseek-chat"></label>
+      <label>API Key<input id="model-api-key" type="password" autocomplete="new-password" placeholder="sk-...（留空表示沿用已配置值）"></label>
+      <label class="wide">最大讨论轮次<select id="agent-max-rounds"><option value="1">1 轮 · 快速</option><option value="2">2 轮 · 轻量</option><option value="3" selected>3 轮 · 标准</option><option value="4">4 轮 · 深度</option><option value="5">5 轮 · 重大</option></select></label>
+    </div>
+    <section class="c1-agent-settings">
+      <div class="c1-agent-settings-head"><div><div class="c1-kicker">AGENT ROSTER</div><h3>角色与模型覆盖</h3></div><small>模型留空时使用默认模型</small></div>
+      <div class="c1-agent-config-grid">
+        <label class="c1-agent-config-row"><span><input id="agent-enabled-BIZ" type="checkbox" checked> Product / Business</span><input id="agent-model-BIZ" placeholder="默认模型"></label>
+        <label class="c1-agent-config-row"><span><input id="agent-enabled-ARCH" type="checkbox" checked> Architecture</span><input id="agent-model-ARCH" placeholder="默认模型"></label>
+        <label class="c1-agent-config-row"><span><input id="agent-enabled-DEV" type="checkbox" checked> Development</span><input id="agent-model-DEV" placeholder="默认模型"></label>
+        <label class="c1-agent-config-row"><span><input id="agent-enabled-UX" type="checkbox" checked> UX</span><input id="agent-model-UX" placeholder="默认模型"></label>
+        <label class="c1-agent-config-row"><span><input id="agent-enabled-QA" type="checkbox" checked> Quality</span><input id="agent-model-QA" placeholder="默认模型"></label>
+        <label class="c1-agent-config-row"><span><input type="checkbox" checked disabled> Moderator · 固定启用</span><input id="agent-model-MOD" placeholder="默认模型"></label>
+      </div>
+    </section>
+    <div class="wide c1-model-status" id="model-config-status">正在读取配置…</div>
+    <div class="c1-dialog-actions"><button id="test-model-config" class="c1-btn secondary" type="button">保存并测试</button><button id="save-model-config" class="c1-btn primary" type="button">保存配置</button></div>
+  </dialog>
+  <div id="toast" class="c1-toast" hidden></div>
+  <script type="module" src="./classroom1-online.mjs"></script>
+</body>
+</html>

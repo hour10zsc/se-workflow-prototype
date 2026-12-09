@@ -1,0 +1,203 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { OrchestratorStore } from '../server/db.mjs';
+import { Classroom1OnlineService } from '../server/classroom1-online.mjs';
+import { runAgentDiscussion } from '../server/agent-discussion.mjs';
+
+test('online classroom1 creates persistent cases and summaries', () => {
+  const dir=mkdtempSync(path.join(tmpdir(),'c1-online-test-'));
+  const store=new OrchestratorStore(dir);
+  const service=new Classroom1OnlineService(store);
+  const created=service.create({sample:'campus',title:'在线校园预约案例'});
+  assert.match(created.id,/^C1-/);
+  assert.equal(created.summary.stage,'intake');
+  assert.equal(created.summary.gateTotal,7);
+  assert.equal(created.summary.requirements,4);
+  assert.equal(service.list().length,1);
+  store.close();
+  const reopened=new OrchestratorStore(dir);
+  const saved=new Classroom1OnlineService(reopened).get(created.id);
+  assert.equal(saved.title,'在线校园预约案例');
+  reopened.close();
+});
+
+test('online classroom1 auto run reaches confirmed baseline and exports artifacts', () => {
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-auto-')));
+  const service=new Classroom1OnlineService(store);
+  const created=service.create({sample:'campus',title:'在线自动案例'});
+  const result=service.auto(created.id,{approver:'PO',po:'PO',tech:'技术负责人',qa:'测试负责人',user:'用户代表'});
+  assert.equal(result.state.stage,'confirmation');
+  assert.equal(result.state.approvals.baseline.status,'Confirmed');
+  assert.equal(result.state.summary.gatePassed,7);
+  assert.ok(result.logs.some(item=>item.includes('需求基线')));
+  const spec=service.designSpec(created.id);
+  assert.match(spec,/在线自动案例设计规格/);
+  assert.match(spec,/R01/);
+  const evidence=service.evidence(created.id,'md');
+  assert.match(evidence,/全过程证据链/);
+  assert.match(evidence,/7\/7/);
+  store.close();
+});
+
+test('online classroom1 supports review approval and confirmation actions separately', () => {
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-step-')));
+  const service=new Classroom1OnlineService(store);
+  let current=service.create({sample:'campus',title:'分步案例'});
+  current=service.act(current.id,'advance',{}).state;
+  current=service.act(current.id,'advance',{}).state;
+  assert.equal(current.stage,'integration');
+  current=service.act(current.id,'review',{tech:'技术负责人',po:'PO'}).state;
+  assert.equal(current.proposal.consensus,true);
+  current=service.act(current.id,'advance',{}).state;
+  current=service.act(current.id,'advance',{}).state;
+  assert.equal(current.stage,'approval');
+  current=service.act(current.id,'approve',{result:'批准',approver:'PO'}).state;
+  assert.equal(current.approvals.proposal.result,'批准');
+  current=service.act(current.id,'advance',{}).state;
+  current=service.act(current.id,'advance',{}).state;
+  assert.equal(current.stage,'confirmation');
+  current=service.act(current.id,'confirm',{approver:'PO'}).state;
+  assert.equal(current.approvals.baseline.status,'Confirmed');
+  store.close();
+});
+
+test('online classroom1 preserves fully custom idea input', () => {
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-custom-')));
+  const service=new Classroom1OnlineService(store);
+  const input={
+    sample:'custom',
+    title:'自定义设备巡检助手',
+    type:'standard',
+    problem:'巡检记录分散，异常设备难以及时追踪。',
+    users:'运维人员',
+    value:'统一记录并快速定位待处理问题。',
+    constraints:'首版不接入生产控制指令。',
+    owner:'第11组',
+    deliverable:'web',
+  };
+  const created=service.create(input);
+  assert.equal(created.title,input.title);
+  assert.equal(created.idea.problem,input.problem);
+  assert.equal(created.idea.users,input.users);
+  assert.equal(created.idea.value,input.value);
+  assert.equal(created.idea.constraints,input.constraints);
+  assert.equal(created.idea.deliverable,input.deliverable);
+  const saved=service.get(created.id);
+  assert.equal(saved.idea.problem,input.problem);
+  store.close();
+});
+test('real agent discussion produces case-specific requirements and an auditable agent trace', async () => {
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-agent-')));
+  const service=new Classroom1OnlineService(store);
+  const created=service.create({
+    sample:'custom', title:'设备巡检助手', type:'standard',
+    problem:'巡检记录分散，异常设备难以及时追踪。', users:'运维人员',
+    value:'统一记录并快速定位待处理问题。', constraints:'首版只读，不接入生产控制指令。',
+    owner:'第11组', deliverable:'web',
+  });
+  const fakeChat=async messages => {
+    const system=String(messages[0]?.content||'');
+    if(system.includes('Moderator Agent')) return {data:{
+      facts:['巡检记录目前分散','异常设备需要人工追踪'],
+      assumptions:['首版只读取现有巡检数据'],
+      risks:['设备状态数据可能存在延迟'],
+      issues:[
+        {title:'巡检记录统一录入',owner:'BIZ',status:'Resolved',blocker:'',decisionOwner:'PO',requirementIndex:1},
+        {title:'异常设备追踪',owner:'QA',status:'Resolved',blocker:'',decisionOwner:'PO',requirementIndex:2},
+      ],
+      proposal:{summary:'先交付巡检录入与异常追踪闭环。',scope:['巡检录入','异常追踪'],outOfScope:['暂不控生产设备'],estimate:'8 人天',assumptions:['沿用现有身份体系'],recommendation:'采用最小可验证闭环。',keyDecisions:['不做设备远程控制']},
+      requirements:[
+        {title:'提交巡检记录',role:'运维人员',rule:'记录必须关联设备与检查时间。',data:'设备、巡检项、结果',api:'POST /api/inspections',priority:'Must',deps:[],acceptance:['提交成功后可按设备查询到记录']},
+        {title:'查看异常设备',role:'运维人员',rule:'异常状态未关闭前持续显示。',data:'异常单与处理记录',api:'GET /api/anomalies',priority:'Must',deps:[1],acceptance:['异常关闭后从待处理列表移除']},
+        {title:'关闭异常',role:'运维人员',rule:'关闭必须填写处理说明。',data:'异常单、处理说明',api:'PATCH /api/anomalies/{id}',priority:'Should',deps:[2],acceptance:['缺少说明时返回 400']},
+      ],
+      modules:[
+        {name:'巡检记录',type:'service',duty:'保存和查询巡检记录',files:'src/inspection/**',inputs:'巡检提交',outputs:'巡检记录',deps:[],requirementIndexes:[1]},
+        {name:'异常追踪',type:'service',duty:'维护异常状态',files:'src/anomaly/**',inputs:'异常查询与关闭',outputs:'异常列表',deps:[1],requirementIndexes:[2,3]},
+      ],
+      interfaces:'REST API',dataModel:'设备、巡检记录、异常单',exceptions:'输入校验失败返回 400',
+      goals:'统一巡检记录并追踪异常',roles:'运维人员',tech:'Node.js + SQLite',
+      openAssumptions:'首版只读，不接入生产控制。',
+      rejected:[{opinion:'直接控制生产设备',reason:'超出首版安全边界'}],
+      openQuestions:[{text:'设备台账由谁维护',owner:'PO'}],
+      decision:{outcome:'Go with conditions',conditions:['设备台账接口先确认'],objection:'暂无'},
+      convergence:{status:'converged',rationale:'本轮议题已解决',resolvedIssueIds:['ISS-01','ISS-02'],remainingIssueIds:[],nextRoundFocus:[]},
+    }};
+    return {data:{recommendations:['按角色拆分主流程'],architecture:'单体服务 + SQLite',acceptanceCriteria:['异常可追踪'],estimate:'8 人天'}};
+  };
+  const result=await runAgentDiscussion(created.idea,{chatJson:fakeChat});
+  assert.equal(result.agents.length,5);
+  assert.equal(result.roundCount,1);
+  assert.equal(result.stopReason,'converged');
+  const updated=service.applyAgentDiscussion(created.id,result,{provider:'deepseek',model:'deepseek-chat'});
+  assert.equal(updated.state.agentRun.agentCount,6);
+  assert.equal(updated.state.requirements.length,3);
+  assert.equal(updated.state.requirements[0].title,'提交巡检记录');
+  assert.equal(updated.state.modules.length,2);
+  assert.equal(updated.state.discussionRounds[0].phases.length,4);
+  assert.ok(updated.state.trace.every(item=>item.idea&&item.issue&&item.proposal&&item.acceptance));
+  assert.equal(updated.state.summary.agentMode,'deepseek-multi-round-agent');
+  assert.equal(updated.state.summary.agentRoundCount,1);
+  assert.equal(updated.state.agentRun.stopReason,'converged');
+  assert.match(service.designSpec(created.id),/提交巡检记录/);
+  store.close();
+});
+test('multi-round agent loop continues while issues remain and stops after convergence', async () => {
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-agent-loop-')));
+  const service=new Classroom1OnlineService(store);
+  const created=service.create({
+    sample:'custom', title:'多轮讨论验证', type:'standard',
+    problem:'需求讨论容易停留在第一轮。', users:'项目组',
+    value:'通过多轮复审收敛争议。', constraints:'最多三轮。',
+    owner:'第11组', deliverable:'web',
+  });
+  let moderatorCalls=0;
+  const fakeChat=async messages => {
+    const system=String(messages[0]?.content||'');
+    if(!system.includes('Moderator Agent')){
+      return {data:{stance:'conditional',roundSummary:'已完成本轮复核',resolvedIssueIds:[],remainingIssueIds:[],findings:['存在未决接口'],proposals:['先锁定接口边界'],concerns:['异常场景不足'],objections:['缺少验收证据'],openQuestions:['接口由谁确认'],requirementsChanges:[],acceptanceChanges:['补充异常验收']}};
+    }
+    moderatorCalls+=1;
+    const converged=moderatorCalls>=2;
+    return {data:{
+      facts:['第一轮存在未决议题','第二轮完成复审'],
+      assumptions:['接口边界在第二轮确认'],
+      risks:converged?['剩余风险可接受']:['接口尚未确认'],
+      issues:[
+        {id:'ISS-01',title:'接口边界',owner:'ARCH',status:converged?'Resolved':'Open',blocker:converged?'':'接口未确认',decisionOwner:'PO',requirementIndex:1},
+        {id:'ISS-02',title:'异常验收',owner:'QA',status:converged?'Resolved':'Discussing',blocker:converged?'':'缺少异常证据',decisionOwner:'QA',requirementIndex:2},
+      ],
+      proposal:{summary:converged?'第二轮形成稳定候选。':'第一轮候选仍待修订。',scope:['核心流程'],outOfScope:['暂不扩展'],estimate:'6 人天',assumptions:['接口边界已确认'],recommendation:'采用最小闭环。',keyDecisions:['先锁定接口']},
+      requirements:[
+        {title:'核心流程',role:'项目组',rule:'主流程必须可执行。',data:'核心数据',api:'POST /api/core',priority:'Must',deps:[],acceptance:['主流程成功']},
+        {title:'异常处理',role:'项目组',rule:'异常必须可追踪。',data:'异常记录',api:'GET /api/errors',priority:'Must',deps:[1],acceptance:['异常可查询']},
+        {title:'结果确认',role:'项目组',rule:'结果必须可确认。',data:'确认记录',api:'PATCH /api/result',priority:'Should',deps:[2],acceptance:['确认后状态更新']},
+      ],
+      modules:[
+        {name:'核心服务',type:'service',duty:'执行主流程',files:'src/core/**',inputs:'请求',outputs:'结果',deps:[],requirementIndexes:[1]},
+        {name:'异常追踪',type:'service',duty:'记录异常',files:'src/error/**',inputs:'异常',outputs:'异常记录',deps:[1],requirementIndexes:[2,3]},
+      ],
+      interfaces:'REST API',dataModel:'核心数据与异常记录',exceptions:'统一错误格式',goals:'验证多轮收敛',roles:'项目组',tech:'Node.js',openAssumptions:'不扩展首版范围。',
+      rejected:[{opinion:'跳过复审直接通过',reason:'仍有未决议题'}],
+      openQuestions:converged?[]:[{text:'接口由谁确认',owner:'PO'}],
+      decision:{outcome:converged?'Go':'Pending',conditions:[],objection:'暂无'},
+      convergence:converged
+        ? {status:'converged',rationale:'第二轮已解决全部议题',resolvedIssueIds:['ISS-01','ISS-02'],remainingIssueIds:[],nextRoundFocus:[]}
+        : {status:'continue',rationale:'仍有开放议题',resolvedIssueIds:[],remainingIssueIds:['ISS-01','ISS-02'],nextRoundFocus:['确认接口边界','补异常验收证据']},
+    }};
+  };
+  const result=await runAgentDiscussion(created.idea,{chatJson:fakeChat,agentConfig:{maxRounds:3,agents:{BIZ:{enabled:true},ARCH:{enabled:true},DEV:{enabled:true},UX:{enabled:true},QA:{enabled:true},MOD:{enabled:true}}}});
+  assert.equal(result.roundCount,2);
+  assert.equal(result.stopReason,'converged');
+  assert.equal(result.rounds[0].status,'continue');
+  assert.equal(result.rounds[1].status,'converged');
+  const updated=service.applyAgentDiscussion(created.id,result,{provider:'deepseek',model:'deepseek-chat'});
+  assert.equal(updated.state.discussionRounds.length,2);
+  assert.equal(updated.state.summary.agentRoundCount,2);
+  assert.equal(updated.state.summary.agentStopReason,'converged');
+  assert.equal(updated.state.agentRun.rounds[0].status,'continue');
+  store.close();
+});

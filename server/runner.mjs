@@ -40,7 +40,7 @@ export function cleanEnv() {
     if (['path','pathext'].includes(key.toLowerCase())) delete env[key];
   }
   const existingPath = process.env.Path || process.env.PATH || process.env.path || '';
-  env.PATH = `${path.dirname(process.execPath)};${existingPath}`;
+  env.PATH = `${path.dirname(process.execPath)}${process.platform==='win32'?';':':'}${existingPath}`;
   env.PATHEXT = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD';
   env.GIT_CONFIG_COUNT = '0';
   env.GIT_TERMINAL_PROMPT = '0';
@@ -59,36 +59,51 @@ function runSpawn(executable, args, options = {}) {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    let stdout = '', stderr = '', timedOut = false;
+    let stdout = '', stderr = '', timedOut = false, cancelled = false;
     const max = options.maxOutput || 1024 * 1024;
     const append = (current, chunk) => {
       const next = current + chunk.toString();
       return next.length > max ? next.slice(-max) : next;
     };
-    child.stdout.on('data', chunk => { stdout = append(stdout, chunk); });
-    child.stderr.on('data', chunk => { stderr = append(stderr, chunk); });
+    const emit = (stream, chunk) => {
+      try { options.onOutput?.({ stream, chunk: chunk.toString() }); } catch { /* stream callbacks must not break execution */ }
+    };
+    child.stdout.on('data', chunk => { stdout = append(stdout, chunk); emit('stdout',chunk); });
+    child.stderr.on('data', chunk => { stderr = append(stderr, chunk); emit('stderr',chunk); });
+    const terminate = () => {
+      if (process.platform === 'win32') spawn('taskkill', ['/T','/F','/PID',String(child.pid)], { windowsHide:true, stdio:'ignore' });
+      else child.kill('SIGKILL');
+    };
     let timer = null;
     if (options.timeoutMs) {
-      timer = setTimeout(() => {
-        timedOut = true;
-        if (process.platform === 'win32') spawn('taskkill', ['/T','/F','/PID',String(child.pid)], { windowsHide:true, stdio:'ignore' });
-        else child.kill('SIGKILL');
-      }, options.timeoutMs);
+      timer = setTimeout(() => { timedOut = true; terminate(); }, options.timeoutMs);
     }
-    child.on('error', error => {
+    const onAbort = () => { cancelled = true; terminate(); };
+    if (options.signal) {
+      if (options.signal.aborted) onAbort();
+      else options.signal.addEventListener('abort',onAbort,{once:true});
+    }
+    const cleanup = () => {
       if (timer) clearTimeout(timer);
-      resolve({ exitCode:-1, signal:null, stdout, stderr:stderr + '\n' + error.message, durationMs:Date.now()-started, timedOut });
+      options.signal?.removeEventListener('abort',onAbort);
+    };
+    child.on('error', error => {
+      cleanup();
+      resolve({ exitCode:-1, signal:null, stdout, stderr:stderr + '\n' + error.message, durationMs:Date.now()-started, timedOut, cancelled });
     });
     child.on('close', (exitCode, signal) => {
-      if (timer) clearTimeout(timer);
-      resolve({ exitCode:exitCode ?? -1, signal, stdout, stderr, durationMs:Date.now()-started, timedOut });
+      cleanup();
+      resolve({ exitCode:exitCode ?? -1, signal, stdout, stderr, durationMs:Date.now()-started, timedOut, cancelled });
     });
   });
 }
 
-export async function runCommand(command, cwd, timeoutMs = 600000) {
+export async function runCommand(command, cwd, timeoutMs = 600000, options = {}) {
+  if (timeoutMs && typeof timeoutMs === 'object') { options = timeoutMs; timeoutMs = options.timeoutMs || 600000; }
   const safe = validateCommand(command);
-  const result = await runSpawn(process.env.ComSpec || 'cmd.exe', ['/d','/s','/c',safe], { cwd, timeoutMs });
+  const executable=process.platform==='win32'?(process.env.ComSpec||'cmd.exe'):'/bin/sh';
+  const args=process.platform==='win32'?['/d','/s','/c',safe]:['-c',safe];
+  const result = await runSpawn(executable,args, { cwd, timeoutMs, signal:options.signal, onOutput:options.onOutput });
   return { command:safe, cwd, ...result };
 }
 
