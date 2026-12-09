@@ -1,14 +1,16 @@
 import { parseSpec, planFromCandidate } from './dist/engine.mjs';
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { OrchestratorStore } from './server/db.mjs';
 import { validateCommand, runCommand, createIsolatedWorktree } from './server/runner.mjs';
-import { configureModel, modelStatus, reviewSpec, testModel, generateModelPlan } from './server/model.mjs';
+import { configureModel, modelStatus, reviewSpec, testModel, generateModelPlan, getAgentConfig } from './server/model.mjs';
 import { ObservabilityService } from './server/observability.mjs';
 import { WORKFLOW_TEMPLATES, executionNodesFor } from './server/workflows.mjs';
+import { Classroom1OnlineService } from './server/classroom1-online.mjs';
+import { runAgentDiscussion } from './server/agent-discussion.mjs';
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const staticRoot = path.join(projectRoot, 'dist');
@@ -16,6 +18,7 @@ const classroom1Root = path.join(projectRoot, 'classroom1');
 const dataDir = process.env.ORCH_DATA_DIR || path.join(projectRoot, '.orchestrator');
 const store = new OrchestratorStore(dataDir);
 const observability = new ObservabilityService(store);
+const classroom1Online = new Classroom1OnlineService(store);
 const recoveredRuns = store.recoverInterruptedRuns();
 for (const item of recoveredRuns) {
   const recoveredRun = store.getRun(item.id);
@@ -40,38 +43,143 @@ async function readJson(req) {
   try { return JSON.parse(raw); } catch { throw new Error('JSON 格式无效'); }
 }
 
-function broadcast(runId, payload) {
-  if (payload?.type) observability.record(runId, payload.type, payload);
+function broadcast(runId, payload, options={}) {
+  if (payload?.type && options.record !== false) observability.record(runId, payload.type, payload);
   const set = clients.get(runId);
   if (!set) return;
   const message = `event: run\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const res of set) res.write(message);
 }
 
-async function executeNode(runId, node, worktreePath) {
-  store.setNodeStatus(runId,node.id,'running',{startedAt:new Date().toISOString(),stderr:'',stdout:''});
-  broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id});
-  const result=await runCommand(node.command,worktreePath,600000);
-  const status=result.exitCode===0&&!result.timedOut?'succeeded':'failed';
-  store.setNodeStatus(runId,node.id,status,{
-    exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr,finishedAt:new Date().toISOString(),
+function delay(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+
+async function createReleaseArtifact(run,node){
+  const artifactDir=path.join(dataDir,'artifacts');
+  await mkdir(artifactDir,{recursive:true});
+  const manifest={
+    runId:run.id,workflowTemplate:run.workflowTemplate,commitSha:run.baseCommit,
+    generatedAt:new Date().toISOString(),tasks:run.tasks.map(task=>({id:task.taskId,status:task.status,title:task.title})),
+    nodes:run.nodes.map(item=>({key:item.key,kind:item.kind,status:item.status})),
+  };
+  const body=JSON.stringify(manifest,null,2);
+  const artifactPath=path.join(artifactDir,run.id+'-'+node.key+'.json');
+  await writeFile(artifactPath,body,'utf8');
+  const info=await stat(artifactPath);
+  return store.createArtifact({
+    runId:run.id,nodeId:node.id,name:run.workflowTemplate+' release manifest',kind:'manifest',path:artifactPath,
+    sizeBytes:info.size,sha256:createHash('sha256').update(body).digest('hex'),metadata:{commitSha:run.baseCommit,taskCount:run.tasks.length},
   });
-  broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id,result});
-  return status;
 }
 
-async function executeRun(runId) {
-  if (controls.get(runId)?.active) return;
+async function performSpecialNode(runId,node,control){
+  const run=store.getRun(runId);
+  if(node.kind==='artifact'){
+    store.setNodeStatus(runId,node.id,'running',{startedAt:new Date().toISOString(),stdout:'',stderr:''});
+    broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id});
+    const artifact=await createReleaseArtifact(store.getRun(runId),node);
+    store.setNodeStatus(runId,node.id,'succeeded',{exitCode:0,stdout:'artifact '+artifact.id,finishedAt:new Date().toISOString()});
+    observability.record(runId,'artifact.created',{run:store.getRun(runId),nodeId:node.id,artifact},{actor:'system'});
+    broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id,artifact});
+    return 'succeeded';
+  }
+  if(node.kind==='deploy'){
+    store.setNodeStatus(runId,node.id,'running',{startedAt:new Date().toISOString(),stdout:'',stderr:''});
+    broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id});
+    const artifact=store.listArtifacts(runId)[0]||null;
+    const deployment=store.createDeployment({
+      runId,environment:node.environment||'staging',status:'succeeded',version:run.baseCommit?.slice(0,8),
+      artifactId:artifact?.id,commitSha:run.baseCommit,metadata:{nodeId:node.id,workflowTemplate:run.workflowTemplate},
+    });
+    store.setNodeStatus(runId,node.id,'succeeded',{exitCode:0,stdout:'deployment '+deployment.id,finishedAt:new Date().toISOString()});
+    observability.record(runId,'deployment.succeeded',{run:store.getRun(runId),nodeId:node.id,deployment},{actor:'system'});
+    broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id,deployment});
+    return 'succeeded';
+  }
+  if(node.kind==='approval'){
+    store.setNodeStatus(runId,node.id,'waiting_human',{startedAt:new Date().toISOString(),stdout:'',stderr:''});
+    store.setRunStatus(runId,'waiting_human');
+    const approval=store.createApproval({runId,nodeId:node.id,requestedBy:'system'});
+    observability.record(runId,'human.waiting',{run:store.getRun(runId),nodeId:node.id,approval},{category:'human',actor:'system'});
+    broadcast(runId,{type:'approval.requested',run:store.getRun(runId),nodeId:node.id,approval});
+    const decision=await new Promise(resolve=>{control.approvalWaiters.set(node.id,resolve);});
+    control.approvalWaiters.delete(node.id);
+    if(control.cancelled||decision.decision==='cancelled'){
+      store.setNodeStatus(runId,node.id,'cancelled',{stderr:'运行已取消',finishedAt:new Date().toISOString()});
+      return 'cancelled';
+    }
+    if(decision.decision==='approved'){
+      store.setNodeStatus(runId,node.id,'succeeded',{exitCode:0,stdout:'approved by '+(decision.decidedBy||'operator'),finishedAt:new Date().toISOString()});
+      store.setRunStatus(runId,'running');
+      observability.record(runId,'approval.approved',{run:store.getRun(runId),nodeId:node.id,approval:decision},{category:'human',actor:decision.decidedBy||'operator'});
+      broadcast(runId,{type:'approval.approved',run:store.getRun(runId),nodeId:node.id,approval:decision});
+      return 'succeeded';
+    }
+    store.setNodeStatus(runId,node.id,'failed',{exitCode:1,stderr:decision.comment||'审批拒绝',finishedAt:new Date().toISOString()});
+    observability.record(runId,'approval.rejected',{run:store.getRun(runId),nodeId:node.id,approval:decision},{category:'human',actor:decision.decidedBy||'operator'});
+    broadcast(runId,{type:'approval.rejected',run:store.getRun(runId),nodeId:node.id,approval:decision});
+    return 'failed';
+  }
+  return null;
+}
+
+async function executeCommandNode(runId,node,worktreePath,control){
+  const maxAttempts=Math.max(1,node.maxAttempts||1);
+  for(let attempt=1;attempt<=maxAttempts;attempt++){
+    if(control.cancelled) return 'cancelled';
+    const startedAt=new Date().toISOString();
+    const attemptRecord=store.createNodeAttempt(runId,node.id,attempt,'running');
+    store.setNodeStatus(runId,node.id,'running',{startedAt,stderr:'',stdout:'',attemptCount:attempt});
+    broadcast(runId,{type:'node.attempt.started',run:store.getRun(runId),nodeId:node.id,attempt:attemptRecord});
+    const abortController=new AbortController();
+    control.aborts.set(node.id,abortController);
+    const result=await runCommand(node.command,worktreePath,node.timeoutMs||600000,{
+      signal:abortController.signal,
+      onOutput({stream,chunk}){
+        broadcast(runId,{type:'node.log',runId,nodeId:node.id,attemptNo:attempt,stream,chunk,at:new Date().toISOString()},{record:false});
+      },
+    });
+    control.aborts.delete(node.id);
+    const status=result.cancelled?'cancelled':result.exitCode===0&&!result.timedOut?'succeeded':'failed';
+    store.finishNodeAttempt(attemptRecord.id,{status,exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr,finishedAt:new Date().toISOString()});
+    store.setNodeStatus(runId,node.id,status,{exitCode:result.exitCode,stdout:result.stdout,stderr:result.stderr,finishedAt:new Date().toISOString(),attemptCount:attempt});
+    broadcast(runId,{type:'node.attempt.finished',run:store.getRun(runId),nodeId:node.id,attemptNo:attempt,result});
+    if(status==='succeeded'||status==='cancelled') return status;
+    if(attempt<maxAttempts){
+      store.setNodeStatus(runId,node.id,'retrying',{stderr:result.stderr,stdout:result.stdout,attemptCount:attempt});
+      broadcast(runId,{type:'node.retry',run:store.getRun(runId),nodeId:node.id,attemptNo:attempt,nextAttempt:attempt+1});
+      await delay(Number(node.retryPolicy?.backoffMs)||300*attempt);
+    }else{
+      return 'failed';
+    }
+  }
+  return 'failed';
+}
+
+async function executeNode(runId,node,worktreePath,control){
+  const special=await performSpecialNode(runId,node,control);
+  if(special) return special;
+  return executeCommandNode(runId,node,worktreePath,control);
+}
+
+async function executeRun(runId){
+  if(controls.get(runId)?.active) return;
   const existing=store.getRun(runId);
   if(!existing) throw new Error('运行不存在');
-  const control=controls.get(runId)||{paused:false,resume:null};
-  control.active=true;
+  const control=controls.get(runId)||{paused:false,resume:null,cancelled:false,aborts:new Map(),approvalWaiters:new Map()};
+  control.active=true;control.cancelled=false;control.aborts=control.aborts||new Map();control.approvalWaiters=control.approvalWaiters||new Map();
   controls.set(runId,control);
   store.setRunStatus(runId,'running',{startedAt:existing.startedAt||new Date().toISOString()});
   broadcast(runId,{type:'run.updated',run:store.getRun(runId)});
   const inFlight=new Map();
-  try {
+  try{
     while(true){
+      if(control.cancelled){
+        const current=store.getRun(runId);
+        for(const node of current.nodes.filter(item=>!['succeeded','failed','cancelled'].includes(item.status))) store.setNodeStatus(runId,node.id,'cancelled',{finishedAt:new Date().toISOString()});
+        store.setRunStatus(runId,'cancelled',{finishedAt:new Date().toISOString(),error:'运行已取消'});
+        broadcast(runId,{type:'run.cancelled',run:store.getRun(runId)});
+        return;
+      }
       if(control.paused){
         const pausedRun=store.getRun(runId);
         if(pausedRun.status!=='paused'){
@@ -83,7 +191,6 @@ async function executeRun(runId) {
         store.setRunStatus(runId,'running');
         broadcast(runId,{type:'run.resumed',run:store.getRun(runId)});
       }
-
       const run=store.getRun(runId);
       const incomplete=run.nodes.filter(node=>node.status!=='succeeded');
       const failed=run.nodes.find(node=>node.status==='failed');
@@ -103,11 +210,12 @@ async function executeRun(runId) {
         const ready=incomplete.filter(node=>node.status==='pending'&&(node.dependsOn||[]).every(id=>byId.get(id)?.status==='succeeded'));
         while(ready.length&&inFlight.size<Math.max(1,run.maxParallel||2)){
           const node=ready.shift();
-          const task=executeNode(runId,node,existing.worktreePath)
+          const task=executeNode(runId,node,existing.worktreePath,control)
             .catch(async error=>{
-              store.setNodeStatus(runId,node.id,'failed',{exitCode:-1,stderr:error.message,finishedAt:new Date().toISOString()});
+              const status=control.cancelled?'cancelled':'failed';
+              store.setNodeStatus(runId,node.id,status,{exitCode:-1,stderr:error.message,finishedAt:new Date().toISOString()});
               broadcast(runId,{type:'node.updated',run:store.getRun(runId),nodeId:node.id});
-              return 'failed';
+              return status;
             })
             .finally(()=>inFlight.delete(node.id));
           inFlight.set(node.id,task);
@@ -121,16 +229,16 @@ async function executeRun(runId) {
       }
       if(inFlight.size) await Promise.race(inFlight.values());
     }
-  } catch(error) {
-    store.setRunStatus(runId,'failed',{error:error.message,finishedAt:new Date().toISOString()});
-    broadcast(runId,{type:'run.failed',run:store.getRun(runId)});
-  } finally {
+  }catch(error){
+    store.setRunStatus(runId,control.cancelled?'cancelled':'failed',{error:error.message,finishedAt:new Date().toISOString()});
+    broadcast(runId,{type:control.cancelled?'run.cancelled':'run.failed',run:store.getRun(runId)});
+  }finally{
     control.active=false;
   }
 }
 
 async function handleApi(req, res, pathname, url) {
-  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.10.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
+  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.14.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
   if (pathname === '/api/model/status' && req.method === 'GET') { json(res, 200, modelStatus()); return true; }
   if (pathname === '/api/model/config' && req.method === 'POST') { json(res, 200, configureModel(await readJson(req))); return true; }
   if (pathname === '/api/model/test' && req.method === 'POST') { json(res, 200, await testModel()); return true; }
@@ -147,7 +255,49 @@ async function handleApi(req, res, pathname, url) {
     return true;
   }
 
-  if (pathname === '/api/workflow-templates' && req.method === 'GET') { json(res,200,WORKFLOW_TEMPLATES); return true; }
+  if (pathname === '/api/classroom1/cases' && req.method === 'GET') {
+    json(res,200,classroom1Online.list(Number(url.searchParams.get('limit'))||100));return true;
+  }
+  if (pathname === '/api/classroom1/cases' && req.method === 'POST') {
+    try{json(res,201,classroom1Online.create(await readJson(req)));}catch(error){json(res,error.statusCode||422,{error:error.message});}
+    return true;
+  }
+  const classroom1CaseMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)$/);
+  if(classroom1CaseMatch && req.method==='GET'){
+    const item=classroom1Online.get(classroom1CaseMatch[1]);
+    item?json(res,200,item):json(res,404,{error:'作业 1 案例不存在'});return true;
+  }
+  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion)$/);
+  if(classroom1ActionMatch && req.method==='POST'){
+    try{
+      const [,id,action]=classroom1ActionMatch;
+      const body=await readJson(req);
+      if(action==='agent-discussion'){
+        const current=classroom1Online.get(id);
+        if(!current) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
+        const result=await runAgentDiscussion(current.idea,{agentConfig:getAgentConfig()});
+        json(res,200,classroom1Online.applyAgentDiscussion(id,result,modelStatus()));
+      }else{
+        json(res,200,action==='auto'?classroom1Online.auto(id,body):classroom1Online.act(id,action,body));
+      }
+    }catch(error){json(res,error.statusCode||422,{error:error.message});}
+    return true;
+  }  const classroom1ExportMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(design-spec|evidence)$/);
+  if(classroom1ExportMatch && req.method==='GET'){
+    try{
+      const [,id,kind]=classroom1ExportMatch;
+      if(kind==='design-spec'){
+        const spec=classroom1Online.designSpec(id);
+        res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Content-Disposition':'attachment; filename="classroom1-design-spec.md"','Cache-Control':'no-store'});res.end(spec);
+      }else{
+        const format=url.searchParams.get('format')==='json'?'json':'md';
+        const evidence=classroom1Online.evidence(id,format);
+        res.writeHead(200,{'Content-Type':format==='json'?'application/json; charset=utf-8':'text/markdown; charset=utf-8','Content-Disposition':'attachment; filename="classroom1-evidence.'+format+'"','Cache-Control':'no-store'});res.end(evidence);
+      }
+    }catch(error){json(res,error.statusCode||422,{error:error.message});}
+    return true;
+  }
+    if (pathname === '/api/workflow-templates' && req.method === 'GET') { json(res,200,WORKFLOW_TEMPLATES); return true; }
   if (pathname === '/api/workspaces' && req.method === 'GET') { json(res, 200, store.listWorkspaces()); return true; }
   if (pathname === '/api/workspaces' && req.method === 'POST') { json(res, 201, store.createWorkspace(await readJson(req))); return true; }
   const workspaceMatch = pathname.match(/^\/api\/workspaces\/([^/]+)$/);
@@ -188,7 +338,7 @@ async function handleApi(req, res, pathname, url) {
     const maxParallel = Math.max(1,Math.min(8,Number(body.maxParallel || workspace.maxParallel) || 2));
     const worktreePath = path.join(dataDir, 'worktrees', runId);
     const planTasks = Array.isArray(design.plan?.tasks) ? design.plan.tasks : [];
-    const commands = executionNodesFor(workspace, workflowTemplate, planTasks).map(node => ({ ...node, command:validateCommand(node.command) }));
+    const commands = executionNodesFor(workspace, workflowTemplate, planTasks).map(node => ({ ...node, command:node.command?validateCommand(node.command):'' }));
     const isolated = await createIsolatedWorktree({ rootPath:workspace.rootPath, baseRef:workspace.baseRef, worktreePath });
     const run = store.createRun({ id:runId, designId:design.id, workspaceId:workspace.id, baseCommit:isolated.baseCommit, worktreePath, workflowTemplate, maxParallel, nodes:commands, tasks:planTasks });
     observability.record(runId,'workflow.created',{run,workflowTemplate},{actor:'system'});
@@ -205,6 +355,78 @@ async function handleApi(req, res, pathname, url) {
       broadcast(runId,{type:'node.retry',run,nodeId});
       json(res,200,run);
     } catch(error) { json(res,409,{error:error.message}); }
+    return true;
+  }
+
+  if (pathname === '/api/observability/compare' && req.method === 'GET') {
+    const left=store.getRun(url.searchParams.get('left'));
+    const right=store.getRun(url.searchParams.get('right'));
+    if(!left||!right){json(res,404,{error:'用于比较的运行不存在'});return true;}
+    json(res,200,{left:observability.summary(left.id),right:observability.summary(right.id)});return true;
+  }
+
+  const attemptMatch = pathname.match(/^\/api\/runs\/([^/]+)\/attempts$/);
+  if (attemptMatch && req.method === 'GET') {
+    json(res,200,store.listNodeAttempts(attemptMatch[1],url.searchParams.get('nodeId')||null));return true;
+  }
+  const artifactsMatch = pathname.match(/^\/api\/runs\/([^/]+)\/artifacts$/);
+  if (artifactsMatch && req.method === 'GET') {
+    json(res,200,store.listArtifacts(artifactsMatch[1]));return true;
+  }
+  const deploymentsMatch = pathname.match(/^\/api\/runs\/([^/]+)\/deployments$/);
+  if (deploymentsMatch && req.method === 'GET') {
+    json(res,200,store.listDeployments(deploymentsMatch[1]));return true;
+  }
+  const approvalsMatch = pathname.match(/^\/api\/runs\/([^/]+)\/approvals$/);
+  if (approvalsMatch && req.method === 'GET') {
+    json(res,200,store.listApprovals(approvalsMatch[1]));return true;
+  }
+  const decideApprovalMatch = pathname.match(/^\/api\/runs\/([^/]+)\/approvals\/([^/]+)\/decide$/);
+  if (decideApprovalMatch && req.method === 'POST') {
+    const [,runId,approvalId]=decideApprovalMatch;
+    try{
+      const body=await readJson(req);
+      const approval=store.decideApproval(runId,approvalId,{decision:body.decision,decidedBy:body.decidedBy||'operator',comment:body.comment||''});
+      const control=controls.get(runId);
+      const waiter=control?.approvalWaiters?.get(approval.nodeId);
+      if(waiter){control.approvalWaiters.delete(approval.nodeId);waiter(approval);}
+      json(res,200,approval);
+    }catch(error){json(res,409,{error:error.message});}
+    return true;
+  }
+  const cancelMatch = pathname.match(/^\/api\/runs\/([^/]+)\/cancel$/);
+  if (cancelMatch && req.method === 'POST') {
+    const runId=cancelMatch[1],run=store.getRun(runId);
+    if(!run){json(res,404,{error:'运行不存在'});return true;}
+    if(['succeeded','failed','cancelled','rolled_back'].includes(run.status)){json(res,409,{error:'运行已结束，不能取消'});return true;}
+    const control=controls.get(runId)||{paused:false,cancelled:false,aborts:new Map(),approvalWaiters:new Map()};
+    control.cancelled=true;control.paused=false;controls.set(runId,control);
+    for(const abort of control.aborts?.values?.()||[]) abort.abort();
+    for(const [nodeId,resolve] of control.approvalWaiters||[]) resolve({decision:'cancelled',decidedBy:'operator',comment:'运行已取消',nodeId});
+    for(const node of run.nodes.filter(item=>!['succeeded','failed','cancelled'].includes(item.status))) store.setNodeStatus(runId,node.id,'cancelled',{finishedAt:new Date().toISOString(),stderr:'运行已取消'});
+    store.setRunStatus(runId,'cancelled',{error:'运行已取消',finishedAt:new Date().toISOString()});
+    observability.record(runId,'run.cancelled',{run:store.getRun(runId)},{actor:'operator'});
+    broadcast(runId,{type:'run.cancelled',run:store.getRun(runId)});
+    json(res,200,store.getRun(runId));return true;
+  }
+  const rollbackMatch = pathname.match(/^\/api\/runs\/([^/]+)\/rollback$/);
+  if (rollbackMatch && req.method === 'POST') {
+    const runId=rollbackMatch[1],run=store.getRun(runId);
+    if(!run){json(res,404,{error:'运行不存在'});return true;}
+    const deployments=store.listDeployments(runId);
+    const production=deployments.find(item=>item.environment==='production'&&item.status==='succeeded');
+    if(!production){json(res,409,{error:'没有可回滚的 Production 部署'});return true;}
+    const body=await readJson(req);
+    const rollback=store.createDeployment({runId,environment:'production',status:'rolled_back',version:'rollback-'+(production.version||'unknown'),commitSha:run.baseCommit,rollbackOf:production.id,metadata:{reason:body.reason||'manual rollback'}});
+    store.setRunStatus(runId,'rolled_back',{finishedAt:new Date().toISOString()});
+    observability.record(runId,'deployment.rollback',{run:store.getRun(runId),rollback,deploymentId:production.id},{actor:'operator'});
+    broadcast(runId,{type:'deployment.rollback',run:store.getRun(runId),rollback});
+    json(res,200,rollback);return true;
+  }
+  const graphMatch = pathname.match(/^\/api\/runs\/([^/]+)\/graph$/);
+  if (graphMatch && req.method === 'PUT') {
+    try{const body=await readJson(req);json(res,200,store.updateRunGraph(graphMatch[1],body.dependencies||[]));}
+    catch(error){json(res,409,{error:error.message});}
     return true;
   }
 
