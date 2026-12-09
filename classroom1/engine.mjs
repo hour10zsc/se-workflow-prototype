@@ -171,7 +171,31 @@ function campusArtifacts() {
     goals: '学生查询并预约实验室，管理员审批。首版复用校园身份，不实现注册、支付或门禁硬件。',
     roles: '学生、实验室管理员',
     tech: '新建 Node.js 24 本机服务，SQLite 持久化，浏览器页面使用原生 HTML/CSS/JS。写入使用 BEGIN IMMEDIATE 事务，事务内查询冲突后插入。前后端按已确认契约并行开发。',
-    openAssumptions: '校园身份接口和管理员授权字段由集成负责人确认；确认前使用测试会话夹具。目标工程 npm test 必须覆盖全部 AC；本设计文档不是测试已通过的证明。'
+    openAssumptions: '校园身份接口和管理员授权字段由集成负责人确认；确认前使用测试会话夹具。目标工程 npm test 必须覆盖全部 AC；本设计文档不是测试已通过的证明。',
+    earsByReq: {
+      R01: '当学生按日期、楼栋与容量筛选可用实验室时，系统必须仅返回 open=true 且未被 pending/approved 预约占用的实验室，时间按 UTC 存储、按校园时区显示，查询响应 p95 ≤ 500ms。',
+      R02: '当学生提交预约且 startAt < endAt 时，系统必须在同一 BEGIN IMMEDIATE 事务内检查冲突后插入，保证 pending 与 approved 预约不重叠；同一 (userId,idempotencyKey) 重复提交必须返回原预约而非新建。',
+      R03: '当管理员对 pending 预约作出决策时，系统必须只允许转换到 approved 或 rejected；学生调用审批接口必须被拒绝；rejected 后该时段必须立即可被重新预约。',
+      R04: '当学生查看或取消预约时，系统必须只允许访问本人记录；重复取消必须返回同样的 cancelled 结果且只释放资源一次。'
+    },
+    scenariosByReq: {
+      R01: [
+        ['实验室 L1 已有一笔 14:00–15:00 的 approved 预约', '学生查询 14:30 的可用实验室', 'L1 不在结果中，相邻的 15:00–16:00 时段仍可见'],
+        ['指定楼栋当日所有实验室均为 open=false', '学生提交筛选', '返回空列表与“当日无可用实验室”提示，而非报错或超时']
+      ],
+      R02: [
+        ['学生已用幂等键 k1 成功提交一笔预约', '用同一 k1 再次提交', '返回原预约 id，数据库中预约总数不变'],
+        ['某时段仅余 1 个名额，两名不同学生并发提交', '两个请求同时进入事务', '恰有一条成功 201，另一条 409 TIME_CONFLICT，库中仅一条有效预约']
+      ],
+      R03: [
+        ['一笔 pending 预约占用 14:00–15:00', '管理员将其决策为 rejected', '状态变为 rejected，且另一学生可成功预约该时段'],
+        ['普通学生持有合法会话', '调用 PATCH /api/reservations/{id}/decision', '返回 403，预约状态不变']
+      ],
+      R04: [
+        ['学生已取消一笔预约', '再次对同一预约取消', '返回 200 cancelled，时段只释放一次，余量正确'],
+        ['学生 A 持有合法会话', '尝试读取学生 B 的预约详情', '返回 403，不泄露 B 的任何预约字段']
+      ]
+    }
   };
 }
 
@@ -221,7 +245,25 @@ function cliArtifacts() {
     goals: '提供可复现的本地 CSV 去重命令，输出去重结果与统计，不依赖服务端。',
     roles: '课程助教、需要清洗数据的学生、脚本调用方',
     tech: 'Node.js 24 原生模块实现，无第三方依赖；测试命令 npm test。',
-    openAssumptions: '重复判定字段由用户确认；首版按整行完全一致判定。本设计文档不是测试已通过的证明。'
+    openAssumptions: '重复判定字段由用户确认；首版按整行完全一致判定。本设计文档不是测试已通过的证明。',
+    earsByReq: {
+      R01: '当工具读取 CSV 时，必须仅接受 UTF-8 编码且首行为表头的文件，去除 BOM 后解析；任一行列数与表头不一致时必须终止并报告行号。',
+      R02: '当工具对已校验行去重时，必须按整行字符串完全一致判定重复，输出保持首次出现顺序，并给出重复计数。',
+      R03: '当工具结束运行时，必须返回稳定退出码：成功 0、参数错误 2、输入错误 3、写入失败 4，并把错误以 JSON 写入 stderr。'
+    },
+    scenariosByReq: {
+      R01: [
+        ['输入为含 BOM 的 UTF-8 CSV', '工具解析文件', '去除 BOM 后正确识别表头，不把 BOM 计入首字段名'],
+        ['第 5 行字段数少于表头', '工具逐行校验', '终止并以退出码 3 报告行号 5，不产生输出文件']
+      ],
+      R02: [
+        ['输入含 3 条完全重复行', '执行去重', '输出仅保留 1 条且位于首次出现位置，重复计数为 2'],
+        ['目标输出文件已存在', '未显式指定 --force 就执行', '不覆盖原文件，返回退出码 4 与提示']
+      ],
+      R03: [
+        ['输入文件不存在', '脚本调用该命令', '退出码为 3，stderr 为 {code,message}，调用方可据此分支处理']
+      ]
+    }
   };
 }
 
@@ -1160,17 +1202,28 @@ export function toDesignSpec(state, { handoff = false } = {}) {
   const status = handoffStatus(state);
   if (handoff && !status.ready) throw new Error('不能交接作业 2：' + status.reasons.join('、'));
   const a = state.artifacts, r = state.requirements;
-  const reqText = r.map(x => [
-    x.id + ' ' + x.title + '：' + x.rule + (x.deps?.length ? '。依赖 ' + x.deps.join('、') : ''),
-    '- 角色：' + x.role,
-    '- 业务价值：' + (x.value || ''),
-    '- 优先级：' + (x.priority || 'Should'),
-    '- 状态：' + (x.status || '草稿'),
-    '- 规则：' + x.rule,
-    '- 数据：' + x.data,
-    '- 接口：' + x.api,
-    '- 验收：' + x.acceptance.join('、')
-  ].join('\n')).join('\n\n');
+  const reqText = r.map(x => {
+    const ears = a.earsByReq?.[x.id] || '';
+    const scenarios = a.scenariosByReq?.[x.id] || [];
+    const scenarioLines = scenarios.flatMap((sc, i) => [
+      '- 场景' + (i + 1) + ' GIVEN：' + sc[0],
+      '- 场景' + (i + 1) + ' WHEN：' + sc[1],
+      '- 场景' + (i + 1) + ' THEN：' + sc[2]
+    ]);
+    return [
+      x.id + ' ' + x.title + '：' + x.rule + (x.deps?.length ? '。依赖 ' + x.deps.join('、') : ''),
+      '- 角色：' + x.role,
+      '- 业务价值：' + (x.value || ''),
+      '- 优先级：' + (x.priority || 'Should'),
+      '- 状态：' + (x.status || '草稿'),
+      '- 规则：' + x.rule,
+      '- 数据：' + x.data,
+      '- 接口：' + x.api,
+      '- 验收：' + x.acceptance.join('、'),
+      ...(ears ? ['- EARS：' + ears] : []),
+      ...scenarioLines
+    ].join('\n');
+  }).join('\n\n');
   const modText = a.modules.map(m => [
     '### ' + m.id + ' ' + m.name,
     '- 类型：' + m.type,
