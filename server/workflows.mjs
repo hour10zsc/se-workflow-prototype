@@ -19,6 +19,14 @@ export const WORKFLOW_TEMPLATES = [
     id: 'custom', name: '自定义', description: '执行工作区中配置的全部验证命令。',
     checks: ['diff','test','lint','build'],
   },
+  {
+    id: 'delivery', name: '手工交付', description: '完整 CI 后进入 Staging，人工审批后发布 Production。',
+    checks: ['diff','test','lint','build'], delivery:'manual',
+  },
+  {
+    id: 'delivery-auto', name: '自动部署', description: '完整 CI 和 Staging 验证后自动发布 Production。',
+    checks: ['diff','test','lint','build'], delivery:'auto',
+  },
 ];
 
 const TASK_KINDS_BY_CHECK = {
@@ -26,6 +34,10 @@ const TASK_KINDS_BY_CHECK = {
   test: ['feature','backend','frontend','qa'],
   lint: ['design','qa','release'],
   build: ['feature','backend','frontend','qa','release'],
+  artifact: ['qa','release'],
+  deploy: ['release'],
+  smoke: ['qa'],
+  approval: ['release'],
 };
 
 export function getWorkflowTemplate(id = 'web') {
@@ -51,6 +63,24 @@ export function executionNodesFor(workspace, templateId = 'web', tasks = []) {
   if (template.checks.includes('build') && workspace.buildCommand) {
     const prior = nodes.filter(node => ['test','lint'].includes(node.key)).map(node => node.key);
     nodes.push({ key:'build', name:'Build', kind:'build', command:workspace.buildCommand, taskIds:relatedTaskIds('build', tasks), dependsOnKeys:prior.length ? prior : ['diff'] });
+  }
+  if (template.delivery) {
+    const buildNode = nodes.find(node=>node.key==='build');
+    const verification = buildNode ? ['build'] : nodes.filter(node=>['test','lint'].includes(node.key)).map(node=>node.key);
+    const artifactBase = verification.length ? verification : ['diff'];
+    nodes.push({ key:'artifact', name:'Release manifest', kind:'artifact', command:'', taskIds:relatedTaskIds('artifact', tasks), dependsOnKeys:artifactBase, maxAttempts:1 });
+    nodes.push({ key:'deploy-staging', name:'Deploy staging', kind:'deploy', command:'', environment:'staging', taskIds:relatedTaskIds('deploy', tasks), dependsOnKeys:['artifact'], maxAttempts:1 });
+    const smokeCommand = workspace.testCommand || workspace.buildCommand;
+    if (smokeCommand) {
+      nodes.push({ key:'smoke-test', name:'Smoke test', kind:'smoke', command:smokeCommand, taskIds:relatedTaskIds('smoke', tasks), dependsOnKeys:['deploy-staging'] });
+    }
+    const smokeKey = smokeCommand ? 'smoke-test' : 'deploy-staging';
+    let prodDependency = smokeKey;
+    if (template.delivery === 'manual') {
+      nodes.push({ key:'approval', name:'Release approval', kind:'approval', command:'', taskIds:relatedTaskIds('approval', tasks), dependsOnKeys:[smokeKey], maxAttempts:1 });
+      prodDependency = 'approval';
+    }
+    nodes.push({ key:'deploy-production', name:'Deploy production', kind:'deploy', command:'', environment:'production', taskIds:relatedTaskIds('deploy', tasks), dependsOnKeys:[prodDependency], maxAttempts:1 });
   }
   return nodes;
 }

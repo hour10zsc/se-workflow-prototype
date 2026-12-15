@@ -43,11 +43,15 @@ export class ObservabilityService {
     const succeeded = run.nodes.filter(node => node.status === 'succeeded').length;
     const failed = run.nodes.filter(node => node.status === 'failed').length;
     const nodeDurations = run.nodes.map(node => ({
-      nodeId: node.id, name: node.name, kind: node.kind, key:node.key, status: node.status, taskIds: node.taskIds || [], dependsOn:node.dependsOn || [],
+      nodeId: node.id, name: node.name, kind: node.kind, key:node.key, status: node.status, taskIds: node.taskIds || [], dependsOn:node.dependsOn || [], attemptCount:node.attemptCount||0, maxAttempts:node.maxAttempts||1,
       durationMs: durationMs(node.startedAt, node.finishedAt || new Date().toISOString()),
       exitCode: node.exitCode,
     }));
     const tasks = (run.tasks || []).map(task => ({ ...task }));
+    const attempts = this.store.listNodeAttempts(runId);
+    const approvals = this.store.listApprovals(runId);
+    const artifacts = this.store.listArtifacts(runId);
+    const deployments = this.store.listDeployments(runId);
     const verifiedTasks = tasks.filter(task => task.status === 'verified').length;
     const blockedTasks = tasks.filter(task => task.status === 'blocked').length;
     const categories = {};
@@ -71,8 +75,13 @@ export class ObservabilityService {
       verifiedTasks,
       blockedTasks,
       taskCoverage: tasks.length ? Math.round(verifiedTasks / tasks.length * 100) : 0,
-      retries: events.filter(event => event.type === 'node.retry').length,
-      humanWaits: events.filter(event => event.type === 'human.waiting').length,
+      attempts,
+      attemptCount: attempts.length,
+      approvals,
+      artifacts,
+      deployments,
+      retries: Math.max(0,attempts.length - run.nodes.length),
+      humanWaits: approvals.length || events.filter(event => event.type === 'human.waiting').length,
       error: run.error,
     };
   }
@@ -96,7 +105,7 @@ export class ObservabilityService {
 
   globalMetrics() {
     const runs = this.runs(100);
-    const completed = runs.filter(run => ['succeeded','failed'].includes(run.status));
+    const completed = runs.filter(run => ['succeeded','failed','cancelled','rolled_back'].includes(run.status));
     return {
       totalRuns: runs.length,
       succeeded: runs.filter(run => run.status === 'succeeded').length,

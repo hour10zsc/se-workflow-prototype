@@ -1,19 +1,58 @@
 import { parseSpec, planFromCandidate, schedule } from '../dist/engine.mjs';
+export const sanitizeApiKey = value => String(value || '').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+export const AGENT_IDS = ['BIZ', 'ARCH', 'DEV', 'UX', 'QA', 'MOD'];
+const AGENT_DEFAULTS = {
+  BIZ:  { enabled:true, model:'' },
+  ARCH: { enabled:true, model:'' },
+  DEV:  { enabled:true, model:'' },
+  UX:   { enabled:true, model:'' },
+  QA:   { enabled:true, model:'' },
+  MOD:  { enabled:true, model:'' },
+};
+const clampRounds = value => Math.max(1, Math.min(5, Number(value) || 3));
 const runtimeModel = {
   provider: process.env.MODEL_PROVIDER || 'deepseek',
   baseUrl: process.env.MODEL_BASE_URL || 'https://api.deepseek.com',
   model: process.env.MODEL_NAME || 'deepseek-chat',
-  apiKey: process.env.DEEPSEEK_API_KEY || process.env.MODEL_API_KEY || '',
+  apiKey: sanitizeApiKey(process.env.DEEPSEEK_API_KEY || process.env.MODEL_API_KEY || ''),
   source: 'environment',
+  agentConfig: {
+    maxRounds: clampRounds(process.env.AGENT_MAX_ROUNDS || 3),
+    agents: Object.fromEntries(AGENT_IDS.map(id => [id, { ...AGENT_DEFAULTS[id] }])),
+  },
 };
 
-export function modelStatus() {
+function normalizeAgentConfig(input = {}, base = runtimeModel.agentConfig) {
+  const source = input.agentConfig || input;
+  const agents = {};
+  for (const id of AGENT_IDS) {
+    const previous = base?.agents?.[id] || AGENT_DEFAULTS[id];
+    const next = source?.agents?.[id] || {};
+    agents[id] = {
+      enabled: id === 'MOD' ? true : (next.enabled === undefined ? previous.enabled !== false : Boolean(next.enabled)),
+      model: String(next.model ?? previous.model ?? '').trim(),
+    };
+  }
   return {
-    configured: Boolean(runtimeModel.apiKey),
+    maxRounds: clampRounds(source.maxRounds ?? base?.maxRounds ?? 3),
+    agents,
+  };
+}
+
+export function getAgentConfig() {
+  return JSON.parse(JSON.stringify(runtimeModel.agentConfig));
+}
+
+export function modelStatus() {
+  const key = runtimeModel.apiKey || '';
+  return {
+    configured: Boolean(key),
     source: runtimeModel.source,
     provider: runtimeModel.provider,
     baseUrl: runtimeModel.baseUrl,
     model: runtimeModel.model,
+    keyHint: key ? `${key.slice(0, 3)}****${key.slice(-4)} · ${key.length} 位` : '',
+    agentConfig: getAgentConfig(),
   };
 }
 
@@ -27,22 +66,35 @@ export function configureModel(input) {
   runtimeModel.provider = String(input.provider || runtimeModel.provider).trim();
   runtimeModel.baseUrl = normalizeBaseUrl(input.baseUrl || runtimeModel.baseUrl);
   runtimeModel.model = String(input.model || runtimeModel.model).trim();
-  if (input.apiKey && String(input.apiKey).trim()) runtimeModel.apiKey = String(input.apiKey).trim();
+  if (input.apiKey && sanitizeApiKey(input.apiKey)) runtimeModel.apiKey = sanitizeApiKey(input.apiKey);
+  if (input.agentConfig || input.agents || input.maxRounds !== undefined) {
+    runtimeModel.agentConfig = normalizeAgentConfig(input, runtimeModel.agentConfig);
+  }
   runtimeModel.source = input.apiKey ? 'runtime' : runtimeModel.source;
   return modelStatus();
 }
-
-async function chat(messages, maxTokens = 700) {
-  if (!runtimeModel.apiKey) throw new Error('未配置 API Key');
+async function chat(messages, maxTokens = 700, options = {}) {
+  if (!runtimeModel.apiKey) { const error=new Error('未配置 API Key，请点击“多Agent配置”填写后再运行 Agent'); error.statusCode=409; throw error; }
   const endpoint = `${runtimeModel.baseUrl.replace(/\/$/, '')}/chat/completions`;
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type':'application/json', Authorization:`Bearer ${runtimeModel.apiKey}` },
-    body: JSON.stringify({ model:runtimeModel.model, messages, temperature:0.1, max_tokens:maxTokens }),
+    body: JSON.stringify({ model:String(options.model||runtimeModel.model).trim(), messages, temperature:Number.isFinite(options.temperature)?options.temperature:0.1, max_tokens:maxTokens }),
     signal: AbortSignal.timeout(60000),
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`模型接口返回 HTTP ${response.status}: ${text.slice(0,500)}`);
+  if (!response.ok) {
+    let apiMessage = '';
+    try { apiMessage = String(JSON.parse(text)?.error?.message || ''); } catch {}
+    const friendly = response.status === 401
+      ? 'DeepSeek API Key 无效或已失效（HTTP 401）。请确认使用的是 DeepSeek 官方 Key，并重新复制或生成 Key。'
+      : response.status === 402
+        ? 'DeepSeek 账户余额不足（HTTP 402），请充值后重试。'
+        : `模型接口返回 HTTP ${response.status}${apiMessage ? '：' + apiMessage : ''}`;
+    const error = new Error(friendly);
+    error.statusCode = response.status;
+    throw error;
+  }
   const data = JSON.parse(text);
   return data.choices?.[0]?.message?.content || data.choices?.[0]?.text || '';
 }
@@ -61,6 +113,11 @@ function extractJson(text) {
   const end = cleaned.lastIndexOf('}');
   if (start < 0 || end < start) throw new Error('模型没有返回 JSON 对象');
   return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+export async function chatJson(messages, maxTokens = 1400, options = {}) {
+  const content = await chat(messages, maxTokens, options);
+  return { data: extractJson(content), raw: String(content) };
 }
 
 export async function reviewSpec(specText) {

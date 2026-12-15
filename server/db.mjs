@@ -33,8 +33,9 @@ export class OrchestratorStore {
       );
       CREATE TABLE IF NOT EXISTS run_nodes (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL, seq INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL,
-        command TEXT NOT NULL, status TEXT NOT NULL, task_ids_json TEXT NOT NULL DEFAULT '[]', node_key TEXT NOT NULL DEFAULT '', depends_on_json TEXT NOT NULL DEFAULT '[]', exit_code INTEGER,
-        stdout TEXT NOT NULL DEFAULT '', stderr TEXT NOT NULL DEFAULT '', started_at TEXT, finished_at TEXT,
+        command TEXT NOT NULL, status TEXT NOT NULL, task_ids_json TEXT NOT NULL DEFAULT '[]', node_key TEXT NOT NULL DEFAULT '', depends_on_json TEXT NOT NULL DEFAULT '[]',
+        attempt_count INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 2, timeout_ms INTEGER NOT NULL DEFAULT 600000, retry_policy_json TEXT NOT NULL DEFAULT '{}', environment TEXT,
+        exit_code INTEGER, stdout TEXT NOT NULL DEFAULT '', stderr TEXT NOT NULL DEFAULT '', started_at TEXT, finished_at TEXT,
         FOREIGN KEY(run_id) REFERENCES runs(id)
       );
       CREATE TABLE IF NOT EXISTS run_tasks (
@@ -44,8 +45,33 @@ export class OrchestratorStore {
         PRIMARY KEY(run_id, task_id),
         FOREIGN KEY(run_id) REFERENCES runs(id)
       );
+      CREATE TABLE IF NOT EXISTS run_node_attempts (
+        id TEXT PRIMARY KEY, run_id TEXT NOT NULL, node_id TEXT NOT NULL, attempt_no INTEGER NOT NULL,
+        status TEXT NOT NULL, exit_code INTEGER, stdout TEXT NOT NULL DEFAULT '', stderr TEXT NOT NULL DEFAULT '',
+        started_at TEXT NOT NULL, finished_at TEXT,
+        FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(node_id) REFERENCES run_nodes(id)
+      );
+      CREATE TABLE IF NOT EXISTS approvals (
+        id TEXT PRIMARY KEY, run_id TEXT NOT NULL, node_id TEXT NOT NULL, status TEXT NOT NULL,
+        requested_by TEXT, decided_by TEXT, decision TEXT, comment TEXT, created_at TEXT NOT NULL, decided_at TEXT,
+        FOREIGN KEY(run_id) REFERENCES runs(id), FOREIGN KEY(node_id) REFERENCES run_nodes(id)
+      );
+      CREATE TABLE IF NOT EXISTS artifacts (
+        id TEXT PRIMARY KEY, run_id TEXT NOT NULL, node_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,
+        path TEXT NOT NULL, size_bytes INTEGER NOT NULL DEFAULT 0, sha256 TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL,
+        FOREIGN KEY(run_id) REFERENCES runs(id)
+      );
+      CREATE TABLE IF NOT EXISTS deployments (
+        id TEXT PRIMARY KEY, run_id TEXT NOT NULL, environment TEXT NOT NULL, status TEXT NOT NULL,
+        version TEXT, artifact_id TEXT, commit_sha TEXT, rollback_of TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, finished_at TEXT,
+        FOREIGN KEY(run_id) REFERENCES runs(id)
+      );
       CREATE TABLE IF NOT EXISTS audit_logs (
         id TEXT PRIMARY KEY, run_id TEXT, action TEXT NOT NULL, detail_json TEXT NOT NULL, created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS classroom1_cases (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, type TEXT NOT NULL, stage TEXT NOT NULL,
+        state_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS observability_events (
         id TEXT PRIMARY KEY, run_id TEXT NOT NULL, trace_id TEXT NOT NULL, category TEXT NOT NULL, type TEXT NOT NULL,
@@ -54,7 +80,12 @@ export class OrchestratorStore {
       CREATE INDEX IF NOT EXISTS idx_runs_design ON runs(design_id);
       CREATE INDEX IF NOT EXISTS idx_run_nodes_run ON run_nodes(run_id, seq);
       CREATE INDEX IF NOT EXISTS idx_run_tasks_run ON run_tasks(run_id, status);
+      CREATE INDEX IF NOT EXISTS idx_attempts_node ON run_node_attempts(node_id, attempt_no);
+      CREATE INDEX IF NOT EXISTS idx_approvals_run ON approvals(run_id, status);
+      CREATE INDEX IF NOT EXISTS idx_artifacts_run ON artifacts(run_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_deployments_run ON deployments(run_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_audit_run ON audit_logs(run_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_classroom1_cases_updated ON classroom1_cases(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_observability_run ON observability_events(run_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_observability_type ON observability_events(category, type);
     `);
@@ -68,6 +99,11 @@ export class OrchestratorStore {
     if (!nodeColumns.includes('task_ids_json')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN task_ids_json TEXT NOT NULL DEFAULT '[]'");
     if (!nodeColumns.includes('node_key')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN node_key TEXT NOT NULL DEFAULT ''");
     if (!nodeColumns.includes('depends_on_json')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN depends_on_json TEXT NOT NULL DEFAULT '[]'");
+    if (!nodeColumns.includes('attempt_count')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0");
+    if (!nodeColumns.includes('max_attempts')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 2");
+    if (!nodeColumns.includes('timeout_ms')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN timeout_ms INTEGER NOT NULL DEFAULT 600000");
+    if (!nodeColumns.includes('retry_policy_json')) this.db.exec("ALTER TABLE run_nodes ADD COLUMN retry_policy_json TEXT NOT NULL DEFAULT '{}'");
+    if (!nodeColumns.includes('environment')) this.db.exec('ALTER TABLE run_nodes ADD COLUMN environment TEXT');
   }
 
   close() { this.db.close(); }
@@ -139,15 +175,16 @@ export class OrchestratorStore {
     try {
       this.db.prepare(`INSERT INTO runs(id,design_id,workspace_id,status,base_commit,worktree_path,workflow_template,max_parallel,created_at)
         VALUES (?,?,?,?,?,?,?,?,?)`).run(id,designId,workspaceId,'ready',baseCommit,worktreePath,workflowTemplate,parallel,createdAt);
-      const insertNode = this.db.prepare(`INSERT INTO run_nodes(id,run_id,seq,name,kind,command,status,task_ids_json,node_key,depends_on_json)
-        VALUES (?,?,?,?,?,?,'pending',?,?,?)`);
+      const insertNode = this.db.prepare(`INSERT INTO run_nodes(id,run_id,seq,name,kind,command,status,task_ids_json,node_key,depends_on_json,max_attempts,timeout_ms,retry_policy_json,environment)
+        VALUES (?,?,?,?,?,?,'pending',?,?,?,?,?,?,?)`);
       const nodeIds = new Map();
       const orderedNodeIds = [];
       for (let i=0;i<safeNodes.length;i++) {
         const nodeId=randomUUID(), key=String(safeNodes[i].key || safeNodes[i].kind || `node-${i}`);
         nodeIds.set(key,nodeId);
         orderedNodeIds.push(nodeId);
-        insertNode.run(nodeId,id,i,safeNodes[i].name,safeNodes[i].kind,safeNodes[i].command,JSON.stringify(safeNodes[i].taskIds || []),key,'[]');
+        insertNode.run(nodeId,id,i,safeNodes[i].name,safeNodes[i].kind,safeNodes[i].command || '',JSON.stringify(safeNodes[i].taskIds || []),key,'[]',
+          Math.max(1,Math.min(5,Number(safeNodes[i].maxAttempts)||2)),Math.max(1000,Number(safeNodes[i].timeoutMs)||600000),JSON.stringify(safeNodes[i].retryPolicy||{}),safeNodes[i].environment||null);
       }
       const updateDependencies=this.db.prepare('UPDATE run_nodes SET depends_on_json=? WHERE id=?');
       for (let i=0;i<safeNodes.length;i++) {
@@ -177,6 +214,7 @@ export class OrchestratorStore {
     const nodes = this.db.prepare('SELECT * FROM run_nodes WHERE run_id=? ORDER BY seq').all(id).map(row => ({
       id:row.id, runId:row.run_id, seq:row.seq, name:row.name, kind:row.kind, command:row.command,
       status:row.status, taskIds:parseJson(row.task_ids_json,[]), key:row.node_key, dependsOn:parseJson(row.depends_on_json,[]),
+      attemptCount:row.attempt_count, maxAttempts:row.max_attempts, timeoutMs:row.timeout_ms, retryPolicy:parseJson(row.retry_policy_json,{}), environment:row.environment,
       exitCode:row.exit_code, stdout:row.stdout, stderr:row.stderr,
       startedAt:row.started_at, finishedAt:row.finished_at,
     }));
@@ -209,10 +247,115 @@ export class OrchestratorStore {
     const stderr = patch.stderr ?? node.stderr;
     const startedAt = patch.startedAt ?? node.started_at;
     const finishedAt = patch.finishedAt ?? node.finished_at;
-    this.db.prepare('UPDATE run_nodes SET status=?,exit_code=?,stdout=?,stderr=?,started_at=?,finished_at=? WHERE id=?')
-      .run(status,exitCode,stdout,stderr,startedAt,finishedAt,nodeId);
+    const attemptCount = patch.attemptCount ?? node.attempt_count;
+    this.db.prepare('UPDATE run_nodes SET status=?,exit_code=?,stdout=?,stderr=?,started_at=?,finished_at=?,attempt_count=? WHERE id=?')
+      .run(status,exitCode,stdout,stderr,startedAt,finishedAt,attemptCount,nodeId);
     this.refreshTaskStatuses(runId);
     this.audit(runId,'node.status',{ nodeId, name:node.name, status, exitCode });
+    return this.getRun(runId);
+  }
+
+  createNodeAttempt(runId,nodeId,attemptNo,status='running') {
+    const id=randomUUID(), startedAt=now();
+    this.db.prepare("INSERT INTO run_node_attempts(id,run_id,node_id,attempt_no,status,started_at) VALUES (?,?,?,?,?,?)")
+      .run(id,runId,nodeId,attemptNo,status,startedAt);
+    this.db.prepare('UPDATE run_nodes SET attempt_count=? WHERE id=?').run(attemptNo,nodeId);
+    return { id,runId,nodeId,attemptNo,status,startedAt };
+  }
+
+  finishNodeAttempt(attemptId,patch={}) {
+    const finishedAt=patch.finishedAt||now();
+    this.db.prepare('UPDATE run_node_attempts SET status=?,exit_code=?,stdout=?,stderr=?,finished_at=? WHERE id=?')
+      .run(patch.status||'finished',patch.exitCode??null,patch.stdout||'',patch.stderr||'',finishedAt,attemptId);
+    return this.db.prepare('SELECT * FROM run_node_attempts WHERE id=?').get(attemptId);
+  }
+
+  listNodeAttempts(runId,nodeId=null) {
+    const rows=nodeId
+      ? this.db.prepare('SELECT * FROM run_node_attempts WHERE run_id=? AND node_id=? ORDER BY attempt_no').all(runId,nodeId)
+      : this.db.prepare('SELECT * FROM run_node_attempts WHERE run_id=? ORDER BY started_at,attempt_no').all(runId);
+    return rows.map(row=>({id:row.id,runId:row.run_id,nodeId:row.node_id,attemptNo:row.attempt_no,status:row.status,exitCode:row.exit_code,stdout:row.stdout,stderr:row.stderr,startedAt:row.started_at,finishedAt:row.finished_at}));
+  }
+
+  createApproval({runId,nodeId,requestedBy='system'}) {
+    const id=randomUUID(), createdAt=now();
+    this.db.prepare("INSERT INTO approvals(id,run_id,node_id,status,requested_by,created_at) VALUES (?,?,?,'pending',?,?)").run(id,runId,nodeId,requestedBy,createdAt);
+    return this.listApprovals(runId).find(item=>item.id===id);
+  }
+
+  decideApproval(runId,approvalId,{decision,decidedBy,comment=''}) {
+    if(!['approved','rejected'].includes(decision)) throw new Error('审批决定必须是 approved 或 rejected');
+    const approval=this.db.prepare('SELECT * FROM approvals WHERE id=? AND run_id=?').get(approvalId,runId);
+    if(!approval) throw new Error('审批记录不存在');
+    if(approval.status!=='pending') throw new Error('审批已处理');
+    const decidedAt=now();
+    this.db.prepare('UPDATE approvals SET status=?,decided_by=?,decision=?,comment=?,decided_at=? WHERE id=?')
+      .run(decision,String(decidedBy||'operator'),decision,String(comment||''),decidedAt,approvalId);
+    this.audit(runId,'approval.decided',{approvalId,nodeId:approval.node_id,decision,decidedBy:decidedBy||'operator',comment});
+    return this.listApprovals(runId).find(item=>item.id===approvalId);
+  }
+
+  listApprovals(runId) {
+    return this.db.prepare('SELECT * FROM approvals WHERE run_id=? ORDER BY created_at DESC').all(runId).map(row=>({
+      id:row.id,runId:row.run_id,nodeId:row.node_id,status:row.status,requestedBy:row.requested_by,decidedBy:row.decided_by,
+      decision:row.decision,comment:row.comment,createdAt:row.created_at,decidedAt:row.decided_at,
+    }));
+  }
+
+  createArtifact(input) {
+    const id=randomUUID(), createdAt=now();
+    this.db.prepare('INSERT INTO artifacts(id,run_id,node_id,name,kind,path,size_bytes,sha256,metadata_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(id,input.runId,input.nodeId||null,input.name,input.kind||'file',input.path,input.sizeBytes||0,input.sha256||null,JSON.stringify(input.metadata||{}),createdAt);
+    return this.listArtifacts(input.runId).find(item=>item.id===id);
+  }
+
+  listArtifacts(runId) {
+    return this.db.prepare('SELECT * FROM artifacts WHERE run_id=? ORDER BY created_at').all(runId).map(row=>({
+      id:row.id,runId:row.run_id,nodeId:row.node_id,name:row.name,kind:row.kind,path:row.path,sizeBytes:row.size_bytes,
+      sha256:row.sha256,metadata:parseJson(row.metadata_json,{}),createdAt:row.created_at,
+    }));
+  }
+
+  createDeployment(input) {
+    const id=randomUUID(), createdAt=now();
+    this.db.prepare('INSERT INTO deployments(id,run_id,environment,status,version,artifact_id,commit_sha,rollback_of,metadata_json,created_at,finished_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id,input.runId,input.environment,input.status||'succeeded',input.version||null,input.artifactId||null,input.commitSha||null,input.rollbackOf||null,JSON.stringify(input.metadata||{}),createdAt,input.finishedAt||createdAt);
+    return this.listDeployments(input.runId).find(item=>item.id===id);
+  }
+
+  listDeployments(runId) {
+    return this.db.prepare('SELECT * FROM deployments WHERE run_id=? ORDER BY created_at DESC').all(runId).map(row=>({
+      id:row.id,runId:row.run_id,environment:row.environment,status:row.status,version:row.version,artifactId:row.artifact_id,
+      commitSha:row.commit_sha,rollbackOf:row.rollback_of,metadata:parseJson(row.metadata_json,{}),createdAt:row.created_at,finishedAt:row.finished_at,
+    }));
+  }
+
+  updateRunGraph(runId, dependencies) {
+    const run=this.getRun(runId);
+    if(!run) throw new Error('运行不存在');
+    if(run.status!=='ready') throw new Error('只有未开始的运行可以编辑 DAG');
+    const ids=new Set(run.nodes.map(node=>node.id));
+    const graph=new Map();
+    for(const item of dependencies||[]){
+      if(!ids.has(item.nodeId)) throw new Error('节点不存在');
+      const deps=[...new Set(item.dependsOn||[])];
+      if(deps.some(id=>!ids.has(id))) throw new Error('依赖节点不存在');
+      if(deps.includes(item.nodeId)) throw new Error('节点不能依赖自身');
+      graph.set(item.nodeId,deps);
+    }
+    for(const node of run.nodes) if(!graph.has(node.id)) graph.set(node.id,node.dependsOn||[]);
+    const visiting=new Set(), visited=new Set();
+    const visit=id=>{
+      if(visiting.has(id)) throw new Error('DAG 存在环');
+      if(visited.has(id)) return;
+      visiting.add(id);
+      for(const dep of graph.get(id)||[]) visit(dep);
+      visiting.delete(id);visited.add(id);
+    };
+    for(const id of ids) visit(id);
+    const update=this.db.prepare('UPDATE run_nodes SET depends_on_json=? WHERE id=? AND run_id=?');
+    for(const [id,deps] of graph) update.run(JSON.stringify(deps),id,runId);
+    this.audit(runId,'run.graph.updated',{nodes:run.nodes.length});
     return this.getRun(runId);
   }
 
@@ -259,6 +402,30 @@ export class OrchestratorStore {
       recovered.push({ id:row.id, status:'paused' });
     }
     return recovered;
+  }
+
+  saveClassroom1Case(state) {
+    const createdAt=state.createdAt||now();
+    const updatedAt=now();
+    this.db.prepare(`INSERT INTO classroom1_cases(id,title,type,stage,state_json,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET title=excluded.title,type=excluded.type,stage=excluded.stage,
+      state_json=excluded.state_json,updated_at=excluded.updated_at`)
+      .run(state.id,state.title,state.type,state.stage,JSON.stringify(state),createdAt,updatedAt);
+    return { ...state, updatedAt };
+  }
+
+  getClassroom1Case(id) {
+    const row=this.db.prepare('SELECT * FROM classroom1_cases WHERE id=?').get(id);
+    if(!row) return null;
+    return { ...parseJson(row.state_json,{}), createdAt:row.created_at, updatedAt:row.updated_at };
+  }
+
+  listClassroom1Cases(limit=100) {
+    return this.db.prepare('SELECT id,title,type,stage,created_at,updated_at FROM classroom1_cases ORDER BY updated_at DESC LIMIT ?')
+      .all(Math.max(1,Math.min(200,Number(limit)||100))).map(row=>({
+        id:row.id,title:row.title,type:row.type,stage:row.stage,createdAt:row.created_at,updatedAt:row.updated_at,
+      }));
   }
 
   audit(runId, action, detail) {
