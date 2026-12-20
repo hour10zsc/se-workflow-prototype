@@ -43,6 +43,26 @@ test('real generated tests deny filesystem writes and treat skipped or missing t
   }
 });
 
+test('generated tests can create and write an isolated temp directory for persistence tests',async()=>{
+  const dir=await root();await mkdir(path.join(dir,'tests'));
+  await writeFile(path.join(dir,'tests','developer.test.mjs'),
+    "import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';\n"+
+    "test('persistence fixture can use a writable temp directory',async()=>{const d=await mkdtemp(path.join(os.tmpdir(),'seq-persist-'));try{const f=path.join(d,'notes.json');await writeFile(f,'ok','utf8');assert.equal(await readFile(f,'utf8'),'ok');}finally{await rm(d,{recursive:true,force:true});}});");
+  const result=await runGeneratedTests(dir,['tests/developer.test.mjs']);
+  assert.equal(result.exitCode,0,result.stdout+result.stderr);
+  assert.equal(result.summary.pass,1);
+});
+
+test('Windows generated tests emulate read-only directory failure for chmod-based persistence tests',{skip:process.platform!=='win32'},async()=>{
+  const dir=await root();await mkdir(path.join(dir,'tests'));
+  await writeFile(path.join(dir,'tests','developer.test.mjs'),
+    "import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,writeFile,chmod,rm} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';\n"+
+    "test('read-only temp directory blocks writes and restores',async()=>{const d=await mkdtemp(path.join(os.tmpdir(),'seq-ro-'));try{await writeFile(path.join(d,'a.txt'),'a');await chmod(d,0o500);let denied=false;try{await writeFile(path.join(d,'b.txt'),'b');}catch(error){denied=error.code==='EACCES';}finally{await chmod(d,0o700);}assert.equal(denied,true);await writeFile(path.join(d,'b.txt'),'b');}finally{await rm(d,{recursive:true,force:true});}});");
+  const result=await runGeneratedTests(dir,['tests/developer.test.mjs']);
+  assert.equal(result.exitCode,0,result.stdout+result.stderr);
+  assert.equal(result.summary.pass,1);
+});
+
 test('coding produces real source and tests, failed test repairs once, review executes separate tests',async()=>{
   const dir=await root();
   const calls=[];
