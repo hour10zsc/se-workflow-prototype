@@ -21,17 +21,9 @@ const requestedTab=initialTab||new URLSearchParams(location.search).get('tab');
 let cases=[], current=null, tab=allowedInitialTabs.has(requestedTab)?requestedTab:'overview', toastTimer=null, busy=false, discussionRoundIndex=0, discussionRunIndex=0;
 let discussionError='';
 let live=null, timer, generation=0;
-const ACTOR_KEY='c1-online-actor-identities-v1';
-const actors={operator:'',tech:'',po:'',qa:'',user:''};
-try{const storedActors=JSON.parse(localStorage.getItem(ACTOR_KEY)||'{}');for(const key of Object.keys(actors))if(typeof storedActors[key]==='string')actors[key]=storedActors[key].slice(0,80);}catch{}
-function saveActors(){try{localStorage.setItem(ACTOR_KEY,JSON.stringify(actors));}catch{}}
-const actorValue=key=>String(actors[key]||'').trim();
 const AI_ACTORS=Object.freeze({operator:'AI 主持人（MOD）',tech:'AI 技术负责人（ARCH）',po:'AI 产品负责人（BIZ）',qa:'AI 质量负责人（QA）',user:'AI 用户代表（模拟）'});
-const actorOrAi=key=>actorValue(key)||AI_ACTORS[key];
-function actorFieldsMarkup(){
-  const field=(key,label,placeholder)=>`<label style="display:flex;flex-direction:column;gap:3px;font-size:12px">${label}<input data-actor-field="${key}" value="${esc(actors[key]||'')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" style="font:inherit;padding:4px 6px;min-width:130px"></label>`;
-  return `<details class="c1-actor-box" style="margin-bottom:8px" ${Object.values(actors).some(Boolean)?'':'open'}><summary style="cursor:pointer;font-weight:600">操作身份（选填；留空由 AI 对应角色代签，记录会标明 AI）</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${field('operator','操作人（回路/裁决）','留空=AI代签')}${field('tech','技术负责人','留空=AI代签')}${field('po','产品负责人 / 方案审批人','留空=AI代签')}${field('qa','测试负责人','留空=AI代签')}${field('user','用户代表','留空=AI代签')}</div></details>`;
-}
+// 课堂演示不再展示身份填写区：人工关口由对应 AI 角色自动代签，并在记录中明确标明 AI 身份。
+const actorOrAi=key=>AI_ACTORS[key];
 function progressText(){
   if(!live)return '';
   if(live.offline)return '连接中断，正在重新获取进度，请勿重复提交';
@@ -147,7 +139,7 @@ function renderActions() {
   const agentButton=!pendingRuling&&tab!=='discussion'&&['intake','discussion'].includes(stage)?`<button class="c1-btn secondary" data-action="agent-discussion">${current.agentRun?'重新运行多轮 Agent':'运行多轮 Agent 讨论'}</button>`:'';
   const moderatorButton=pendingRuling&&['intake','discussion'].includes(stage)&&(current.moderatorRounds||0)<2?`<button class="c1-btn secondary" data-action="moderator-continue">${current.agentRun.moderatorRuling&&!current.agentRun.moderatorRulingUsed?'继续讨论（沿用主持人裁决建议）':'请主持人裁决建议并续议（AI建议，非人工批准）'}</button>`:'';
   const hasPrimary=Boolean(reviewButton||approvalButtons||confirmButton);
-  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${moderatorButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?(current.agentRun?.moderatorRuling?'主持人已给出 AI 裁决建议：可继续由主持人续议，或由人工裁决后再讨论':'需处理讨论裁决后继续'):'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；身份留空时由 AI 对应角色代签并标明 AI'}</span></section>`;
+  return `<section class="c1-action-panel"><div class="c1-actions">${agentButton}${moderatorButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?(current.agentRun?.moderatorRuling?'主持人已给出 AI 裁决建议：可继续由主持人续议，或由人工裁决后再讨论':'需处理讨论裁决后继续'):'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口由 AI 对应角色代签并标明 AI'}</span></section>`;
 }
 function renderTabs() {
   const tabs=[['overview','概览'],['discussion','讨论'],['evaluation','评价'],['approval','审批'],['requirements','需求'],['events','事件']];
@@ -355,9 +347,6 @@ root.addEventListener('click',event=>{
     else executeAction(action,{});
     return;
   }
-});
-root.addEventListener('input',event=>{
-  if(event.target.matches('[data-actor-field]')){actors[event.target.dataset.actorField]=event.target.value;saveActors();}
 });
 root.addEventListener('change',event=>{
   if(event.target.matches('[data-discussion-run]')){
