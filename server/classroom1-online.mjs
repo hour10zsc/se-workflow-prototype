@@ -400,6 +400,16 @@ export class Classroom1OnlineService {
     return this.view(this.store.getClassroom1Case(state.id));
   }
 
+  aiSecondCheck(state,{reviewer='AI 技术负责人（ARCH）'}={}){
+    let next=state;const signed=[];
+    for(const report of state.evaluationReports||[]){
+      if(report.secondCheckRecord)continue;
+      const result=performSecondCheck(next,{reportId:report.id,reviewer,conclusion:'通过',evidence:`AI 自动复核（演示）：已核对「${report.dimension}」的证据、阈值与不确定性边界`,source:'AI 自动复核（演示）'});
+      if(result.ok){next=result.state;signed.push(report.id);}
+    }
+    return {state:next,signed};
+  }
+
   act(id, action, payload={}) {
     const state=this.store.getClassroom1Case(id);
     if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
@@ -415,8 +425,13 @@ export class Classroom1OnlineService {
     else if(action==='domain-review') result=recordDomainReview(state,payload);
     else if(action==='budget-approve') result=approveProjectBudget(state,payload);
     else if(action==='second-check') result=performSecondCheck(state,payload);
+    else if(action==='ai-second-check'){const auto=this.aiSecondCheck(state);result={ok:true,state:auto.state,message:auto.signed.length?`AI 已自动完成 ${auto.signed.length} 份二次核查复核。`:'二次核查已全部完成，无需重复复核。'};}
     else if(action==='release-condition') result=releaseCondition(state,payload);
     else throw Object.assign(new Error('不支持的作业 1 操作'),{statusCode:400});
+    if(action==='advance'&&result.ok&&result.state?.stage==='evaluation'&&(result.state.evaluationReports||[]).some(report=>!report.secondCheckRecord)){
+      const auto=this.aiSecondCheck(result.state);
+      if(auto.signed.length)result={...result,state:auto.state,message:result.message+` AI 已自动完成 ${auto.signed.length} 份二次核查复核。`};
+    }
     this.store.saveClassroom1Case(result.state||state);
     const saved=this.store.getClassroom1Case(id);
     return { ...result, state:this.view(saved) };

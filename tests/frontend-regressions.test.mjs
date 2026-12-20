@@ -35,7 +35,7 @@ test('执行与观测事件流具备断线补偿、首次订阅、日志隔离�
   assert.match(app, /epoch !== obsLoadEpoch \|\| obsSelectedRunId !== runId/);
 });
 
-test('课堂在线界面已移除身份填写区，人工关口全部由标明 AI 的角色代签；同时提供二次核查、重大项目门和附条件放行操作', () => {
+test('课堂在线界面已移除身份填写区，二次核查由 AI 自动完成，不再要求人工逐份复核；同时保留重大项目门和附条件放行操作', () => {
   for (const hardCoded of ['在线审批人', '在线产品负责人', '在线技术负责人', '在线测试负责人', '在线用户代表', '在线操作员']) {
     assert.equal(classroom.includes(hardCoded), false, '不应保留硬编码身份：' + hardCoded);
   }
@@ -43,7 +43,12 @@ test('课堂在线界面已移除身份填写区，人工关口全部由标明 A
     assert.equal(classroom.includes(removed), false, '身份填写区及相关逻辑应已移除：' + removed);
   }
   assert.match(classroom, /人工关口由 AI 对应角色代签并标明 AI/);
-  assert.match(classroom, /data-action="second-check"/);
+  assert.equal(classroom.includes('data-action="second-check"'), false, '不应再有手工复核通过/退回按钮');
+  assert.equal(classroom.includes('second-check-evidence'), false, '不应再要求填写二次核查证据');
+  assert.match(classroom, /async function ensureAiSecondCheck\(\)/);
+  assert.match(classroom, /requestJson\('\/api\/classroom1\/cases\/'\+current\.id\+'\/ai-second-check',\{method:'POST',body:'\{\}'\}\)/);
+  assert.match(classroom, /AI 自动复核（演示）/);
+  assert.match(classroom, /void ensureAiSecondCheck\(\);/);
   assert.match(classroom, /data-action="domain-review"/);
   assert.match(classroom, /data-action="budget-approve"/);
   assert.match(classroom, /data-action="release-condition"/);

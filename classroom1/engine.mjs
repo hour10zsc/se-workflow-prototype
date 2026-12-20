@@ -686,7 +686,7 @@ export function requestChange(state, { requirementId, reason, impact } = {}) {
 }
 
 // 二次核查：从"字符串标记"改为复核人 + 结论 + 证据 + 时间的真实签署动作。
-export function performSecondCheck(state, { reportId, reviewer, conclusion = '通过', evidence } = {}) {
+export function performSecondCheck(state, { reportId, reviewer, conclusion = '通过', evidence, source = '人工复核' } = {}) {
   const report = (state.evaluationReports || []).find(r => r.id === reportId || r.agentId === reportId);
   if (!report) return { ok: false, state, message: '评价报告编号不存在。' };
   if (!reviewer || !evidence) return { ok: false, state, message: '二次核查必须给出复核人和复核证据，不能只写一句结论。' };
@@ -694,7 +694,7 @@ export function performSecondCheck(state, { reportId, reviewer, conclusion = '�
   const next = JSON.parse(JSON.stringify(state));
   const target = next.evaluationReports.find(r => r.id === report.id);
   const at = stamp(next.events.length + 1);
-  const rec = { reportId: target.id, agent: target.agent, reviewer, conclusion, evidence, at, source: '人工复核' };
+  const rec = { reportId: target.id, agent: target.agent, reviewer, conclusion, evidence, at, source: explicitName(source) || '人工复核' };
   target.secondCheckRecord = { ...rec };
   target.secondCheck = reviewer + ' 复核：' + conclusion;
   next.secondChecks.push(rec);

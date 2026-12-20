@@ -20,7 +20,7 @@ const allowedInitialTabs=new Set(['overview','discussion','evaluation','approval
 const requestedTab=initialTab||new URLSearchParams(location.search).get('tab');
 let cases=[], current=null, tab=allowedInitialTabs.has(requestedTab)?requestedTab:'overview', toastTimer=null, busy=false, discussionRoundIndex=0, discussionRunIndex=0;
 let discussionError='';
-let live=null, timer, generation=0;
+let live=null, timer, generation=0, aiReviewKey='';
 const AI_ACTORS=Object.freeze({operator:'AI 主持人（MOD）',tech:'AI 技术负责人（ARCH）',po:'AI 产品负责人（BIZ）',qa:'AI 质量负责人（QA）',user:'AI 用户代表（模拟）'});
 // 课堂演示不再展示身份填写区：人工关口由对应 AI 角色自动代签，并在记录中明确标明 AI 身份。
 const actorOrAi=key=>AI_ACTORS[key];
@@ -165,13 +165,11 @@ function exportDiscussion(){
 }
 function renderEvaluation() {
   const reports=current.evaluationReports||[];
-  if(!reports.length)return '<div class="c1-card"><h3>尚未生成评价报告</h3><p>流程进入独立评价阶段后，规则引擎会基于当前候选生成四维评价报告，并由人工逐份完成二次核查签署。</p></div>';
-  const evidenceInput=`<div class="c1-card" style="margin-bottom:10px"><label style="display:flex;flex-direction:column;gap:4px"><b>二次核查证据（复核人取自上方身份栏“技术负责人”，留空则使用操作人）</b><input id="second-check-evidence" placeholder="写明复核了哪些前提、证据与边界" autocomplete="off" style="font:inherit;padding:6px"></label></div>`;
-  return `${evidenceInput}<div class="c1-grid">${reports.map(report=>{
+  if(!reports.length)return '<div class="c1-card"><h3>尚未生成评价报告</h3><p>流程进入独立评价阶段后，规则引擎会基于当前候选生成四维评价报告，并由 AI 自动完成二次核查复核。</p></div>';
+  return `<div class="c1-card" style="margin-bottom:10px"><b>AI 自动复核</b><p style="margin:4px 0 0">二次核查由 AI 技术负责人（ARCH）自动完成，无需人工逐份填写证据或点击复核；记录会标明“AI 自动复核（演示）”。</p></div><div class="c1-grid">${reports.map(report=>{
     const check=report.secondCheckRecord;
-    const status=check?`${esc(check.reviewer)} · ${esc(check.conclusion)}${check.evidence?` · ${esc(check.evidence)}`:''}`:'未签署';
-    const actions=check?.conclusion==='通过'?'':`<div style="display:flex;gap:6px;margin-top:8px"><button class="c1-btn secondary" data-action="second-check" data-report="${esc(report.id)}" data-conclusion="通过">复核通过</button><button class="c1-btn secondary" data-action="second-check" data-report="${esc(report.id)}" data-conclusion="退回">退回</button></div>`;
-    return `<section class="c1-card"><div class="c1-kicker">${esc(report.dimension)}</div><h3>${esc(report.agent)} · ${esc(report.verdict)}</h3><p><b>证据：</b>${esc(report.evidence)}</p><p><b>独立性：</b>${esc(report.independence)}</p><p><b>不确定性：</b>${esc(report.uncertainty||'无')}</p><p><b>二次核查：</b>${status}</p>${actions}</section>`;
+    const status=check?`${esc(check.reviewer)} · ${esc(check.conclusion)}${check.source?` · ${esc(check.source)}`:''}${check.evidence?` · ${esc(check.evidence)}`:''}`:'等待 AI 自动复核…';
+    return `<section class="c1-card"><div class="c1-kicker">${esc(report.dimension)}</div><h3>${esc(report.agent)} · ${esc(report.verdict)}</h3><p><b>证据：</b>${esc(report.evidence)}</p><p><b>独立性：</b>${esc(report.independence)}</p><p><b>不确定性：</b>${esc(report.uncertainty||'无')}</p><p><b>二次核查：</b>${status}</p></section>`;
   }).join('')}</div>`;
 }
 function renderApproval() {
@@ -193,7 +191,20 @@ function renderView() {
   if(tab==='events') return renderEvents();
   return renderOverview();
 }
+async function ensureAiSecondCheck(){
+  if(!current||busy||current.stage!=='evaluation')return;
+  const reports=current.evaluationReports||[];
+  if(!reports.length||!reports.some(report=>!report.secondCheckRecord))return;
+  const key=current.id+':'+(current.events?.length||0)+':'+reports.length;
+  if(aiReviewKey===key)return;
+  aiReviewKey=key;
+  try{
+    const result=await requestJson('/api/classroom1/cases/'+current.id+'/ai-second-check',{method:'POST',body:'{}'});
+    if(current&&result.state&&result.state.id===current.id){current=result.state;render();}
+  }catch(error){discussionError=error.message;showToast(error.message,'error');render();}
+}
 function render() {
+  void ensureAiSecondCheck();
   if(!current) { $('#app').innerHTML='<div class="c1-empty">尚未选择案例</div>'; return; }
   $('#header-title').textContent=current.title;
   renderCaseList();
@@ -330,12 +341,6 @@ root.addEventListener('click',event=>{
       const approver=actorOrAi('po');
       const evidence=window.prompt('请输入预算与资源授权的具体依据（必填）');if(!evidence?.trim())return;
       executeAction(action,{approver,evidence:evidence.trim()});
-    }
-    else if(action==='second-check'){
-      const reportId=actionButton.dataset.report,conclusion=actionButton.dataset.conclusion;
-      const reviewer=actorOrAi('tech');const evidence=String($('#second-check-evidence')?.value||'').trim();
-      if(!evidence){showToast('二次核查必须填写复核证据','error');return;}
-      executeAction('second-check',{reportId,reviewer,conclusion,evidence});
     }
     else if(action==='release-condition'){
       const condition=(current.approvals?.proposal?.conditions||[])[Number(actionButton.dataset.conditionIndex)];

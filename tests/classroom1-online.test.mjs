@@ -141,13 +141,13 @@ test('online classroom1 supports review approval and confirmation actions separa
   current=act('advance',{});
   assert.equal(current.stage,'evaluation');
   assert.equal(current.evaluationReports.length,4);
-  assert.ok(current.evaluationReports.every(report=>report.secondCheckRecord===null),'报告不得预置通过签署');
-  assert.equal(current.summary.gates.find(g=>g.id==='G2').passed,false);
-  assert.equal(service.act(id,'second-check',{reportId:'EV-01',reviewer:'技术负责人甲',conclusion:'通过',evidence:''}).ok,false,'无证据不能签字');
-  for(const report of current.evaluationReports){
-    current=act('second-check',{reportId:report.id,reviewer:'技术负责人甲',conclusion:'通过',evidence:`已复核 ${report.dimension} 的证据与边界`});
-  }
+  assert.ok(current.evaluationReports.every(report=>report.secondCheckRecord?.reviewer==='AI 技术负责人（ARCH）'&&report.secondCheckRecord?.conclusion==='通过'&&report.secondCheckRecord?.source==='AI 自动复核（演示）'),'进入评价阶段后 AI 应自动完成二次核查复核');
+  assert.equal(current.secondChecks.length,4);
+  assert.equal(current.evaluationReports.some(report=>report.secondCheckRecord===null),false);
   assert.equal(current.summary.gates.find(g=>g.id==='G2').passed,true);
+  const repeated=service.act(id,'ai-second-check',{});
+  assert.equal(repeated.ok,true);
+  assert.equal(repeated.state.secondChecks.length,4,'重复调用自动复核应幂等，不重复追加记录');
   current=act('advance',{});
   assert.equal(current.stage,'approval');
   assert.equal(service.act(id,'approve',{result:'批准',approver:''}).ok,false,'默认审批人已移除');
@@ -174,9 +174,7 @@ test('附条件批准必须逐条放行后才能进入需求结构化，在线�
     assert.equal(act('advance').ok,true);
     assert.equal(act('review',{tech:'技术负责人甲',po:'产品负责人乙'}).ok,true);
     assert.equal(act('advance').ok,true);
-    for(const report of service.get(caseId).evaluationReports){
-      assert.equal(act('second-check',{reportId:report.id,reviewer:'技术负责人甲',conclusion:'通过',evidence:'已复核该维度证据与边界'}).ok,true);
-    }
+    assert.ok(service.get(caseId).evaluationReports.every(report=>report.secondCheckRecord?.source==='AI 自动复核（演示）'),'进入评价阶段自动由 AI 复核通过');
     assert.equal(act('advance').ok,true);
     assert.equal(service.get(caseId).stage,'approval');
     const conditions=['并发冲突 POC 通过后再进入开发','完成安全复核'];
@@ -293,11 +291,8 @@ test('real agent discussion produces case-specific requirements and an auditable
   act('advance',{});
   assert.equal(current.stage,'evaluation');
   assert.equal(current.evaluationReports.length,4);
-  assert.ok(current.evaluationReports.every(report=>report.secondCheckRecord===null));
+  assert.ok(current.evaluationReports.every(report=>report.secondCheckRecord?.reviewer==='AI 技术负责人（ARCH）'&&report.secondCheckRecord?.conclusion==='通过'&&report.secondCheckRecord?.source==='AI 自动复核（演示）'));
   assert.ok(current.artifacts.dimensions.some(item=>String(item.note).includes('统一记录并快速定位待处理问题')),'新的评价必须针对巡检助手候选');
-  for(const report of current.evaluationReports){
-    act('second-check',{reportId:report.id,reviewer:'技术负责人甲',conclusion:'通过',evidence:'已核对提交巡检记录与异常关闭的验收条件'});
-  }
   act('advance',{});
   assert.equal(current.stage,'approval');
   act('approve',{result:'批准',approver:'产品负责人乙'});

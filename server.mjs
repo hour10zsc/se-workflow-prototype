@@ -313,7 +313,7 @@ async function handleApi(req, res, pathname, url) {
       json(res,200,status);return true;
     }
   }
-  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion|moderator-continue|discussion-ruling|domain-review|budget-approve|second-check|release-condition)$/);
+  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion|moderator-continue|discussion-ruling|domain-review|budget-approve|second-check|ai-second-check|release-condition)$/);
   if(classroom1ActionMatch && req.method==='POST'){
     try{
       const [,id,action]=classroom1ActionMatch;
