@@ -46,5 +46,7 @@ test('课堂在线界面不再硬编码假身份，并提供二次核查与重�
   assert.match(classroom, /data-action="second-check"/);
   assert.match(classroom, /data-action="domain-review"/);
   assert.match(classroom, /data-action="budget-approve"/);
+  assert.match(classroom, /data-action="release-condition"/);
+  assert.match(classroom, /放行条件：/);
   assert.match(classroom, /需求基线确认后才能导出正式设计规格/);
 });

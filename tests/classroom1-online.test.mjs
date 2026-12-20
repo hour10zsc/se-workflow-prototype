@@ -133,6 +133,43 @@ test('online classroom1 supports review approval and confirmation actions separa
   store.close();
 });
 
+test('附条件批准必须逐条放行后才能进入需求结构化，在线服务提供对应动作', () => {
+  const id = 'online-conditional';
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-conditions-')));
+  try{
+    const service=new Classroom1OnlineService(store);
+    const caseId=service.create({sample:'campus',title:'附条件批准测试'}).id;
+    const act=(action,payload={})=>service.act(caseId,action,payload);
+    assert.equal(act('advance').ok,true);
+    assert.equal(act('advance').ok,true);
+    assert.equal(act('review',{tech:'技术负责人甲',po:'产品负责人乙'}).ok,true);
+    assert.equal(act('advance').ok,true);
+    for(const report of service.get(caseId).evaluationReports){
+      assert.equal(act('second-check',{reportId:report.id,reviewer:'技术负责人甲',conclusion:'通过',evidence:'已复核该维度证据与边界'}).ok,true);
+    }
+    assert.equal(act('advance').ok,true);
+    assert.equal(service.get(caseId).stage,'approval');
+    const conditions=['并发冲突 POC 通过后再进入开发','完成安全复核'];
+    const approved=act('approve',{result:'附条件批准',approver:'产品负责人乙',conditions});
+    assert.equal(approved.ok,true,approved.message);
+    assert.deepEqual(approved.state.approvals.proposal.conditions,conditions);
+    const blocked=act('advance');
+    assert.equal(blocked.ok,false);
+    assert.match(blocked.message,/条件未放行/);
+    assert.equal(act('release-condition',{condition:conditions[0],approver:'技术负责人甲'}).ok,false,'缺验证证据不能放行');
+    const first=act('release-condition',{condition:conditions[0],approver:'技术负责人甲',evidence:'POC 报告确认并发预约冲突已消除'});
+    assert.equal(first.ok,true,first.message);
+    assert.equal(first.state.conditionReleases.length,1);
+    assert.equal(act('advance').ok,false,'仍有一条条件未放行不得进入 PRD');
+    const second=act('release-condition',{condition:conditions[1],approver:'产品负责人乙',evidence:'安全复核记录已归档并通过'});
+    assert.equal(second.ok,true,second.message);
+    assert.equal(second.state.conditionReleases.length,2);
+    const moved=act('advance');
+    assert.equal(moved.ok,true,moved.message);
+    assert.equal(moved.state.stage,'requirements');
+  }finally{store.close();}
+});
+
 test('online classroom1 preserves fully custom idea input', () => {
   const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-custom-')));
   const service=new Classroom1OnlineService(store);

@@ -6,6 +6,7 @@ import {
   createCase, advance, reviewConsensus, approveProposal, confirmBaseline,
   triggerLoop, satisfyLoopExit, allGates, qualityMetrics, traceCoverage, recordRuling,
   performSecondCheck, recordDomainReview, approveProjectBudget,
+  releaseCondition,
   replayFrames, evidenceChain, toDesignSpec, STAGES, PROJECT_TYPES, ruleDimensions,
 } from '../classroom1/engine.mjs';
 
@@ -408,6 +409,7 @@ export class Classroom1OnlineService {
     else if(action==='domain-review') result=recordDomainReview(state,payload);
     else if(action==='budget-approve') result=approveProjectBudget(state,payload);
     else if(action==='second-check') result=performSecondCheck(state,payload);
+    else if(action==='release-condition') result=releaseCondition(state,payload);
     else throw Object.assign(new Error('不支持的作业 1 操作'),{statusCode:400});
     this.store.saveClassroom1Case(result.state||state);
     const saved=this.store.getClassroom1Case(id);

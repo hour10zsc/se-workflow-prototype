@@ -135,12 +135,15 @@ function renderActions() {
   const major=current.type==='major';
   const gdReview=current.artifacts?.domainReview,budget=current.artifacts?.budgetApproved;
   const gdButtons=major&&['evaluation','approval'].includes(stage)?`${gdReview?.conclusion==='通过'?`<span class="c1-badge ok">领域评审已由 ${esc(gdReview.reviewer)} 签署</span>`:`<button class="c1-btn secondary" data-action="domain-review">记录领域评审通过</button>`}${budget?.approver?`<span class="c1-badge ok">预算已由 ${esc(budget.approver)} 授权</span>`:`<button class="c1-btn secondary" data-action="budget-approve">记录预算与资源授权</button>`}`:'';
+  const proposalConditions=current.approvals?.proposal?.conditions||[];
+  const pendingConditions=proposalConditions.filter(condition=>!(current.conditionReleases||[]).some(record=>record.condition===condition&&record.status==='已放行'));
+  const conditionButtons=current.approvals?.proposal?.result==='附条件批准'&&pendingConditions.length?pendingConditions.map(condition=>`<button class="c1-btn secondary" data-action="release-condition" data-condition-index="${proposalConditions.indexOf(condition)}">放行条件：${esc(condition)}</button>`).join(''):'';
   const blocked=current.summary?.discussionBlocked;
   const pendingRuling=current.agentRun?.protocol&&current.agentRun.stopReason==='escalated'&&!current.agentRun.ruling;
   const canAdvance=!blocked&&!(stage==='confirmation'&&current.approvals?.baseline?.status==='Confirmed');
   const agentButton=!pendingRuling&&tab!=='discussion'&&['intake','discussion'].includes(stage)?`<button class="c1-btn secondary" data-action="agent-discussion">${current.agentRun?'重新运行多轮 Agent':'运行多轮 Agent 讨论'}</button>`:'';
   const hasPrimary=Boolean(reviewButton||approvalButtons||confirmButton);
-  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?'需处理讨论裁决后继续':'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口需在身份栏填写具名人员'}</span></section>`;
+  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?'需处理讨论裁决后继续':'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口需在身份栏填写具名人员'}</span></section>`;
 }
 function renderTabs() {
   const tabs=[['overview','概览'],['discussion','讨论'],['evaluation','评价'],['approval','审批'],['requirements','需求'],['events','事件']];
@@ -336,6 +339,14 @@ root.addEventListener('click',event=>{
       if(!reviewer){showToast('请先填写技术负责人或操作人姓名','error');return;}
       if(!evidence){showToast('二次核查必须填写复核证据','error');return;}
       executeAction('second-check',{reportId,reviewer,conclusion,evidence});
+    }
+    else if(action==='release-condition'){
+      const condition=(current.approvals?.proposal?.conditions||[])[Number(actionButton.dataset.conditionIndex)];
+      const approver=actorValue('po')||actorValue('operator');
+      if(!condition){showToast('附加条件不存在','error');return;}
+      if(!approver){showToast('请先填写产品负责人或操作人姓名','error');return;}
+      const evidence=window.prompt('请输入该附加条件的放行验证证据（必填）');if(!evidence?.trim())return;
+      executeAction(action,{condition,approver,evidence:evidence.trim()});
     }
     else executeAction(action,{});
     return;
