@@ -698,3 +698,28 @@ test('重大项目 GD 门必须有具名领域评审与预算授权并真正阻�
   assert.ok(allGates(finalMove.state).every(g => g.passed), '重大项目 8 个适用阶段门全部通过');
   assert.equal(allGates(finalMove.state).length, 8);
 });
+
+test('自定义新想法在规则模式下生成与想法对齐的通用需求，不再套用校园样例', () => {
+  const state = createCase({
+    sample: 'custom', title: '极简待办清单', type: 'standard',
+    problem: '学习和工作中容易忘记当天要完成的小任务。', users: '学生和个人用户',
+    value: '可以添加、完成和删除待办，并显示剩余未完成数量。',
+    constraints: 'Node.js 24 内置模块 + 原生 HTML/CSS/JS，零第三方依赖；仅本机使用，无账号、无数据库、无云同步。',
+    owner: '第 11 组事项负责人', deliverable: 'web',
+  });
+  assert.deepEqual(state.requirements.map(item => item.title), ['极简待办清单核心业务处理', '输入校验与错误反馈', '页面操作、结果展示与重置']);
+  assert.match(state.requirements[0].rule, /极简待办清单/);
+  assert.equal(state.modules[0].name, '业务规则核心');
+  assert.match(state.artifacts.goals, /极简待办清单/);
+  const serialized = JSON.stringify({ requirements: state.requirements, modules: state.modules, artifacts: state.artifacts });
+  for (const leaked of ['实验室预约', '校园身份', '预约冲突']) assert.equal(serialized.includes(leaked), false, '自定义想法不应混入内置样例内容：' + leaked);
+  const done = toBaseline(state);
+  assert.equal(done.approvals.baseline.status, 'Confirmed');
+  assert.ok(allGates(done).every(gate => gate.passed));
+  const spec = parseSpec(toDesignSpec(done));
+  assert.equal(spec.design.projectKind, 'web');
+  assert.equal(spec.requirements.length, 3);
+  assert.ok(spec.requirements.some(item => item.title.includes('极简待办清单')));
+  assert.equal(spec.design.modules.length, 3);
+  assert.ok(decompose(spec).tasks.length >= 3);
+});

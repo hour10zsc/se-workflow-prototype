@@ -249,6 +249,63 @@ function genericArtifacts(input) {
   };
 }
 
+// 自定义 Web 想法的规则演示产物：全部内容都从想法卡字段推导，绝不套用校园预约等内置样例。
+function genericWebArtifacts(input) {
+  const title = String(input.title || '自定义产品').trim() || '自定义产品';
+  const problem = String(input.problem || '').trim() || `${title}的业务问题待补充`;
+  const users = String(input.users || '').trim() || '目标用户待确认';
+  const value = String(input.value || '').trim() || `提供${title}的核心业务闭环`;
+  const constraints = String(input.constraints || '').trim() || 'Node.js 24 + 原生前端，零第三方依赖';
+  return {
+    facts: [`现状：${problem}`, `目标用户：${users}；期望价值：${value}`],
+    assumptions: [`首版范围以想法卡为边界：${constraints}`, '规则演示只生成通用需求结构，具体业务细节仍需在后续阶段由人确认'],
+    options: [
+      { name: 'A 完整平台', summary: '覆盖全部扩展场景，投入和范围较大' },
+      { name: 'B 最小可验证闭环', summary: `先交付${title}的核心操作、校验、展示与重置` },
+      { name: '不做', summary: '维持现状，不投入开发' }
+    ],
+    openQuestions: [{ text: `${title}首版的具体字段和边界由谁确认`, owner: String(input.owner || '事项负责人') }],
+    objections: [{ text: '通用规则模板可能遗漏业务细节', reason: '规则演示只搭建可验证闭环，需在真实需求评审中补充' }],
+    conclusion: `选择 B：以“${title}”的核心业务闭环作为候选方向。`,
+    estimate: '约 2–4 人天（规则演示估算）',
+    risks: ['业务规则或输入边界未澄清', '页面状态与核心逻辑不一致', '异常输入缺少明确反馈'],
+    proposalAssumptions: ['首版只做单用户本地基本闭环'],
+    recommendation: `选择 B：先实现${title}可操作、可验证、可清空的最小版本，不扩展账号、云同步或第三方服务。`,
+    hardGates: [{ name: '安全与数据', ok: true }, { name: '技术可行性', ok: true }],
+    dimensions: [
+      { name: '价值', verdict: '通过', note: `围绕${users}的核心诉求：${value}` },
+      { name: '工作量', verdict: '通过', note: '三个小模块，无第三方依赖' },
+      { name: '风险', verdict: '通过', note: '首版约束简单明确，风险可控' },
+      { name: '时机', verdict: '通过', note: '适合作为人工关口的端到端验证案例' }
+    ],
+    decision: { outcome: 'Go', owner: '产品负责人（唯一决策人）', due: '首版设计确认前', conditions: [], objection: '需由人确认具体业务规则' },
+    technicalUncertainty: '关键技术边界由后续设计规格与实现任务确认。',
+    requirements: [
+      { id: 'R01', title: `${title}核心业务处理`, role: users, rule: `实现${title}的核心业务：${value}`, data: '业务输入、处理结果与基础状态', api: 'POST /api/core', acceptance: ['AC-01'], priority: 'Must' },
+      { id: 'R02', title: '输入校验与错误反馈', role: users, rule: '对缺失、空白或格式不合法的输入给出明确中文错误，不产生错误结果。', data: '输入参数、校验结果与错误信息', api: 'POST /api/core', acceptance: ['AC-02'], deps: ['R01'], priority: 'Must' },
+      { id: 'R03', title: '页面操作、结果展示与重置', role: users, rule: `提供与${title}匹配的输入、提交、结果/列表展示和清空复位；提交成功后显示正确结果，异常时显示明确错误。`, data: '页面输入、业务结果、错误提示与初始状态', api: '调用本地业务接口', acceptance: ['AC-03', 'AC-04'], deps: ['R01', 'R02'], priority: 'Must' }
+    ],
+    acceptanceTexts: {
+      'AC-01': `使用有效输入完成${title}的核心业务，并得到正确结果。`,
+      'AC-02': '缺失、空白或格式不合法的输入被拒绝并显示明确中文提示，不产生错误结果。',
+      'AC-03': `用户在页面填写输入并提交后，页面显示${title}的结果；异常输入显示错误提示。`,
+      'AC-04': '点击清空或重置后，页面输入、结果与错误提示恢复初始状态。'
+    },
+    modules: [
+      { id: 'M01', name: '业务规则核心', type: 'library', duty: `实现${title}的核心业务规则与输入校验。`, files: 'src/core.mjs', inputs: '结构化业务输入', outputs: '业务结果或明确错误', deps: [], reqs: ['R01', 'R02'] },
+      { id: 'M02', name: '本地业务接口', type: 'backend', duty: '将核心规则接入本机 HTTP 路由并返回一致的 JSON 响应。', files: 'src/index.mjs', inputs: '页面提交的请求数据', outputs: '业务结果或错误响应', deps: ['M01'], reqs: ['R01', 'R02'] },
+      { id: 'M03', name: '交互页面', type: 'frontend', duty: '实现输入、提交、结果展示、错误提示与清空复位。', files: 'public/index.html、public/app.js、public/style.css', inputs: '用户操作与接口响应', outputs: '可操作、可验证的 Web 页面', deps: ['M02'], reqs: ['R03'] }
+    ],
+    interfaces: '本机 HTTP JSON 接口；页面与接口同源，成功返回结构化结果，非法输入返回错误信息。',
+    dataModel: `围绕${title}的主题数据：业务输入、处理结果与页面临时状态；首版不引入账号、数据库或外部持久化。`,
+    exceptions: '无效 JSON、空值、非法格式或业务规则不满足时返回明确错误；页面显示可理解的中文提示。',
+    goals: `为${users}提供${title}的本地网页工具：${value}`,
+    roles: users,
+    tech: `Node.js 24 ESM + 原生 HTML/CSS/JS，零第三方依赖。${constraints}`,
+    openAssumptions: `范围外：账号体系、云同步、支付、历史持久化与外部网络。测试未实际执行不得视为通过。确认前使用测试夹具。`
+  };
+}
+
 // ---------- 过程产物 ----------
 function buildIssues(a) {
   const owners = ['BIZ', 'ARCH / DEV', 'QA', 'UX'];
@@ -367,7 +424,8 @@ export function createCase(input = {}, options = {}) {
     deliverable: pick('deliverable') || 'web'
   };
   const cfg = PROJECT_TYPES[idea.type] || PROJECT_TYPES.standard;
-  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : sample===DEFAULT_SAMPLE_ID ? personalNotesArtifacts() : sample===CALCULATOR_SAMPLE_ID ? calculatorArtifacts() : campusArtifacts();
+  const knownSample = Object.hasOwn(SAMPLE_IDEAS, sample);
+  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : !knownSample ? genericWebArtifacts(idea) : sample===DEFAULT_SAMPLE_ID ? personalNotesArtifacts() : sample===CALCULATOR_SAMPLE_ID ? calculatorArtifacts() : campusArtifacts();
   const requirements = (a.requirements || []).map((r, i) => ({
     ...r,
     value: r.value || (i === 0 ? idea.value : '支撑核心闭环，减少人工返工'),
