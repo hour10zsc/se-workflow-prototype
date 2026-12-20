@@ -35,7 +35,7 @@ test('执行与观测事件流具备断线补偿、首次订阅、日志隔离�
   assert.match(app, /epoch !== obsLoadEpoch \|\| obsSelectedRunId !== runId/);
 });
 
-test('课堂在线界面不再硬编码假身份，并提供二次核查与重大项目门操作', () => {
+test('课堂在线界面身份栏选填，留空由 AI 角色代签并明确标识；同时提供二次核查、重大项目门和附条件放行操作', () => {
   for (const hardCoded of ['在线审批人', '在线产品负责人', '在线技术负责人', '在线测试负责人', '在线用户代表', '在线操作员']) {
     assert.equal(classroom.includes(hardCoded), false, '不应保留硬编码身份：' + hardCoded);
   }
@@ -53,4 +53,12 @@ test('课堂在线界面不再硬编码假身份，并提供二次核查与重�
   assert.match(classroom, /const discussionAction=action==='agent-discussion'\|\|action==='moderator-continue'/);
   assert.match(classroom, /requestJson\('\/api\/classroom1\/cases\/'\+id\+'\/'\+action,\{method:'POST',body:'\{"background":true\}'/, '主持人续议按钮必须向 moderator-continue 路由提交，而不能复用 agent-discussion 路由');
   assert.match(classroom, /需求基线确认后才能导出正式设计规格/);
+  assert.match(classroom, /const AI_ACTORS=Object\.freeze\(\{operator:'AI 主持人（MOD）',tech:'AI 技术负责人（ARCH）',po:'AI 产品负责人（BIZ）',qa:'AI 质量负责人（QA）',user:'AI 用户代表（模拟）'\}\)/);
+  assert.match(classroom, /const actorOrAi=key=>actorValue\(key\)\|\|AI_ACTORS\[key\]/);
+  assert.match(classroom, /操作身份（选填；留空由 AI 对应角色代签，记录会标明 AI）/);
+  assert.match(classroom, /const approver=actorOrAi\('po'\)/);
+  assert.match(classroom, /approver=actorOrAi\('operator'\)/);
+  for (const oldRequired of ['请先填写操作人姓名', '请先在身份栏填写产品负责人 / 方案审批人姓名', '一键预演也必须先在身份栏填写技术负责人和产品负责人姓名']) {
+    assert.equal(classroom.includes(oldRequired), false, '身份栏不应再强制必填：' + oldRequired);
+  }
 });

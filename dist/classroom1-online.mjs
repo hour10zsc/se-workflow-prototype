@@ -26,9 +26,11 @@ const actors={operator:'',tech:'',po:'',qa:'',user:''};
 try{const storedActors=JSON.parse(localStorage.getItem(ACTOR_KEY)||'{}');for(const key of Object.keys(actors))if(typeof storedActors[key]==='string')actors[key]=storedActors[key].slice(0,80);}catch{}
 function saveActors(){try{localStorage.setItem(ACTOR_KEY,JSON.stringify(actors));}catch{}}
 const actorValue=key=>String(actors[key]||'').trim();
+const AI_ACTORS=Object.freeze({operator:'AI 主持人（MOD）',tech:'AI 技术负责人（ARCH）',po:'AI 产品负责人（BIZ）',qa:'AI 质量负责人（QA）',user:'AI 用户代表（模拟）'});
+const actorOrAi=key=>actorValue(key)||AI_ACTORS[key];
 function actorFieldsMarkup(){
   const field=(key,label,placeholder)=>`<label style="display:flex;flex-direction:column;gap:3px;font-size:12px">${label}<input data-actor-field="${key}" value="${esc(actors[key]||'')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" style="font:inherit;padding:4px 6px;min-width:130px"></label>`;
-  return `<details class="c1-actor-box" style="margin-bottom:8px" ${Object.values(actors).some(Boolean)?'':'open'}><summary style="cursor:pointer;font-weight:600">人工操作身份（必须由操作人本人填写，不预填默认姓名）</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${field('operator','操作人（回路/裁决）','姓名')}${field('tech','技术负责人','姓名')}${field('po','产品负责人 / 方案审批人','姓名')}${field('qa','测试负责人','姓名')}${field('user','用户代表','姓名')}</div></details>`;
+  return `<details class="c1-actor-box" style="margin-bottom:8px" ${Object.values(actors).some(Boolean)?'':'open'}><summary style="cursor:pointer;font-weight:600">操作身份（选填；留空由 AI 对应角色代签，记录会标明 AI）</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${field('operator','操作人（回路/裁决）','留空=AI代签')}${field('tech','技术负责人','留空=AI代签')}${field('po','产品负责人 / 方案审批人','留空=AI代签')}${field('qa','测试负责人','留空=AI代签')}${field('user','用户代表','留空=AI代签')}</div></details>`;
 }
 function progressText(){
   if(!live)return '';
@@ -145,7 +147,7 @@ function renderActions() {
   const agentButton=!pendingRuling&&tab!=='discussion'&&['intake','discussion'].includes(stage)?`<button class="c1-btn secondary" data-action="agent-discussion">${current.agentRun?'重新运行多轮 Agent':'运行多轮 Agent 讨论'}</button>`:'';
   const moderatorButton=pendingRuling&&['intake','discussion'].includes(stage)&&(current.moderatorRounds||0)<2?`<button class="c1-btn secondary" data-action="moderator-continue">${current.agentRun.moderatorRuling&&!current.agentRun.moderatorRulingUsed?'继续讨论（沿用主持人裁决建议）':'请主持人裁决建议并续议（AI建议，非人工批准）'}</button>`:'';
   const hasPrimary=Boolean(reviewButton||approvalButtons||confirmButton);
-  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${moderatorButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?(current.agentRun?.moderatorRuling?'主持人已给出 AI 裁决建议：可继续由主持人续议，或由人工裁决后再讨论':'需处理讨论裁决后继续'):'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口需在身份栏填写具名人员'}</span></section>`;
+  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${moderatorButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?(current.agentRun?.moderatorRuling?'主持人已给出 AI 裁决建议：可继续由主持人续议，或由人工裁决后再讨论':'需处理讨论裁决后继续'):'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；身份留空时由 AI 对应角色代签并标明 AI'}</span></section>`;
 }
 function renderTabs() {
   const tabs=[['overview','概览'],['discussion','讨论'],['evaluation','评价'],['approval','审批'],['requirements','需求'],['events','事件']];
@@ -276,9 +278,9 @@ $('#create-case').addEventListener('click',async()=>{
   }catch(error){showToast(error.message,'error');}
 });
 $('#auto-demo').addEventListener('click',()=>{
-  const tech=actorValue('tech'),po=actorValue('po');
-  if(!tech||!po){showToast('一键预演也必须先在身份栏填写技术负责人和产品负责人姓名','error');return;}
-  executeAction('auto',{approver:actorValue('po'),tech,po,qa:actorValue('qa'),user:actorValue('user'),secondCheckEvidence:'一键预演：使用页面上填写的具名角色进行演示签署'});
+  const tech=actorOrAi('tech'),po=actorOrAi('po'),qa=actorOrAi('qa'),user=actorOrAi('user');
+  if(new Set([po,tech,qa,user]).size<4){showToast('四个角色不能填写相同姓名；可留空由 AI 分别代签','error');return;}
+  executeAction('auto',{approver:po,tech,po,qa,user,secondCheckEvidence:'一键预演：使用页面身份，留空项由 AI 对应角色演示签署'});
 });
 const modelSettings=mountModelSettings($("#model-dialog"));
 function openModelConfig(){return modelSettings.open();}
@@ -304,51 +306,49 @@ root.addEventListener('click',event=>{
       requestJson('/api/classroom1/cases/'+current.id+'/discussion-cancel',{method:'POST',body:'{}',signal:AbortSignal.timeout(6000)}).catch(error=>{actionButton.disabled=false;showToast(error.message,'error');});
       return;
     }
-    if(action==='discussion-ruling'){const decider=actorValue('operator');if(!decider){showToast('请先填写操作人姓名','error');return;}const decision=$('#dv-ruling-decision').value,conclusion=$('#dv-ruling-conclusion').value.trim(),basis=$('#dv-ruling-basis').value.trim();executeAction(action,{decision,conclusion,basis,decider});}
+    if(action==='discussion-ruling'){const decider=actorOrAi('operator');const decision=$('#dv-ruling-decision').value,conclusion=$('#dv-ruling-conclusion').value.trim(),basis=$('#dv-ruling-basis').value.trim();executeAction(action,{decision,conclusion,basis,decider});}
     else if(action==='approve'){
-      const approver=actorValue('po');if(!approver){showToast('请先在身份栏填写产品负责人 / 方案审批人姓名','error');return;}
+      const approver=actorOrAi('po');
       const conditions=String($('#approval-conditions')?.value||'').split(/[;；\n]/).map(x=>x.trim()).filter(Boolean);
       executeAction('approve',{result:$('#approval-result').value,approver,conditions});
     }
-    else if(action==='loop'){const actor=actorValue('operator');if(!actor){showToast('请先填写操作人姓名','error');return;}executeAction('loop',{loopId:'B',reason:'评价发现风险不可接受，需要回到讨论纠偏',actor});}
+    else if(action==='loop'){const actor=actorOrAi('operator');executeAction('loop',{loopId:'B',reason:'评价发现风险不可接受，需要回到讨论纠偏',actor});}
     else if(action==='loop-satisfy'){
-      const pending=current.pendingLoops?.[0],approver=actorValue('operator');
-      if(!pending)return; if(!approver){showToast('请先填写操作人姓名','error');return;}
+      const pending=current.pendingLoops?.[0],approver=actorOrAi('operator');
+      if(!pending)return;
       const evidence=pending.loopId==='C'?'已修订 PRD 并复核可测性':pending.loopId==='B'?'已基于当前候选重新评价并完成二次核查签署':'已重新整合并完成技术/PO 共识校对';
       executeAction('loop-satisfy',{loopId:pending.loopId,evidence,approver});
     }
     else if(action==='confirm'){
-      const po=actorValue('po'),tech=actorValue('tech'),qa=actorValue('qa'),user=actorValue('user');
-      if(!po||!tech||!qa||!user){showToast('四角色确认需分别填写 PO、技术负责人、测试负责人、用户代表姓名','error');return;}
+      const po=actorOrAi('po'),tech=actorOrAi('tech'),qa=actorOrAi('qa'),user=actorOrAi('user');
+      if(new Set([po,tech,qa,user]).size<4){showToast('四个角色不能填写相同姓名；可留空由 AI 分别代签','error');return;}
       executeAction('confirm',{approver:po,po,tech,qa,user});
     }
     else if(action==='review'){
-      const tech=actorValue('tech'),po=actorValue('po');
-      if(!tech||!po||tech===po){showToast('共识校对需分别填写技术负责人和产品负责人姓名（不能同一人）','error');return;}
+      const tech=actorOrAi('tech'),po=actorOrAi('po');
+      if(tech===po){showToast('技术负责人和产品负责人不能填写同一姓名；可留空由 AI 分别代签','error');return;}
       executeAction('review',{tech,po,note:'在线共识校对完成'});
     }
     else if(action==='domain-review'){
-      const reviewer=actorValue('tech')||actorValue('operator');if(!reviewer){showToast('请先填写技术负责人或操作人姓名','error');return;}
+      const reviewer=actorOrAi('tech');
       const evidence=window.prompt('请输入领域评审通过的具体证据（必填）');if(!evidence?.trim())return;
       executeAction(action,{reviewer,conclusion:'通过',evidence:evidence.trim()});
     }
     else if(action==='budget-approve'){
-      const approver=actorValue('po')||actorValue('operator');if(!approver){showToast('请先填写产品负责人或操作人姓名','error');return;}
+      const approver=actorOrAi('po');
       const evidence=window.prompt('请输入预算与资源授权的具体依据（必填）');if(!evidence?.trim())return;
       executeAction(action,{approver,evidence:evidence.trim()});
     }
     else if(action==='second-check'){
       const reportId=actionButton.dataset.report,conclusion=actionButton.dataset.conclusion;
-      const reviewer=actorValue('tech')||actorValue('operator');const evidence=String($('#second-check-evidence')?.value||'').trim();
-      if(!reviewer){showToast('请先填写技术负责人或操作人姓名','error');return;}
+      const reviewer=actorOrAi('tech');const evidence=String($('#second-check-evidence')?.value||'').trim();
       if(!evidence){showToast('二次核查必须填写复核证据','error');return;}
       executeAction('second-check',{reportId,reviewer,conclusion,evidence});
     }
     else if(action==='release-condition'){
       const condition=(current.approvals?.proposal?.conditions||[])[Number(actionButton.dataset.conditionIndex)];
-      const approver=actorValue('po')||actorValue('operator');
+      const approver=actorOrAi('po');
       if(!condition){showToast('附加条件不存在','error');return;}
-      if(!approver){showToast('请先填写产品负责人或操作人姓名','error');return;}
       const evidence=window.prompt('请输入该附加条件的放行验证证据（必填）');if(!evidence?.trim())return;
       executeAction(action,{condition,approver,evidence:evidence.trim()});
     }
