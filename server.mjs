@@ -269,7 +269,7 @@ async function executeRun(runId){
 }
 
 async function handleApi(req, res, pathname, url) {
-  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'2.0.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
+  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'4.0.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
   if (pathname === '/api/model/status' && req.method === 'GET') { json(res, 200, modelStatus()); return true; }
   if (pathname === '/api/model/config' && req.method === 'POST') { json(res, 200, configureModel(await readJson(req))); return true; }
   if (pathname === '/api/model/test' && req.method === 'POST') { const body=await readJson(req);json(res, 200, await testModel({provider:body.provider,model:body.model})); return true; }
