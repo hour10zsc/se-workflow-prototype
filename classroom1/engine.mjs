@@ -6,6 +6,7 @@
 
 import { DEFAULT_SAMPLE_ID, PERSONAL_NOTES_IDEA, personalNotesArtifacts } from '../dist/personal-notes-sample.mjs';
 import { CALCULATOR_SAMPLE_ID, CALCULATOR_IDEA, calculatorArtifacts } from '../dist/calculator-sample.mjs';
+import { NOTEPAD_SAMPLE_ID, NOTEPAD_IDEA, notepadArtifacts } from '../dist/notepad-sample.mjs';
 
 export const PROJECT_TYPES = {
   standard: { label: 'HAMA 完整 7 阶段', stages: ['intake', 'discussion', 'integration', 'evaluation', 'approval', 'requirements', 'confirmation'], gates: ['G0', 'G1', 'GI', 'G2', 'G3', 'G4', 'EX'], maxRounds: 3, review: '四维独立评价 + 人工方案审批', baseline: '完整需求确认', secondCheck: true },
@@ -108,6 +109,7 @@ const id2 = (prefix, n) => prefix + '-' + String(n).padStart(2, '0');
 export const SAMPLE_IDEAS = {
   [DEFAULT_SAMPLE_ID]: PERSONAL_NOTES_IDEA,
   [CALCULATOR_SAMPLE_ID]: CALCULATOR_IDEA,
+  [NOTEPAD_SAMPLE_ID]: NOTEPAD_IDEA,
   campus: {
     id: 'I-01', title: '校园实验室预约', type: 'standard',
     problem: '学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。',
@@ -425,7 +427,7 @@ export function createCase(input = {}, options = {}) {
   };
   const cfg = PROJECT_TYPES[idea.type] || PROJECT_TYPES.standard;
   const knownSample = Object.hasOwn(SAMPLE_IDEAS, sample);
-  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : !knownSample ? genericWebArtifacts(idea) : sample===DEFAULT_SAMPLE_ID ? personalNotesArtifacts() : sample===CALCULATOR_SAMPLE_ID ? calculatorArtifacts() : campusArtifacts();
+  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : !knownSample ? genericWebArtifacts(idea) : sample===DEFAULT_SAMPLE_ID ? personalNotesArtifacts() : sample===CALCULATOR_SAMPLE_ID ? calculatorArtifacts() : sample===NOTEPAD_SAMPLE_ID ? notepadArtifacts() : campusArtifacts();
   const requirements = (a.requirements || []).map((r, i) => ({
     ...r,
     value: r.value || (i === 0 ? idea.value : '支撑核心闭环，减少人工返工'),

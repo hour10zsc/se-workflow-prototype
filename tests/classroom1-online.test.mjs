@@ -60,6 +60,36 @@ test('mini calculator preset creates a separate Web case with arithmetic require
   }finally{store.close();}
 });
 
+test('个人记事本已加入快速填充：独立案例可完成全流程并交接为有效设计规格',async()=>{
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-notepad-sample-')));
+  try{
+    const service=new Classroom1OnlineService(store);
+    const pad=service.create({sample:'simple-notepad'});
+    assert.equal(pad.title,'个人记事本');
+    assert.equal(pad.idea.type,'standard');
+    assert.equal(pad.idea.deliverable,'web');
+    assert.match(pad.idea.problem,/零散想法和待办/);
+    assert.deepEqual(pad.requirements.map(item=>item.title),['新建与查看记事','编辑与删除记事','搜索与本地保存']);
+    assert.deepEqual(pad.modules.map(item=>item.id),['M01','M02','M03']);
+    assert.equal(pad.modules[0].name,'记事模型与本地存储');
+    assert.match(pad.requirements[2].rule,/不区分大小写/);
+    assert.match(pad.requirements[2].rule,/重启后仍可读回/);
+    const result=service.auto(pad.id,{approver:'产品负责人乙',po:'产品负责人乙',tech:'技术负责人甲',qa:'测试负责人丙',user:'用户代表丁'});
+    assert.equal(result.state.approvals.baseline.status,'Confirmed');
+    assert.equal(result.state.summary.gatePassed,7);
+    const spec=service.designSpec(pad.id);
+    assert.match(spec,/个人记事本设计规格/);
+    assert.match(spec,/R03 搜索与本地保存/);
+    assert.doesNotMatch(spec,/实验室预约|校园身份|个人笔记记录系统/);
+    const {parseSpec,decompose}=await import('../dist/engine.mjs');
+    const parsed=parseSpec(spec);
+    assert.equal(parsed.quality.score,100);
+    assert.equal(parsed.requirements.length,3);
+    assert.equal(parsed.design.modules.length,3);
+    assert.ok(decompose(parsed).tasks.length>=3);
+  }finally{store.close();}
+});
+
 test('online classroom1 creates persistent cases and summaries', () => {
   const dir=mkdtempSync(path.join(tmpdir(),'c1-online-test-'));
   const store=new OrchestratorStore(dir);

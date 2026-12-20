@@ -2,6 +2,7 @@ import { mountModelSettings } from './model-settings.mjs';
 import { getDiscussionView, renderDiscussionView, discussionRunMinutes } from './discussion-view.mjs';
 import { DEFAULT_SAMPLE_ID, PERSONAL_NOTES_IDEA } from './personal-notes-sample.mjs';
 import { CALCULATOR_SAMPLE_ID, CALCULATOR_IDEA } from './calculator-sample.mjs';
+import { NOTEPAD_SAMPLE_ID, NOTEPAD_IDEA } from './notepad-sample.mjs';
 // Mount the requirements workspace into an isolated component in the unified shell.
 export function mountClassroom1(root, {onHandoff=async()=>{},onState=()=>{},initialTab,openConfig=false}={}) {
 const $ = selector => root.querySelector(selector);
@@ -243,6 +244,7 @@ async function executeAction(action,payload={}) {
 const IDEA_PRESETS={
   [DEFAULT_SAMPLE_ID]:PERSONAL_NOTES_IDEA,
   [CALCULATOR_SAMPLE_ID]:CALCULATOR_IDEA,
+  [NOTEPAD_SAMPLE_ID]:NOTEPAD_IDEA,
   campus:{title:'校园实验室预约',type:'standard',problem:'学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。',users:'学生、实验室管理员',value:'减少预约冲突与排队，管理员可审批并统计使用情况。',constraints:'复用校园身份；首版不接支付与门禁硬件；Node.js 24 + SQLite + 原生前端。',deliverable:'web'},
   cli:{title:'CSV 去重命令行工具',type:'fast',problem:'同学手动合并实验数据 CSV 时重复行难以发现，也没有可复现的提交流程。',users:'课程助教、需要清洗数据的学生',value:'一条命令输出去重结果与统计，便于复现与审查。',constraints:'本地 CLI，无服务端；只处理 UTF-8 CSV；给出明确退出码。',deliverable:'cli'},
   custom:{title:'',type:'standard',problem:'',users:'',value:'',constraints:'',deliverable:'web'}
