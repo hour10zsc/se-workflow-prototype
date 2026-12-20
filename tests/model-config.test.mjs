@@ -89,11 +89,23 @@ test('multi-provider configuration persists roles and routes credentials only to
     restarted.initializeModelConfig(dir);
     assert.equal(restarted.modelStatus().persisted,true);
     assert.equal(restarted.modelStatus().roles.QA.model,'review-b');
-    assert.equal(restarted.modelStatus().roles.QA.configured,false);
+    assert.equal(restarted.modelStatus().roles.QA.configured,true,'重启后应从本机独立密钥文件恢复已保存的 API Key');
+    assert.equal(restarted.modelStatus().roles.DEV.configured,true);
+    assert.equal(restarted.modelStatus().keyHint.includes('fixture-key'),false,'状态只能暴露脱敏指纹');
+    assert.ok(!readFileSync(path.join(dir,'model-config.json'),'utf8').includes('fixture-key-'),'普通配置文件不得包含密钥');
+    const secretFile=JSON.parse(readFileSync(path.join(dir,'model-secrets.json'),'utf8'));
+    assert.equal(secretFile.keys['fixture-a'],'fixture-key-a');
+    assert.equal(secretFile.keys['fixture-b'],'fixture-key-b');
+    assert.equal((await restarted.chatJson([{role:'user',content:'fixture'}],100,restarted.getRoleModelOptions('QA'))).data.ok,true);
+    assert.equal(calls.at(-1).auth,'Bearer fixture-key-b');
     configureModel({profiles:[{provider:'fixture-b',baseUrl:'https://new.fixture.invalid/v1'}]});
     assert.equal(modelStatus().roles.QA.configured,false);
     assert.throws(()=>assertRoleModels(['QA']),/QA/);
+    assert.equal(JSON.parse(readFileSync(path.join(dir,'model-secrets.json'),'utf8')).keys['fixture-b'],undefined,'更改接口地址后应清除旧端点的密钥');
+    const afterEndpointChange=await import('../server/model.mjs?restarted-after-change='+Date.now());
+    afterEndpointChange.initializeModelConfig(dir);
+    assert.equal(afterEndpointChange.modelStatus().roles.QA.configured,false);
     await assert.rejects(chatJson([{role:'user',content:'fixture'}],100,getRoleModelOptions('QA')),/未完整配置/);
-    assert.equal(calls.length,2);
+    assert.equal(calls.length,3);
   }finally{globalThis.fetch=fetchBefore;}
 });

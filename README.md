@@ -6,7 +6,7 @@
 
 ## 课堂作业 1（上游）
 - 在线原型：启动本机服务后访问 `http://127.0.0.1:4173/classroom1-online.html`，案例、阶段门、审批、基线和事件持久化到 SQLite。
-- 多轮 Agent：在页面右上角“多Agent配置”中设置 Base URL、默认模型、API Key，并可为每个角色单独启用或指定模型；专家 Agent 每轮复审未决议题，Moderator 判断继续、收敛或升级人工。讨论自动迭代最多 5 轮（协议常量），轮次达到上限仍未收敛时升级人工裁决。API Key 仅保存在本机服务进程内，不写入案例和导出文件。
+- 多轮 Agent：在页面右上角“多Agent配置”中设置 Base URL、默认模型、API Key，并可为每个角色单独启用或指定模型；专家 Agent 每轮复审未决议题，Moderator 判断继续、收敛或升级人工。讨论自动迭代最多 5 轮（协议常量），轮次达到上限仍未收敛时升级人工裁决；升级后可由主持人给出非绑定的 AI 裁决建议并自动续议（最多 2 次，不替代人工审批）。界面填写的 API Key 保存在本机数据目录的独立密钥文件 `model-secrets.json`，重启后自动恢复；不会写入案例、运行证据或导出文件。
 - 自定义想法：新建案例选择“自定义想法”，所有字段可自由填写；规则模式与 Agent 模式都使用同一份 Idea Brief。
 - 交付文档：机制全文 `docs/课堂作业1-机制设计说明.md`；实跑验收 `docs/课堂作业1-想法到需求-验收.md`；讲解顺序 `docs/课堂作业1-课堂演示脚本.md`；答辩逐句稿 `docs/课堂作业1-答辩稿.md`。
 - 可复现验证：`npm run verify:classroom1`，产物写入 `.orchestrator/classroom1-demo/`；`npm test` 当前 134 项（含执行器生命周期、通用自动研发、课堂引擎、前端契约与主持人裁决建议续议回归）。作业 1 新建案例的“快速填充”内置“个人记事本 · 轻量案例”（`simple-notepad`，三条需求、三个模块），另有个人笔记、迷你计算器、校园实验室预约、CSV 去重工具与自定义想法。
@@ -64,9 +64,9 @@
 - 保留依赖图、任务清单、Agent 分工、工时/并发排程、阶段门、变更历史、冻结模拟快照、证据与 JSON 导出。
 
 ## 配置模型
-复制 .env.example 为 .env，填写 DEEPSEEK_API_KEY 或 MODEL_API_KEY；也可在界面的“模型 API”中配置。
+复制 .env.example 为 .env，填写 DEEPSEEK_API_KEY 或 MODEL_API_KEY；也可在界面的“模型 API”中配置，保存后重启服务仍会自动恢复。
 MODEL_BASE_URL 是 OpenAI 兼容基础地址，例如 https://api.deepseek.com 或 https://api.openai.com/v1。
-运行时输入密钥仅保存在服务内存，浏览器仅保存非密钥连接偏好；不要提交 .env。
+界面输入的 API Key 仅保存在本机 `.orchestrator/model-secrets.json`（该目录被 `.gitignore` 忽略，文件权限尽量收紧；不是加密保险库，请保护好本机账户）。普通配置文件 `model-config.json`、案例、证据、日志与导出 ZIP 不包含密钥；浏览器仅保存非密钥连接偏好。不要提交 `.env` 或 `.orchestrator`。
 只有配置密钥并实际生成后，计划才标记 generation.mode=model。规则演示标记 rule。
 
 ## 输入设计规格

@@ -1,6 +1,6 @@
 import { parseSpec, planFromCandidate, schedule } from '../dist/engine.mjs';
 import { MODEL_CATALOG, catalogEntry } from '../dist/model-catalog.mjs';
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, mkdirSync, chmodSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 export const sanitizeApiKey = value => String(value || '').replace(/[\s\u200B-\u200D\uFEFF]/g, '');
@@ -23,7 +23,7 @@ const makeProfile=(provider)=>{
   return {provider,baseUrl:baseUrl?normalizeBaseUrl(baseUrl):'',model:(isDefault?process.env.MODEL_NAME:'')||entry.models[0]||'',apiKey:key,source:key?'environment':'unconfigured'};
 };
 let profiles = new Map([...new Set([...Object.keys(MODEL_CATALOG),environmentProvider])].map(id=>[id,makeProfile(id)]));
-let configFile='',savedAt='',persistenceError='';
+let configFile='',secretsFile='',savedAt='',persistenceError='';
 const runtimeModel = {
   provider: environmentProvider,
   agentConfig: {
@@ -103,16 +103,40 @@ function persistSettings(nextProfiles,provider,agentConfig,at){
   writeFileSync(temp,JSON.stringify(storedSettings(nextProfiles,provider,agentConfig,at),null,2),{encoding:'utf8',flag:'wx'});
   renameSync(temp,configFile);
 }
+// 界面填写的 API Key 只保存在本机数据目录下的独立密钥文件（.orchestrator 已被 gitignore，
+// 不进入案例、运行证据、导出或 ZIP）。它不会写入 model-config.json，也不会出现在日志与状态中。
+function persistSecrets(nextProfiles,at){
+  if(!configFile||!secretsFile)return;
+  const keys={};
+  for(const [id,profile] of nextProfiles){
+    if(profile.apiKey&&profile.source==='runtime')keys[id]=profile.apiKey;
+  }
+  const temp=`${secretsFile}.${randomUUID()}.tmp`;
+  mkdirSync(path.dirname(secretsFile),{recursive:true});
+  writeFileSync(temp,JSON.stringify({version:1,savedAt:at,keys},null,2),{encoding:'utf8',flag:'wx',mode:0o600});
+  renameSync(temp,secretsFile);
+  try{chmodSync(secretsFile,0o600);}catch{/* Windows 使用目录 ACL；POSIX 上已尽量收紧为仅本人可读写。 */}
+}
 export function initializeModelConfig(dataDir){
   configFile=path.join(dataDir,'model-config.json');
+  secretsFile=path.join(dataDir,'model-secrets.json');
+  let storedSecrets={};
+  try{
+    const parsedSecrets=JSON.parse(readFileSync(secretsFile,'utf8'));
+    if(parsedSecrets?.version===1&&parsedSecrets.keys&&typeof parsedSecrets.keys==='object')storedSecrets=parsedSecrets.keys;
+    else persistenceError='本地模型密钥文件格式无效，请重新填写 API Key。';
+  }catch(error){if(error.code!=='ENOENT')persistenceError='本地模型密钥文件读取失败，请重新填写 API Key。';}
   try{
     const stored=JSON.parse(readFileSync(configFile,'utf8'));
     if(stored.version!==1||!Array.isArray(stored.profiles))throw new Error('invalid settings');
     const next=new Map(profiles);
-    for(const item of stored.profiles){const id=providerId(item.provider);next.set(id,updateProfile(next.get(id)||makeProfile(id),{baseUrl:item.baseUrl,model:item.model}));}
+    for(const item of stored.profiles){
+      const id=providerId(item.provider),restoredKey=typeof storedSecrets[id]==='string'?sanitizeApiKey(storedSecrets[id]):'';
+      next.set(id,updateProfile(next.get(id)||makeProfile(id),{baseUrl:item.baseUrl,model:item.model,...(restoredKey?{apiKey:restoredKey}:{})}));
+    }
     const provider=providerId(stored.defaultProvider);if(!next.has(provider))throw new Error('invalid default provider');
     const agents=normalizeAgentConfig(stored.agentConfig||{});
-    profiles=next;runtimeModel.provider=provider;runtimeModel.agentConfig=agents;savedAt=String(stored.savedAt||'');persistenceError='';
+    profiles=next;runtimeModel.provider=provider;runtimeModel.agentConfig=agents;savedAt=String(stored.savedAt||'');
   }catch(error){if(error.code!=='ENOENT')persistenceError='本地模型配置读取失败，当前使用环境变量和默认设置。';}
 }
 
@@ -129,6 +153,7 @@ export function configureModel(input={}) {
   for(const item of Object.values(agentConfig.agents))if(item.provider&&!nextProfiles.has(item.provider))throw new Error(`不存在的 Agent 服务商：${item.provider}`);
   const at=new Date().toISOString();
   persistSettings(nextProfiles,provider,agentConfig,at);
+  persistSecrets(nextProfiles,at);
   profiles=nextProfiles;runtimeModel.provider=provider;runtimeModel.agentConfig=agentConfig;
   if(configFile)savedAt=at;persistenceError='';
   return modelStatus();
