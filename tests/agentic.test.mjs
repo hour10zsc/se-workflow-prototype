@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { validateCodingOutput, validateReviewOutput, executeAgenticNode } from '../server/agentic.mjs';
+import { validateCodingOutput, validateReviewOutput, executeAgenticNode, classifyReviewFindings } from '../server/agentic.mjs';
 import { runGeneratedTests } from '../server/runner.mjs';
 import { executionNodesFor } from '../server/workflows.mjs';
 
@@ -138,4 +138,29 @@ test('增量任务开发容忍模型把任务测试放进 files 或夹带运行�
  assert.deepEqual(manifest.taskTestPaths,[testPath]);
  assert.equal(await readFile(path.join(dir,manifest.version,testPath),'utf8'),storeTest);
  assert.equal((await readFile(path.join(dir,manifest.version,'tests/developer.test.mjs'),'utf8')).includes('./task-'+task.id+'.test.mjs'),true);
+});
+
+test('独立审查中针对平台托管启动器或冻结测试的 blocking 降级为 warning，不阻断 DEV 可修复的源码问题',()=>{
+ const findings=[
+  {severity:'blocking',location:'server.mjs（actualLauncher）请求体读取逻辑',message:'128KiB 与设计 1MB 冲突'},
+  {severity:'blocking',location:'server.mjs（actualLauncher）启动日志',message:'未输出 listening 日志'},
+  {severity:'blocking',location:'tests/task-T1.test.mjs / tests/task-T3.test.mjs 写盘失败',message:'冻结测试用了 chmod'},
+  {severity:'blocking',location:'START-HERE.md',message:'平台说明模板问题'},
+  {severity:'blocking',location:'public/app.js saveAsNewNote',message:'另存后未清除脏标记'},
+  {severity:'blocking',location:'README.md 启动命令',message:'启动命令与实际启动器不一致'},
+  {severity:'warning',location:'server.mjs（actualLauncher）',message:'已有的平台提示'},
+ ];
+ const out=classifyReviewFindings(findings);
+ for(const index of [0,1,2,3]){
+  assert.equal(out[index].severity,'warning','平台托管/冻结文件不应阻断修复循环：'+findings[index].location);
+  assert.equal(out[index].originalSeverity,'blocking');
+  assert.equal(out[index].platformBoundary,true);
+  assert.match(out[index].message,/平台托管\/冻结文件/);
+ }
+ assert.equal(out[4].severity,'blocking','可编辑前端问题仍必须阻断');
+ assert.equal(out[4].platformBoundary,undefined);
+ assert.equal(out[5].severity,'blocking','README 是 DEV 可修改文件，启动错误仍应阻断');
+ assert.equal(out[6].severity,'warning','原 warning 保持原样');
+ assert.equal(out[6].message,'已有的平台提示');
+ assert.equal(classifyReviewFindings([{severity:'blocking',location:'src/server.mjs',message:'业务入口问题'}])[0].severity,'blocking','src/server.mjs 是业务模块，不能被当成平台启动器放行');
 });
