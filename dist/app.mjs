@@ -1,5 +1,8 @@
+import { mountModelSettings } from './model-settings.mjs';
 import { DEFAULT_CONFIG, SAMPLES, parseSpec, decompose, schedule } from './engine.mjs';
+import { DEFAULT_SAMPLE_ID } from './personal-notes-sample.mjs';
 import { readSpecFile } from './importer.mjs';
+import { buildWorkflowMap, mountWorkflowMap } from './workflow-map.mjs';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, x => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[x]));
@@ -34,7 +37,116 @@ let selectedTaskId = '', selectedRequirementId = '', selectedAgentId = '';
 let obsRuns = [], obsMetrics = null, obsReplay = null, obsSelectedRunId = '', obsCategory = '';
 let obsReplayIndex = 0, obsPlayTimer = null, obsRefreshTimer = null, obsEventSource = null, obsError = '';
 let obsAttempts = [], obsApprovals = [], obsArtifacts = [], obsDeployments = [], obsLiveLogs = {}, obsCompareData = null, obsCompareRunId = '', obsDagRun = null;
-let draftTitle = SAMPLES.campus.title, baseline = '', restored = false;
+let draftTitle = SAMPLES[DEFAULT_SAMPLE_ID].title, baseline = '', restored = false;
+let workspaceSection='requirements', requirementsMount=null, requirementsApi=null, handoffSource=null;
+const SECTION_KEY='se-workflow-active-section';
+const initialWorkspaceParams=new URLSearchParams(location.search);
+const workspaceLabels={workflow:['全流程图'],requirements:['想法与需求'],planning:['设计与编排'],execute:['执行与测试'],observability:['观测与复盘']};
+
+function syncWorkspaceHeader(){
+  const labels=workspaceLabels[workspaceSection]||workspaceLabels.planning;
+  $('#workspace-heading').textContent=labels[0];
+  $('#workflow-workspace').hidden=workspaceSection!=='workflow';
+  $('#requirements-workspace').hidden=workspaceSection!=='requirements';
+  $('#planning-workspace').hidden=!['planning','observability'].includes(workspaceSection);
+  $('#execution-workspace').hidden=workspaceSection!=='execute';
+  $('#planning-workspace').dataset.section=workspaceSection;
+  $('#planning-workspace').setAttribute('aria-label',workspaceSection==='observability'?'观测与复盘':'设计与编排');
+  $('#export-button').hidden=workspaceSection!=='planning';
+  $('#reset-button').hidden=workspaceSection!=='planning';
+  
+  document.querySelectorAll('[data-workspace-section]').forEach(button=>{
+    const active=button.dataset.workspaceSection===workspaceSection;
+    button.classList.toggle(button.classList.contains('pipeline-step')?'current':'active',active);
+    if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.sidebar [data-nav]').forEach(button=>{
+    const active=workspaceSection==='observability'?button.dataset.nav==='observability':workspaceSection==='planning'&&(button.dataset.nav===view||(button.dataset.nav==='gates'&&['gates','graph','agents'].includes(view)));
+    button.classList.toggle('active',active);
+    if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  });
+}
+
+async function ensureRequirements(){
+  if(requirementsApi)return requirementsApi;
+  if(requirementsMount)return requirementsMount;
+  const host=$('#requirements-host');
+  requirementsMount=(async()=>{
+    const [response,module]=await Promise.all([fetch('/classroom1-online.html',{cache:'no-store'}),import('./classroom1-online.mjs')]);
+    if(!response.ok)throw new Error('需求工作台无法加载');
+    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+    const root=host.shadowRoot||host.attachShadow({mode:'open'});
+    root.replaceChildren();
+    for(const href of ['/classroom1-online.css','/polish.css','/requirements-workspace.css']){
+      const link=document.createElement('link');link.rel='stylesheet';link.href=href;root.append(link);
+    }
+    const shell=document.createElement('div');shell.className='integrated-requirements';
+    for(const selector of ['.c1-sidebar','.c1-shell','#new-case-dialog','#model-dialog','#toast']){
+      const element=doc.querySelector(selector);
+      if(!element)throw new Error('需求界面缺少必要模块');
+      shell.append(document.importNode(element,true));
+    }
+    shell.querySelector('.c1-brand')?.remove();shell.querySelector('.c1-side-bottom')?.remove();
+    const toolbar=document.createElement('div');toolbar.className='integrated-toolbar';
+    toolbar.append(shell.querySelector('.c1-sidebar'),shell.querySelector('.c1-topbar'));
+    shell.prepend(toolbar);
+    root.append(shell);
+    requirementsApi=module.mountClassroom1(root,{onHandoff:handoffRequirements,initialTab:initialWorkspaceParams.get('tab'),openConfig:initialWorkspaceParams.get('config')==='1'});
+    await requirementsApi.ready;
+    return requirementsApi;
+  })().catch(error=>{
+    const target=host.shadowRoot||host;
+    target.replaceChildren();const p=document.createElement('p');p.className='workspace-loading';p.textContent=`需求工作台加载失败：${error.message}。请刷新页面重试。`;target.append(p);requirementsMount=null;requirementsApi=null;throw error;
+  });
+  return requirementsMount;
+}
+
+function openWorkspace(section,requestedView){
+  if(section==='observability'&&workspaceSection==='execute'&&realRun)obsSelectedRunId=realRun.id;
+  workspaceSection=section;
+  try{localStorage.setItem(SECTION_KEY,section);const url=new URL(location.href);url.searchParams.set('section',section);url.searchParams.delete('config');history.replaceState(null,'',url);}catch{}
+  if(section==='workflow'){
+    obsEventSource?.close();stopObsReplay();closeTask();syncWorkspaceHeader();refreshWorkflowMap();
+  }else if(section==='requirements'){
+    obsEventSource?.close();stopObsReplay();closeTask();
+    syncWorkspaceHeader();ensureRequirements().catch(()=>{});
+  }else if(section==='execute'){
+    obsEventSource?.close();stopObsReplay();closeTask();
+    syncWorkspaceHeader();enterExecutionPage();
+  }else{
+    if(section==='observability')view='observability';
+    else if(requestedView)view=requestedView;
+    else if(view==='observability')view='gates';
+    if(view!=='observability'){obsEventSource?.close();stopObsReplay();}
+    syncWorkspaceHeader();renderResult();
+    if(view==='observability')loadObservability();
+    save();
+  }
+  window.scrollTo({top:0,behavior:'instant'});
+}
+
+function showHandoffSource(){
+  const el=$('#handoff-source');
+  el.hidden=!handoffSource;
+  if(handoffSource)el.textContent=`来自需求案例：${handoffSource.title} · 基线 ${handoffSource.baseline||'已确认'}${$('#spec-editor').value!==handoffSource.original?' · 规格已编辑':''}`;
+}
+
+async function handoffRequirements({caseId,title,baseline:caseBaseline}){
+  const id=encodeURIComponent(caseId);
+  const state=await requestJson(`/api/classroom1/cases/${id}`);
+  if(state.approvals?.baseline?.status!=='Confirmed')throw new Error('需求基线尚未确认，不能进入编排');
+  const response=await fetch(`/api/classroom1/cases/${id}/design-spec`,{cache:'no-store'});
+  if(!response.ok)throw new Error('无法读取需求设计规格');
+  const text=await response.text();
+  if(!text.trim())throw new Error('已确认的设计规格为空');
+  if(fingerprint()!==baseline&&$('#spec-editor').value!==text&&!window.confirm('当前编排编辑器有尚未生成的修改。是否替换为已确认的需求规格？'))return;
+  handoffSource={caseId,title:state.title||title,baseline:state.baseline||caseBaseline,original:text,importedAt:new Date().toISOString()};
+  $('#spec-editor').value=text;$('#sample-select').value='custom';draftTitle=state.title||title;
+  // A new source requires a fresh plan and design confirmation. Do not auto-call a paid model.
+  baseline='';mode='design';view='gates';
+  selectedTaskId='';selectedRequirementId='';selectedAgentId='';
+  openWorkspace('planning','gates');updateDirty();notify('需求规格已导入，请生成任务与编排并完成 G2 确认');
+}
 const kindColors = { design:['#f0ecf7','#a08eb6'], backend:['#edf5ef','#7ba28b'], frontend:['#edf2f9','#8b9fba'], qa:['#faf3e5','#b6a06b'], review:['#faf3e5','#b6a06b'], release:['#eff5e8','#91a576'], feature:['#edf5ef','#7ba28b'] };
 const getConfig = () => Object.fromEntries(Object.keys(DEFAULT_CONFIG).map(key => [key, key === 'concurrency' ? Number($('#'+key).value) : $('#'+key).value]));
 const fingerprint = () => JSON.stringify([$('#spec-editor').value, getConfig(), $('#pm-mode').value]);
@@ -49,11 +161,13 @@ function gateState(source = currentPlan(), run = execution) {
   const quality = source.spec.quality?.score ?? 0;
   const evidenceReady = source.tasks.filter(task => (task.evidence || []).length > 0).length;
   const acceptedEvidence = source.tasks.filter(task => task.evidenceStatus === 'verified').length;
+  const live=source===plan&&!run&&realRunMatchesPlan()?realRun:null;
+  const verified=live?.tasks?.filter(task=>task.status==='verified').length||0;
   return [
     { id:'G1', name:'规格门', status: quality >= 80 ? 'passed' : 'blocked', detail:`设计结构检查 ${quality}% · ${source.spec.requirements.length} 项需求` },
     { id:'G2', name:'设计确认', status: source.designApproved ? 'passed' : quality >= 80 ? 'pending' : 'blocked', detail:source.designApproved ? `已由人类确认 · ${new Date(source.designApprovedAt).toLocaleString()}` : '需要人类负责人确认设计范围与任务计划' },
-    { id:'G3', name:'执行冻结', status: run ? 'passed' : 'pending', detail: run ? `${run.id} 使用设计修订 D${run.designRevision}` : '发布执行时生成只读快照' },
-    { id:'G4', name:'验收证据', status: run?.status === 'completed' ? (acceptedEvidence === source.tasks.length ? 'passed' : 'conditional') : 'pending', detail:`已验证证据 ${acceptedEvidence}/${source.tasks.length} · 已提交证据 ${evidenceReady}/${source.tasks.length}` },
+    { id:'G3', name:'执行冻结', status: live||run ? 'passed' : 'pending', detail: live ? `真实运行已冻结设计 D${source.designRevision}` : run ? `模拟快照 ${run.id} · D${run.designRevision}` : '启动执行时冻结当前确认设计' },
+    { id:'G4', name:'验收证据', status: live ? (live.status==='succeeded'?(verified===source.tasks.length&&acceptedEvidence===source.tasks.length?'passed':'conditional'):live.status==='failed'?'blocked':'pending') : run?.status === 'completed' ? (acceptedEvidence === source.tasks.length ? 'passed' : 'conditional') : 'pending', detail:live ? `真实任务验证 ${verified}/${source.tasks.length} · 人工验收 ${acceptedEvidence}/${source.tasks.length}` : `已验证证据 ${acceptedEvidence}/${source.tasks.length} · 已提交证据 ${evidenceReady}/${source.tasks.length}` },
   ];
 }
 function pushDesignHistory(source, entry) {
@@ -72,8 +186,6 @@ function ensurePlanV3(source) {
   }
   return source;
 }
-function modelPrefs() { try { return JSON.parse(localStorage.getItem('se-workflow-model-prefs-v1') || '{}'); } catch { return {}; } }
-function saveModelPrefs(value) { localStorage.setItem('se-workflow-model-prefs-v1', JSON.stringify(value)); }
 function downstreamTaskIds(taskId, tasks) {
   const children = new Map();
   for (const task of tasks) for (const dep of task.deps) children.set(dep, [...(children.get(dep) || []), task.id]);
@@ -97,13 +209,14 @@ function resetTaskStates(run) {
 function notify(message) { clearTimeout(toastTimer); $('#toast').textContent = message; $('#toast').hidden = false; toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 3500); }
 function updateDirty() {
   $('#char-count').textContent = `${$('#spec-editor').value.length} 字`;
-  $('#dirty-badge').hidden = fingerprint() === baseline;
+  if(mode==='design'&&plan)$('#plan-status').textContent=fingerprint()!==baseline?'输入已修改 · 待重新生成':plan.designApproved?'设计已确认 · 可进入执行':'设计已就绪 · 待确认';
+  showHandoffSource();
   if (mode === 'design' && plan) renderContextBar();
   save();
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ schemaVersion:4, pmMode:$('#pm-mode').value, plan, planning, execution, mode, view, selectedTaskId, selectedRequirementId, selectedAgentId, draft:$('#spec-editor').value, config:getConfig(), sample:$('#sample-select').value, draftTitle, baseline }));
+    localStorage.setItem(STORE, JSON.stringify({ schemaVersion:4, pmMode:$('#pm-mode').value, plan, planning, execution, mode, view, selectedTaskId, selectedRequirementId, selectedAgentId, draft:$('#spec-editor').value, config:getConfig(), sample:$('#sample-select').value, draftTitle, baseline, handoffSource }));
     $('#save-label').textContent = mode === 'design' ? '设计已保存到本机浏览器' : '执行快照已保存到本机浏览器';
   } catch { $('#save-label').textContent = '浏览器存储不可用，请导出计划保存'; }
 }
@@ -124,13 +237,14 @@ async function generate() {
       if(location.protocol==='file:'||location.hostname.endsWith('.chatgpt.site'))throw new Error('真实 PM 需要本机服务：请运行 npm start 后打开本机网址；当前页面可使用规则演示。');
       const model=await refreshModelStatus();
       if(!model)throw new Error('无法连接本机服务。请确认已运行 npm start，然后刷新页面。');
-      if(!model.configured)throw new Error('尚未配置 DeepSeek API Key。请点击左侧“模型配置”，填写 API Key 并测试成功后再生成任务。');
+      if(!model.configured)throw new Error('尚未配置默认模型。请点击右上角“多 Agent 配置”，填写服务地址、模型和 API Key。');
       const response=await requestJson('/api/plans/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({specText:text,config})});
       nextPlan=response.plan;nextSchedule=response.planning;
     }else{
       nextPlan=decompose(parseSpec(text,draftTitle),config);nextSchedule=schedule(nextPlan.tasks,nextPlan.config.concurrency);
     }
     closeTask();stopSimulation(true);ensurePlanV3(nextPlan);
+    if(handoffSource)nextPlan.requirementsSource={caseId:handoffSource.caseId,title:handoffSource.title,baseline:handoffSource.baseline,importedAt:handoffSource.importedAt,modified:text!==handoffSource.original};
     nextPlan.designApproved=false;nextPlan.designApprovedAt=null;
     nextPlan.designHistory=[{revision:1,at:new Date().toISOString(),type:'generate',title:'生成初始计划',detail:nextPlan.tasks.length+' 项任务 · '+nextSchedule.makespan+' 工时',taskCount:nextPlan.tasks.length,makespan:nextSchedule.makespan}];
     plan=nextPlan;planning=nextSchedule;baseline=submitted;zoom=1;mode='design';view='gates';
@@ -153,7 +267,7 @@ function metric(label, value, unit, name) { return `<div class="metric"><div cla
 function renderContextBar() {
   if (mode === 'execution') {
     if (!execution) {
-      $('#context-bar').innerHTML = `<div class="context-item execution-context"><span>执行态</span><strong>暂无执行快照</strong><small>返回设计态并点击“发布执行”</small></div>`;
+      $('#context-bar').innerHTML = `<div class="context-item execution-context"><span>执行态</span><strong>暂无执行快照</strong><small>点击“创建模拟快照”</small></div>`;
       return;
     }
     const finished = execution.plan.tasks.filter(task => runtimeState(task.id) === 'done').length;
@@ -166,7 +280,7 @@ function renderContextBar() {
   const gates = gateState(plan,null);
   const impact = plan.lastImpact ? `<div class="context-item impact-context"><span>最近变更影响</span><strong>${plan.lastImpact.downstreamCount} 个下游任务</strong><small>计划时长 ${plan.lastImpact.makespanDelta>=0?'+':''}${plan.lastImpact.makespanDelta}h${plan.lastImpact.criticalChanged?' · 关键路径变化':''}</small></div>` : '';
   const selection = selectedTaskId ? `<div class="context-item selection-context"><span>当前选中</span><strong>${esc(selectedTaskId)}</strong><small>${esc(plan.tasks.find(task=>task.id===selectedTaskId)?.title||'')}</small></div>` : '';
-  $('#context-bar').innerHTML = `<div class="context-item spec-context"><span>设计结构检查</span><strong>${quality.score}%</strong><small>${quality.missing.length ? `待补充：${quality.missing.join('、')}` : '结构化要点完整'}</small></div>${channels.map(([name,value]) => `<div class="context-chip ${value ? 'filled' : ''}">${name}<b>${value}</b></div>`).join('')}<div class="context-item gate-context"><span>阶段门</span><strong>G1 ${gateLabel(gates[0].status)}</strong><small>G2 ${gateLabel(gates[1].status)} · G3 ${gateLabel(gates[2].status)}</small></div><div class="context-item agent-context"><span>Agent 模型</span><strong>${plan.agents.length}</strong><small>显式负责人 · 输入输出 · 证据链</small></div>${impact}${selection}`;
+  $('#context-bar').innerHTML = `<div class="context-item spec-context"><span>设计结构检查</span><strong>${quality.score}%</strong><small>${quality.missing.length ? `待补充：${quality.missing.join('、')}` : '结构化要点完整'}</small></div><div class="context-channels">${channels.map(([name,value]) => `<div class="context-chip ${value ? 'filled' : ''}">${name}<b>${value}</b></div>`).join('')}</div><div class="context-item gate-context"><span>阶段门</span><strong>G1 ${gateLabel(gates[0].status)}</strong><small>G2 ${gateLabel(gates[1].status)} · G3 ${gateLabel(gates[2].status)}</small></div><div class="context-item agent-context"><span>Agent 模型</span><strong>${plan.agents.length}</strong><small>显式负责人 · 输入输出 · 证据链</small></div>${impact}${selection}`;
 }
 function renderResult() {
   const sourcePlan = currentPlan();
@@ -174,16 +288,16 @@ function renderResult() {
   document.querySelectorAll('[data-mode]').forEach(button => button.classList.toggle('selected', button.dataset.mode === mode));
   if (mode === 'design') {
     const dirty = fingerprint() !== baseline;
-    $('#plan-status').textContent = dirty ? '设计输入已变更 · 待重新生成' : plan.designApproved ? '设计已确认 · 未发布执行' : '设计已就绪 · 待确认';
-    $('#dirty-badge').hidden = !dirty; $('#run-version').hidden = true;
-    $('#simulate-label').textContent = '发布执行'; $('#simulate-button [data-icon]').innerHTML = icon('play');
+    $('#plan-status').textContent = dirty ? '设计输入已变更 · 待重新生成' : plan.designApproved ? '设计已确认 · 可进入执行' : '设计已就绪 · 待确认';
+    $('#run-version').hidden = true;
+    $('#simulate-label').textContent = '进入执行与测试'; $('#simulate-button [data-icon]').innerHTML = icon('play');
     $('#metrics').innerHTML = metric('开发任务',plan.tasks.length,'项','list') + metric('显式 Agent',plan.agents.length,'个','agent') + metric('依赖关系',plan.tasks.reduce((sum,task)=>sum+task.deps.length,0),'条','link') + metric('计划时长',planning.makespan,'工时','clock');
     $('#validation-label').textContent = (plan.generation?.mode==='model'?'真实 PM · 程序结构校验通过':'规则演示 · 未调用 PM 模型') + ' · '+plan.spec.requirements.length+' 项需求';
     $('.result-tabs [data-view="timeline"]').hidden = true;
     if (!['gates','agents','graph','list','trace','observability'].includes(view)) view = 'gates';
   } else if (!execution) {
-    $('#plan-status').textContent = '执行态 · 暂无快照'; $('#dirty-badge').hidden = true; $('#run-version').hidden = true;
-    $('#simulate-label').textContent = '发布执行'; $('#metrics').innerHTML = '';
+    $('#plan-status').textContent = '模拟态 · 暂无快照'; $('#run-version').hidden = true;
+    $('#simulate-label').textContent = '创建模拟快照'; $('#metrics').innerHTML = '';
     $('#validation-label').textContent = '设计态与执行态已隔离';
     $('.result-tabs [data-view="timeline"]').hidden = false; view = 'timeline';
   } else {
@@ -191,7 +305,7 @@ function renderResult() {
     const done = tasks.filter(task => runtimeState(task.id) === 'done').length;
     const running = tasks.filter(task => runtimeState(task.id) === 'running').length;
     $('#plan-status').textContent = execution.status === 'completed' ? '执行快照已完成 · 未运行真实代码' : execution.status === 'paused' ? '执行快照已暂停' : execution.status === 'running' ? '执行快照运行中' : '执行快照已发布';
-    $('#dirty-badge').hidden = true; $('#run-version').hidden = false; $('#run-version').textContent = `${execution.id} · D${execution.designRevision}`;
+    $('#run-version').hidden = false; $('#run-version').textContent = `${execution.id} · D${execution.designRevision}`;
     $('#simulate-label').textContent = timer ? '暂停模拟' : execution.status === 'completed' ? '重新模拟' : execution.status === 'paused' ? '继续模拟' : '开始模拟';
     $('#simulate-button [data-icon]').innerHTML = icon(timer ? 'pause' : 'play');
     $('#metrics').innerHTML = metric('执行任务',tasks.length,'项','list') + metric('已完成',done,'项','fit') + metric('执行中',running,'项','play') + metric('快照时间',Math.min(execution.planning.makespan,Math.round(execution.time*10)/10),'工时','clock');
@@ -201,9 +315,8 @@ function renderResult() {
   }
   document.querySelectorAll('[data-view]').forEach(button => { button.classList.toggle('selected', button.dataset.view === view); button.setAttribute('aria-selected', button.dataset.view === view); });
   document.querySelectorAll('[data-nav]').forEach(button => button.classList.toggle('active', button.dataset.nav === view));
-  $('#nav-task-count').textContent = sourcePlan.tasks.length;
   $('#tab-count').textContent = `${sourcePlan.spec.requirements.length} 项需求 · ${sourcePlan.tasks.length} 个任务`;
-  renderContextBar(); renderView();
+  renderContextBar(); renderView();syncWorkspaceHeader();
 }
 function formatDuration(ms) {
   if (!ms) return '0s';
@@ -369,7 +482,7 @@ function observationStageCards(frames, run, summary) {
 }
 function renderObservability() {
   if (obsError) return `<div class="obs-empty"><h3>观测中心不可用</h3><p>${esc(obsError)}</p><button class="button secondary" data-obs-refresh>重新加载</button></div>`;
-  if (!obsRuns.length) return `<div class="obs-empty"><div class="section-kicker">WORKFLOW OBSERVABILITY</div><h3>尚无真实运行</h3><p>先在“真实执行”中创建工作区并启动一次验证运行，这里会自动出现运行轨迹、事件和复盘数据。</p><div class="obs-empty-actions"><a class="button secondary" href="/classroom1/offline.html" target="_blank" rel="noopener">打开课堂作业 1</a><button class="button secondary" data-obs-refresh>刷新运行列表</button></div></div>`;
+  if (!obsRuns.length) return `<div class="obs-empty"><h3>尚无真实运行</h3><p>开始一次研发或验证运行后，即可查看任务进度、测试结果和日志。</p><div class="obs-empty-actions"><button class="button primary" data-workspace-section="execute">进入执行与测试</button><button class="button secondary" data-obs-refresh>刷新列表</button></div></div>`;
   const selected = obsReplay?.run || obsRuns.find(run => run.id === obsSelectedRunId) || obsRuns[0];
   const summary = obsReplay?.summary || selected.summary;
   const allFrames = obsReplay?.frames || [];
@@ -394,17 +507,19 @@ function renderObservability() {
   const filters = eventCategories.map(category => `<button class="obs-filter ${((category==='all'&&!obsCategory)||category===obsCategory)?'selected':''}" data-obs-category="${category==='all'?'':category}">${category==='all'?'全部':category}</button>`).join('');
   const eventRows = frames.map((frame,index) => `<button class="obs-event-row ${index===obsReplayIndex?'selected':''}" data-obs-frame="${index}"><time>${new Date(frame.createdAt).toLocaleTimeString()}</time><b>${esc(frame.type)}</b><span>${esc(frame.category)}</span><small>${esc(frame.actor)}</small></button>`).join('') || '<div class="empty-result">暂无匹配事件</div>';
   const replay = currentFrame ? `<div class="obs-replay-frame"><span class="mono">${currentFrame.type}</span><strong>#${currentFrame.index+1} · ${new Date(currentFrame.createdAt).toLocaleString()}</strong><small>${esc(currentFrame.actor)}${currentFrame.nodeId?` · ${esc(currentFrame.nodeId)}`:''}</small></div><pre class="obs-payload">${esc(JSON.stringify(currentFrame.payload,null,2).slice(0,16000))}</pre>` : '<div class="empty-result">暂无回放帧</div>';
-  return `<div class="observability-view"><aside class="obs-sidebar"><div class="obs-sidebar-head"><div><div class="section-kicker">RUN EXPLORER</div><h3>工作流运行</h3></div><button data-obs-refresh class="icon-button" title="刷新">↻</button></div>${runList}</aside><section class="obs-content"><div class="obs-stage-heading"><div><div class="section-kicker">END-TO-END WORKFLOW</div><h3>统一工作流阶段视图</h3><p>作业 1 需求确认 → 作业 2 任务编排 → 执行冻结 → 真实执行 → 复盘</p></div><a class="button secondary" href="/classroom1-online.html" target="_blank" rel="noopener">打开作业 1 在线工作台 ↗</a></div><div class="obs-stage-map">${stageCards}</div><div class="obs-metrics">${metric('总运行',obsMetrics?.totalRuns||0,'次','workflow')}${metric('成功率',obsMetrics?.successRate||0,'%','shield')}${metric('平均耗时',formatDuration(obsMetrics?.averageDurationMs||0),'','clock')}${metric('观测事件',obsMetrics?.totalEvents||0,'条','activity')}</div>${comparePanel}<div class="obs-run-header"><div><div class="section-kicker">TRACE ${selected.id}</div><h3>${esc(selected.designTitle)}</h3><p>${esc(selected.workspaceName)} · ${esc(selected.workflowTemplate||'web')} · 并发 ${selected.maxParallel||2} · ${statusLabel(selected.status)}</p></div>${actions}</div><div class="obs-summary-grid"><div><span>节点完成</span><strong>${summary?.completed||0}/${summary?.nodeCount||0}</strong></div><div><span>节点成功率</span><strong>${summary?.successRate||0}%</strong></div><div><span>执行耗时</span><strong>${formatDuration(summary?.durationMs||0)}</strong></div><div><span>尝试次数</span><strong>${summary?.attemptCount||0}</strong></div><div><span>审批</span><strong>${obsApprovals.length}</strong></div><div><span>部署/产物</span><strong>${obsDeployments.length}/${obsArtifacts.length}</strong></div></div>${taskRows?`<section class="obs-panel obs-task-panel"><div class="section-heading"><div><div class="section-kicker">TASK EXECUTION COVERAGE</div><h3>任务执行覆盖</h3></div><span>${summary?.verifiedTasks||0}/${summary?.taskCount||0} verified</span></div><div class="obs-task-grid">${taskRows}</div></section>`:''}${(approvalRows||deploymentRows||artifactRows)?`<section class="obs-panel obs-delivery-panel"><div class="section-heading"><div><div class="section-kicker">DELIVERY RECORDS</div><h3>审批、部署与产物</h3></div><span>${obsApprovals.length} approvals · ${obsDeployments.length} deployments</span></div><div class="obs-delivery-list">${approvalRows}${deploymentRows}${artifactRows}</div></section>`:''}<div class="obs-columns"><section class="obs-panel"><div class="section-heading"><div><div class="section-kicker">EXECUTION TIMELINE</div><h3>节点观测</h3></div><span>${summary?.eventCount||0} events</span></div><div class="obs-node-list">${nodeRows||'<div class="empty-result">暂无节点</div>'}</div></section><section class="obs-panel"><div class="section-heading"><div><div class="section-kicker">REPLAY</div><h3>事件回放</h3></div><span>${obsReplayIndex+1}/${frames.length}</span></div><div class="obs-replay-controls"><button class="button secondary" data-obs-step="-1">上一步</button><button class="button primary" data-obs-play>${obsPlayTimer?'暂停':'播放'}</button><button class="button secondary" data-obs-step="1">下一步</button></div>${replay}</section></div><section class="obs-panel obs-live-panel"><div class="section-heading"><div><div class="section-kicker">LIVE NODE OUTPUT</div><h3>实时节点日志</h3></div><span>stream</span></div><pre class="obs-live-log">${esc(liveLogText||'运行中的节点日志将在这里实时出现。')}</pre></section><section class="obs-panel obs-events"><div class="section-heading"><div><div class="section-kicker">EVENT STREAM</div><h3>观测事件</h3></div><div class="obs-filters">${filters}</div></div><div class="obs-event-list">${eventRows}</div></section></section></div>`;
+  return `<div class="observability-view"><aside class="obs-sidebar"><div class="obs-sidebar-head"><div><div class="section-kicker">RUN EXPLORER</div><h3>工作流运行</h3></div><button data-obs-refresh class="icon-button" title="刷新">↻</button></div>${runList}</aside><section class="obs-content"><div class="obs-stage-heading"><div><div class="section-kicker">END-TO-END WORKFLOW</div><h3>统一工作流阶段视图</h3><p>作业 1 需求确认 → 作业 2 任务编排 → 执行冻结 → 真实执行 → 复盘</p></div><button class="button secondary" data-workspace-section="requirements">查看需求工作台</button></div><div class="obs-stage-map">${stageCards}</div><div class="obs-metrics">${metric('总运行',obsMetrics?.totalRuns||0,'次','workflow')}${metric('成功率',obsMetrics?.successRate||0,'%','shield')}${metric('平均耗时',formatDuration(obsMetrics?.averageDurationMs||0),'','clock')}${metric('观测事件',obsMetrics?.totalEvents||0,'条','activity')}</div>${comparePanel}<div class="obs-run-header"><div><div class="section-kicker">TRACE ${selected.id}</div><h3>${esc(selected.designTitle)}</h3><p>${esc(selected.workspaceName)} · ${esc(selected.workflowTemplate||'web')} · 并发 ${selected.maxParallel||2} · ${statusLabel(selected.status)}</p></div>${actions}</div><div class="obs-summary-grid"><div><span>节点完成</span><strong>${summary?.completed||0}/${summary?.nodeCount||0}</strong></div><div><span>节点成功率</span><strong>${summary?.successRate||0}%</strong></div><div><span>执行耗时</span><strong>${formatDuration(summary?.durationMs||0)}</strong></div><div><span>尝试次数</span><strong>${summary?.attemptCount||0}</strong></div><div><span>审批</span><strong>${obsApprovals.length}</strong></div><div><span>部署/产物</span><strong>${obsDeployments.length}/${obsArtifacts.length}</strong></div></div>${taskRows?`<section class="obs-panel obs-task-panel"><div class="section-heading"><div><div class="section-kicker">TASK EXECUTION COVERAGE</div><h3>任务执行覆盖</h3></div><span>${summary?.verifiedTasks||0}/${summary?.taskCount||0} verified</span></div><div class="obs-task-grid">${taskRows}</div></section>`:''}${(approvalRows||deploymentRows||artifactRows)?`<section class="obs-panel obs-delivery-panel"><div class="section-heading"><div><div class="section-kicker">DELIVERY RECORDS</div><h3>审批、部署与产物</h3></div><span>${obsApprovals.length} approvals · ${obsDeployments.length} deployments</span></div><div class="obs-delivery-list">${approvalRows}${deploymentRows}${artifactRows}</div></section>`:''}<div class="obs-columns"><section class="obs-panel"><div class="section-heading"><div><div class="section-kicker">EXECUTION TIMELINE</div><h3>节点观测</h3></div><span>${summary?.eventCount||0} events</span></div><div class="obs-node-list">${nodeRows||'<div class="empty-result">暂无节点</div>'}</div></section><section class="obs-panel"><div class="section-heading"><div><div class="section-kicker">REPLAY</div><h3>事件回放</h3></div><span>${obsReplayIndex+1}/${frames.length}</span></div><div class="obs-replay-controls"><button class="button secondary" data-obs-step="-1">上一步</button><button class="button primary" data-obs-play>${obsPlayTimer?'暂停':'播放'}</button><button class="button secondary" data-obs-step="1">下一步</button></div>${replay}</section></div><section class="obs-panel obs-live-panel"><div class="section-heading"><div><div class="section-kicker">LIVE NODE OUTPUT</div><h3>实时节点日志</h3></div><span>stream</span></div><pre class="obs-live-log">${esc(liveLogText||'运行中的节点日志将在这里实时出现。')}</pre></section><section class="obs-panel obs-events"><div class="section-heading"><div><div class="section-kicker">EVENT STREAM</div><h3>观测事件</h3></div><div class="obs-filters">${filters}</div></div><div class="obs-event-list">${eventRows}</div></section></section></div>`;
 }
 
 function renderView() {
   if (mode === 'execution' && !execution) {
-    $('#view-content').innerHTML = `<div class="empty-execution"><div class="empty-kicker">EXECUTION SNAPSHOT</div><h3>执行态尚无运行快照</h3><p>执行态只读取冻结后的设计计划，不会修改任务、依赖或 Agent 分工。请先回到设计态完成校验，再点击“发布执行”。</p><button class="button primary" data-mode="design">返回设计态</button></div>`;
+    $('#view-content').innerHTML = `<div class="empty-execution"><h3>尚无模拟快照</h3><p>模拟仅用于查看计划进度，不运行真实代码。设计确认后，点击“创建模拟快照”。</p><button class="button primary" data-mode="design">返回设计态</button></div>`;
     return;
   }
   if (view === 'observability') { $('#view-content').innerHTML = renderObservability(); return; }
   const renderers = { gates:renderGates, agents:renderAgents, graph:renderGraph, list:renderList, timeline:renderTimeline, trace:renderTrace };
-  $('#view-content').innerHTML = (view==='gates'?designSummary():'') + (renderers[view] || renderGates)();
+  const openFolds=new Set([...$('#view-content').querySelectorAll('details[data-fold][open]')].map(el=>el.dataset.fold));
+  $('#view-content').innerHTML = (renderers[view] || renderGates)() + (view==='gates'?`<details class="detail-fold" data-fold="contract"><summary>设计结构与模块详情</summary>${designSummary()}</details>`:'');
+  $('#view-content').querySelectorAll('details[data-fold]').forEach(el=>{el.open=openFolds.has(el.dataset.fold);});
 }
 function renderGates() {
   const source=currentPlan(),gates=gateState(source,mode==='execution'?execution:null);
@@ -413,7 +528,7 @@ function renderGates() {
   const impact=source.lastImpact?`<section class="impact-card"><div class="section-kicker">CHANGE IMPACT</div><h3>最近变更：${esc(source.lastImpact.taskTitle)}</h3><p>影响 ${source.lastImpact.downstreamCount} 个下游任务，计划时长 ${source.lastImpact.makespanDelta>=0?'+':''}${source.lastImpact.makespanDelta}h${source.lastImpact.criticalChanged?'，关键路径发生变化':''}。</p><div class="impact-task-list">${source.lastImpact.downstreamIds.slice(0,12).map(id=>`<button data-task="${id}" class="impact-chip">${id}</button>`).join('')||'<span>无下游任务</span>'}</div></section>`:'<section class="impact-card empty"><div class="section-kicker">CHANGE IMPACT</div><h3>暂无设计变更</h3><p>修改任务工时、依赖或负责 Agent 后，这里会显示下游影响和关键路径变化。</p></section>';
   const history=(source.designHistory||[]).slice().reverse().map(item=>`<div class="history-row"><span class="history-revision">D${item.revision}</span><div><strong>${esc(item.title)}</strong><small>${esc(item.detail||'')}</small></div><time>${new Date(item.at).toLocaleString()}</time></div>`).join('')||'<div class="empty-result">暂无设计历史</div>';
   const evidenceRows=evidenceTasks.sort((a,b)=>a.count-b.count).slice(0,10).map(({task,count,status})=>`<button class="evidence-row" data-task="${task.id}"><span class="mono">${task.id}</span><span>${esc(task.title)}</span><b class="evidence-state evidence-${status}">${count?`${count} 条证据`:'缺少证据'}</b></button>`).join('');
-  return `<div class="gates-view"><div class="gate-grid">${gates.map(gate=>`<article class="gate-card gate-${gate.status}"><div><span>${gate.id}</span><strong>${esc(gate.name)}</strong></div><b>${gateLabel(gate.status)}</b><p>${esc(gate.detail)}</p></article>`).join('')}</div><div class="gate-actions"><div><strong>${source.designApproved?'设计已确认':'设计尚未确认'}</strong><span>${source.designApproved?'后续修改会自动撤销确认，并要求重新确认。':'确认后才会允许发布冻结执行快照。'}</span></div>${mode==='design'?`<button class="button ${source.designApproved?'secondary':'primary'}" data-approve-design>${source.designApproved?'重新确认设计':'确认设计 (G2)'}</button>`:`<span class="snapshot-label">${execution?`执行快照 ${execution.id} · D${execution.designRevision}`:'尚未发布执行'}</span>`}</div><div class="gate-layout">${impact}<section class="evidence-summary"><div class="section-kicker">EVIDENCE CHAIN</div><h3>任务证据覆盖</h3><p>已提交 ${evidenceReady}/${source.tasks.length} · 已验证 ${evidenceVerified}/${source.tasks.length}</p><div class="evidence-list">${evidenceRows}</div></section></div><section class="history-card"><div class="section-heading"><div><div class="section-kicker">DESIGN HISTORY</div><h3>设计版本历史</h3></div><span>当前 D${source.designRevision}</span></div><div class="history-list">${history}</div></section></div>`;
+  return `<div class="gates-view"><div class="gate-grid">${gates.map(gate=>`<article class="gate-card gate-${gate.status}"><div><span>${gate.id}</span><strong>${esc(gate.name)}</strong></div><b>${gateLabel(gate.status)}</b><p>${esc(gate.detail)}</p></article>`).join('')}</div><div class="gate-actions"><div><strong>${source.designApproved?'设计已确认':'设计尚未确认'}</strong><span>${source.designApproved?'后续修改会自动撤销确认，并要求重新确认。':'确认后才能启动执行与测试。'}</span></div>${mode==='design'?`<button class="button ${source.designApproved?'secondary':'primary'}" data-approve-design>${source.designApproved?'重新确认设计':'确认设计 (G2)'}</button>`:`<span class="snapshot-label">${execution?`执行快照 ${execution.id} · D${execution.designRevision}`:'尚未发布执行'}</span>`}</div><details class="detail-fold" data-fold="evidence"><summary>证据与变更记录 · 已验证 ${evidenceVerified}/${source.tasks.length}</summary><div class="gate-layout">${impact}<section class="evidence-summary"><div class="section-kicker">EVIDENCE CHAIN</div><h3>任务证据覆盖</h3><p>已提交 ${evidenceReady}/${source.tasks.length} · 已验证 ${evidenceVerified}/${source.tasks.length}</p><div class="evidence-list">${evidenceRows}</div></section></div><section class="history-card"><div class="section-heading"><div><div class="section-kicker">DESIGN HISTORY</div><h3>设计版本历史</h3></div><span>当前 D${source.designRevision}</span></div><div class="history-list">${history}</div></section></details></div>`;
 }
 
 function renderAgents() {
@@ -529,7 +644,7 @@ function approveDesign(){
   if(fingerprint()!==baseline){notify('输入或生成方式已变化，请先重新生成计划');return;}
   if((plan.spec.quality?.score??0)<80){view='gates';renderResult();notify('G1 未通过：请先补全结构化规格');return;}
   plan.designApproved=true;plan.designApprovedAt=new Date().toISOString();
-  pushDesignHistory(plan,{type:'approval',title:'人类确认设计',detail:`设计修订 D${plan.designRevision} 已确认，可进入发布执行`});
+  pushDesignHistory(plan,{type:'approval',title:'人类确认设计',detail:`设计修订 D${plan.designRevision} 已确认，可进入执行与测试`});
   renderResult();save();notify('G2 已通过：设计已由人类负责人确认');
 }
 function publishExecution(){
@@ -551,13 +666,13 @@ function toggleSimulation(){
   renderResult();
 }
 function exportPlan(){
-  const output={...plan,designSchedule:planning,executionSnapshot:execution?{id:execution.id,createdAt:execution.createdAt,designRevision:execution.designRevision,status:execution.status,time:execution.time,taskStates:execution.taskStates,plan:execution.plan,schedule:execution.planning}:null,stateModel:{designState:'editable',executionState:'frozen-snapshot',snapshotIsolation:true},prototypeNotice:(plan.generation?.mode==='model'?'任务由真实 PM 模型生成并经程序校验。':'任务由模块规则演示生成。')+' 执行快照为状态模拟；真实验证运行需单独选择本机工作区。',draftHasChanges:fingerprint()!==baseline};
+  const output={...plan,designSchedule:planning,executionSnapshot:execution?{id:execution.id,createdAt:execution.createdAt,designRevision:execution.designRevision,status:execution.status,time:execution.time,taskStates:execution.taskStates,plan:execution.plan,schedule:execution.planning}:null,actualRun:realRunMatchesPlan()?{id:realRun.id,designId:realRun.designId,status:realRun.status,workflowTemplate:realRun.workflowTemplate}:null,stateModel:{designState:'editable',executionState:'frozen-snapshot',snapshotIsolation:true},prototypeNotice:(plan.generation?.mode==='model'?'任务由真实 PM 模型生成并经程序校验。':'任务由模块规则演示生成。')+' 模拟快照不运行真实代码；真实研发在执行与测试阶段运行。',draftHasChanges:fingerprint()!==baseline};
   const blob=new Blob([JSON.stringify(output,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${plan.title.replace(/[\\/:*?"<>|]/g,'_')}-任务编排-v2.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('已导出设计计划与独立执行快照');
 }
 function setModelStatus(message, kind = '') {
   const node = $('#model-status');
   node.textContent = message;
-  node.className = `model-status ${kind}`;
+  node.className = `ms-status ${kind}`;
 }
 async function requestJson(url, options) {
   let response;
@@ -578,50 +693,14 @@ async function requestJson(url, options) {
 async function refreshModelStatus() {
   try {
     const data = await requestJson('/api/model/status');
-    setModelStatus(data.configured ? `已配置 · ${data.provider} · ${data.model} · ${data.keyHint || 'Key 已保存'}${data.source === 'environment' ? ' · 环境变量' : ''}` : '未配置 API Key；离线演示仍可使用', data.configured ? 'ok' : 'muted');
+    setModelStatus(data.configured ? `已配置 · ${data.provider} · ${data.model} · ${data.keyHint || 'Key 已保存'}${data.source === 'environment' ? ' · 环境变量' : ''}` : '未配置 API Key；规则演示仍可使用', data.configured ? 'ok' : 'muted');
     return data;
   } catch {
-    setModelStatus('离线 HTML 无本机模型服务；请使用 npm start 启动本地服务后配置 API', 'warn');
+    setModelStatus('无法读取本机模型服务；请使用 npm start 启动本地服务后配置 API', 'warn');
     return null;
   }
 }
-async function openModelDialog() {
-  const prefs = modelPrefs();
-  $('#model-provider').value = prefs.provider || 'deepseek';
-  $('#model-base-url').value = prefs.baseUrl || 'https://api.deepseek.com';
-  $('#model-name').value = prefs.model || 'deepseek-chat';
-  $('#model-api-key').value = '';
-  $('#model-dialog').showModal();
-  await refreshModelStatus();
-}
-async function saveAndTestModel() {
-  const button = $('#test-model');
-  button.disabled = true;
-  setModelStatus('正在保存配置并测试模型连接…', 'muted');
-  const config = {
-    provider: $('#model-provider').value,
-    baseUrl: $('#model-base-url').value.trim(),
-    model: $('#model-name').value.trim(),
-    apiKey: $('#model-api-key').value.trim(),
-  };
-  try {
-    if(config.provider === 'deepseek' && config.apiKey && !config.apiKey.startsWith('sk-')) {
-      throw new Error('当前 Key 不以 sk- 开头。DeepSeek 官方完整 API Key 通常应以 sk- 开头，请确认没有误填 Key ID、密码管理器的自动填充内容或其他平台的 Key。');
-    }
-    await requestJson('/api/model/config', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(config) });
-    saveModelPrefs({ provider:config.provider, baseUrl:config.baseUrl, model:config.model });
-    const result = await requestJson('/api/model/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
-    setModelStatus(`连接成功 · ${result.status?.model || config.model} · ${result.reply || '模型已响应'}`, 'ok');
-    $('#model-api-key').value = '';
-  } catch (error) {
-    let hint = '';
-    try { const status = await requestJson('/api/model/status'); if(status.keyHint) hint = `；本机当前保存 ${status.keyHint}`; } catch {}
-    setModelStatus(`连接失败：${error.message}${hint}`, 'error');
-  } finally {
-    button.disabled = false;
-  }
-}
-
+function openModelDialog(){$('#review-spec-model').hidden=workspaceSection!=='planning';return mainModelSettings.open();}
 async function reviewSpecWithModel() {
   const button=$('#review-spec-model'),output=$('#model-review-output');
   button.disabled=true;output.hidden=false;output.textContent='正在调用模型审查规格…';
@@ -633,66 +712,264 @@ async function reviewSpecWithModel() {
   finally{button.disabled=false;}
 }
 
-let realRun=null,realRunSource=null,workspaceCache=[],realRunLive='';
+let realRun=null,realRunSource=null,workspaceCache=[],realRunLive='',lastVerifyTemplate='web';
+let realRunMeta=null,realRunBusy=false,executionInitialized=false,realRunRestore=null;
+const REALRUN_STORE='se-workflow-last-actual-run-v1';
+const terminalRunStates=new Set(['succeeded','failed','cancelled','rolled_back']);
+const approvedPlanStamp=(source=plan)=>JSON.stringify([source.title,source.designRevision,source.designApprovedAt]);
+function realRunMatchesPlan(){return Boolean(realRun&&realRunMeta?.runId===realRun.id&&plan?.designApproved&&fingerprint()===baseline&&realRunMeta.planStamp===approvedPlanStamp());}
+function planBlocker(){
+  if(fingerprint()!==baseline)return '规格或配置已修改，请重新生成计划';
+  if((plan.spec.quality?.score??0)<80)return 'G1 尚未通过，请补全设计规格';
+  if(!plan.designApproved)return '请先确认设计（G2）';
+  return '';
+}
+function renderExecutionHeader(){
+  const blocker=planBlocker(),state=$('#execution-plan-state');
+  $('#execution-plan-name').textContent=plan.title;
+  $('#execution-plan-meta').textContent=`设计 D${plan.designRevision} · ${plan.spec.requirements.length} 项需求 · ${plan.tasks.length} 个任务${plan.requirementsSource?.baseline?' · 需求基线 '+plan.requirementsSource.baseline:''}`;
+  state.textContent=blocker||'设计已确认，可执行';state.classList.toggle('ready',!blocker);
+  const active=Boolean(realRun&&!terminalRunStates.has(realRun.status)),agentic=$('#workspace-template').value==='agentic';
+  $('#create-realrun').hidden=active;
+  $('#create-realrun').disabled=Boolean(blocker||realRunBusy||(agentic&&!$('#agentic-risk').checked));
+  $('#create-realrun').textContent=realRunBusy?'正在准备运行…':(agentic?'开始自动研发':'开始验证');
+  let retry=document.getElementById('retry-current-task');
+  if(!retry){
+    retry=document.createElement('button');retry.id='retry-current-task';retry.className='button primary';
+    $('#create-realrun').before(retry);retry.addEventListener('click',continueFailedTask);
+  }
+  const failed=agentic&&realRun?.workflowTemplate==='agentic'&&realRun.status==='failed'&&realRunMatchesPlan()&&realRun.nodes.find(n=>n.status==='failed');
+  retry.hidden=!failed;retry.disabled=realRunBusy||!$('#agentic-risk').checked;
+  if(failed)retry.textContent='从「'+(failed.taskIds?.[0]||failed.name)+'」继续';
+  $('#create-realrun').classList.toggle('primary',!failed);
+  $('#create-realrun').classList.toggle('secondary',!!failed);
+  if(failed)$('#create-realrun').textContent='从头新建运行';
+  for(const button of document.querySelectorAll('[data-run-mode]'))button.disabled=active||realRunBusy;
+  for(const field of $('#verify-config').querySelectorAll('input,select'))field.disabled=active||realRunBusy||agentic;
+  $('#agentic-risk').disabled=active||realRunBusy;
+  for(const [id,visible] of [['start-realrun',realRun?.status==='ready'],['pause-realrun',realRun?.status==='running'],['resume-realrun',realRun?.status==='paused'],['cancel-realrun',active],['execution-observability',Boolean(realRun)]]){
+    const el=$('#'+id);el.hidden=!visible;el.disabled=realRunBusy;
+  }
+  const runSource=$('#execution-run-source');runSource.hidden=!realRun;
+  if(realRun)runSource.textContent=`${realRun.designTitle||realRunMeta?.title||'已保存设计'}${realRunMeta?.revision?' · D'+realRunMeta.revision:''}${realRunMatchesPlan()?'':' · 历史设计运行'}`;
+  const download=$('#download-realrun');
+  const artifact=realRun?.status==='succeeded'&&[...(realRun.artifacts||[])].reverse().find(item=>item.kind==='product-zip');
+  download.hidden=!artifact;
+  if(artifact)download.href='/api/runs/'+encodeURIComponent(realRun.id)+'/artifacts/'+encodeURIComponent(artifact.id)+'/download';
+  else download.removeAttribute('href');
+}
+let workflowMap=null,workflowRequirement=null,workflowRequirementError='',workflowRefreshEpoch=0;
+function renderWorkflowOverview(){
+  if(workspaceSection!=='workflow'||!plan)return;
+  if(!workflowMap)workflowMap=mountWorkflowMap($('#workflow-workspace'),{
+    navigate:(section,nextView)=>{if(section==='planning')mode='design';openWorkspace(section,nextView);},
+    refresh:refreshWorkflowMap
+  });
+  const mapped=buildWorkflowMap({plan,dirty:fingerprint()!==baseline,requirement:workflowRequirement,requirementError:workflowRequirementError,run:realRunMatchesPlan()?realRun:null,hasHistoricalRun:Boolean(realRun&&!realRunMatchesPlan())});
+  mapped.planTitle=plan.title;
+  workflowMap.render(mapped);
+}
+async function refreshWorkflowMap(){
+  const epoch=++workflowRefreshEpoch;
+  workflowRequirement=null;workflowRequirementError='';
+  renderWorkflowOverview();
+  const reqLoad=(async()=>{
+    try{
+      const cases=await requestJson('/api/classroom1/cases?limit=100');
+      const sourceId=plan.requirementsSource?.caseId;
+      let selectedId='';try{selectedId=localStorage.getItem('c1-online-selected')||'';}catch{}
+      const selected=sourceId?cases.find(item=>item.id===sourceId):
+        cases.find(item=>item.id===selectedId&&item.title===plan.title)||cases.find(item=>item.title===plan.title);
+      if(epoch!==workflowRefreshEpoch)return;
+      workflowRequirement=selected||null;
+      if(sourceId&&!selected)workflowRequirementError='未找到设计关联的需求案例。';
+    }catch{
+      if(epoch===workflowRefreshEpoch)workflowRequirementError='需求案例读取失败，请刷新状态。';
+    }
+  })();
+  const runLoad=(async()=>{
+    await restoreLastRealRun();
+    if(realRun&&!realRunBusy){
+      const id=realRun.id;
+      try{const latest=await requestJson('/api/runs/'+encodeURIComponent(id));if(epoch===workflowRefreshEpoch&&!realRunBusy&&realRun?.id===id){realRun=latest;subscribeRealRun(id);}}catch{}
+    }
+  })();
+  await Promise.all([reqLoad,runLoad]);
+  if(epoch===workflowRefreshEpoch)renderWorkflowOverview();
+}
+const runStateLabels={pending:'待执行',ready:'待开始',running:'执行中',retrying:'重试中',succeeded:'已通过',failed:'失败',cancelled:'已取消',paused:'已暂停',waiting_human:'待审批',rolled_back:'已回滚'};
+const agenticStages=[
+  {kind:'task-development',name:'分任务增量开发',detail:'按依赖逐项编码、自测与累计回归'},
+  {kind:'coding',name:'编码 Agent',detail:'生成目标产品源码和开发测试'},
+  {kind:'agent-test',name:'开发自动测试',detail:'真实测试，最多 3 次自动修复'},
+  {kind:'code-review',name:'独立代码审查',detail:'审查业务源码并生成补充测试'},
+  {kind:'review-test',name:'审查自动测试',detail:'两类回归测试与审查质量门'},
+  {kind:'http-acceptance',name:'HTTP 接口验收',detail:'启动本地产品，独立验证真实业务 API'},
+  {kind:'browser-acceptance',name:'浏览器自动验收',detail:'真实 Edge/Chromium 操作和 DOM 断言'},
+  {kind:'agent-package',name:'源码交付',detail:'门禁通过后自动封装 ZIP 与验收证据'},
+];
+const verifyStages=[{name:'差异检查',detail:'检查隔离 Worktree 的代码差异'},{name:'验证命令',detail:'执行已配置的 Test / Lint / Build'},{name:'运行结果',detail:'保留执行记录与观测证据'}];
+function renderRealRunProgress(){
+  const agentic=$('#workspace-template').value==='agentic';
+  const nodes=realRun?.nodes||[];
+  const actual=Boolean(realRun);
+  const stages=actual?nodes:(agentic?agenticStages.filter(s=>s.kind!=='coding'):verifyStages);
+  const completed=nodes.filter(node=>node.status==='succeeded').length;
+  $('#realrun-count').textContent=actual?`${completed}/${nodes.length} 已通过`:'流程预览';
+  $('#realrun-progress').style.width=actual&&nodes.length?`${Math.round(completed/nodes.length*100)}%`:'0%';
+  $('#realrun-nodes').innerHTML=stages.map((node,i)=>{
+    const status=actual?node.status:'pending';
+    const detail=agenticStages.find(stage=>stage.kind===node.kind)?.detail||node.detail||node.command||'执行节点';
+    const symbol=status==='succeeded'?'✓':status==='failed'?'!':String(i+1).padStart(2,'0');
+    return `<div class="run-node ${esc(status)}"><span class="run-node-symbol">${symbol}</span><div><strong>${esc(node.name)}</strong><small>${esc(detail)}${actual&&node.attemptCount?` · 尝试 ${node.attemptCount}/${node.maxAttempts||1}`:''}</small></div><span class="run-node-status">${actual?esc(runStateLabels[status]||status):'待创建'}</span></div>`;
+  }).join('');
+  const activeAgentic=actual?realRun.workflowTemplate==='agentic':agentic;
+  $('#realrun-node-note').textContent=activeAgentic
+    ?(actual&&!nodes.some(node=>node.kind==='agent-package')?'旧版研发记录仅包含开发及审查测试；创建新运行即可使用完整验收与交付。':'当前版本通过全部测试、接口验收、浏览器验收及审查门禁后才可下载交付包。')
+    :'仅执行所选模板的验证节点；各节点实际运行结果将显示于此。';
+}
+let matrixSignature='',matrixEpoch=0;
+async function refreshAcceptanceMatrix(){
+  const host=$('#acceptance-matrix'),table=$('#matrix-table'),summary=$('#matrix-summary');
+  if(!host)return;
+  if(!realRun||!realRun.nodes?.some(n=>n.kind==='task-development')){
+    const agentic=realRun?.workflowTemplate==='agentic'||(!realRun&&$('#workspace-template')?.value==='agentic');
+    host.hidden=!agentic;matrixSignature='';matrixEpoch++;
+    if(agentic){summary.textContent=realRun?'此历史运行未建立逐需求验收矩阵。创建新的自动研发运行后，系统将根据冻结需求生成矩阵。':'创建自动研发运行后，根据冻结需求生成矩阵；实际测试前不会显示通过。';table.innerHTML='';}
+    return;
+  }
+  host.hidden=false;
+  const signature=realRun.id+'|'+realRun.nodes.map(n=>n.status+':'+n.attemptCount).join('|');
+  if(signature===matrixSignature)return;
+  matrixSignature=signature;const epoch=++matrixEpoch;
+  summary.textContent='正在读取当前版本验收证据…';
+  try{
+    const m=await requestJson('/api/runs/'+realRun.id+'/acceptance-matrix');
+    if(epoch!==matrixEpoch)return;
+    const label={passed:'已通过',failed:'失败',pending:'待验证',missing:'缺少用例'};
+    summary.textContent=`需求 ${m.passed}/${m.total} 通过 · 验收标准 ${m.criteriaPassed}/${m.criteriaTotal} 通过${m.complete?' · 可进入交付':' · 未通过的需求阻止交付'}`;
+    table.innerHTML='<table class="matrix-table"><thead><tr><th>需求 / 验收标准</th><th>关联实现任务</th><th>独立测试证据</th><th>结果</th></tr></thead><tbody>'+m.rows.flatMap(r=>r.criteria.map((c,i)=>`<tr><td>${i===0?`<strong>${esc(r.id+' · '+r.title)}</strong><br>`:''}<small>${esc(c.id)} · ${esc(c.text)}</small></td><td>${esc(r.taskIds.join('、'))}<br><small>${r.taskPassed?'任务自测通过':'待完成'}</small></td><td>${c.cases.length?c.cases.map(t=>`<div class="matrix-case"><span>${esc(({review:'独立测试',http:'HTTP',browser:'浏览器'})[t.channel]||t.channel)} · ${esc(t.name)}</span><small class="matrix-badge ${esc(t.status)}">${label[t.status]}</small></div>`).join(''):'<small>尚无有效映射</small>'}</td><td><span class="matrix-badge ${esc(c.status)}">${label[c.status]}</span></td></tr>`)).join('')+'</tbody></table>';
+  }catch(error){if(epoch===matrixEpoch){summary.textContent='无法读取验收矩阵：'+error.message;table.innerHTML='';matrixSignature='';}}
+}
 function renderRealRun(){
   const status=$('#realrun-status'),log=$('#realrun-log');
-  if(!realRun){status.textContent='尚未创建运行。';log.hidden=true;return;}
+  renderRealRunProgress();renderExecutionHeader();renderWorkflowOverview();refreshAcceptanceMatrix();
+  if(!realRun){status.className='model-status muted';status.textContent='尚未开始运行。';log.hidden=true;$('#realrun-log-section').hidden=true;return;}
   status.className=`model-status ${realRun.status==='succeeded'?'ok':realRun.status==='failed'?'error':'muted'}`;
-  status.textContent=`真实运行 ${realRun.id} · ${realRun.status} · 并发 ${realRun.maxParallel||2} · Worktree ${realRun.worktreePath||''}`;
+  status.textContent=`${runStateLabels[realRun.status]||realRun.status} · 并发 ${realRun.maxParallel||2}\n运行 ${realRun.id.slice(0,8)}\n${realRun.workflowTemplate==='agentic'?'产品目录':'Worktree'}：${realRun.worktreePath||''}`;
   log.hidden=false;
+  $('#realrun-log-section').hidden=false;
   const taskLog=(realRun.tasks||[]).map(task=>`[${task.status}] ${task.taskId} ${task.title}`).join('\n');
-  log.textContent=`${taskLog?`任务验证状态:\n${taskLog}\n\n`:''}${realRunLive}${realRun.nodes.map(node=>`[${node.status}] ${node.name}${node.taskIds?.length?` · ${node.taskIds.join('/')}`:''}\n$ ${node.command}\nexit=${node.exitCode ?? '-'}\n${node.stdout||''}${node.stderr?`\nSTDERR:\n${node.stderr}`:''}`).join('\n\n')}`;
-  $('#start-realrun').disabled=!['ready','paused'].includes(realRun.status);
-  $('#pause-realrun').disabled=realRun.status!=='running';
-  $('#resume-realrun').disabled=realRun.status!=='paused';
-  $('#cancel-realrun').disabled=['succeeded','failed','cancelled','rolled_back'].includes(realRun.status);
+  log.textContent=`${taskLog?`任务验证状态:\n${taskLog}\n\n`:''}${realRunLive}${realRun.nodes.map(node=>`[${runStateLabels[node.status]||node.status}] ${node.name}${node.taskIds?.length?` · ${node.taskIds.join('/')}`:''}${node.command?`\n$ ${node.command}`:''}\nexit=${node.exitCode ?? '-'}\n${node.stdout||''}${node.stderr?`\nSTDERR:\n${node.stderr}`:''}`).join('\n\n')}`;
 }
 function subscribeRealRun(runId){
   realRunSource?.close();
+  if(!realRun||terminalRunStates.has(realRun.status))return;
   realRunSource=new EventSource(`/api/runs/${runId}/events`);
-  realRunSource.addEventListener('run',event=>{const payload=JSON.parse(event.data);if(payload.type==='node.log'){realRunLive+=payload.chunk;renderRealRun();return;}if(payload.run){realRun=payload.run;renderRealRun();}});
+  realRunSource.addEventListener('run',event=>{
+    if(realRun?.id!==runId)return;
+    try{const payload=JSON.parse(event.data);if(payload.type==='node.log'){realRunLive=(realRunLive+payload.chunk).slice(-70000);renderRealRun();return;}
+      if(payload.run){realRun=payload.run;renderRealRun();if(workspaceSection==='planning'&&mode==='design')renderResult();if(terminalRunStates.has(realRun.status))realRunSource?.close();}
+    }catch{/* Ignore malformed server event. */}
+  });
 }
 async function loadWorkspaces(){
   try{
     workspaceCache=await requestJson('/api/workspaces');
-    const select=$('#workspace-select');select.innerHTML='<option value="">选择已有工作区</option>'+workspaceCache.map(item=>`<option value="${item.id}">${esc(item.name)} · ${esc(item.rootPath)}</option>`).join('');
+    const select=$('#workspace-select'),selected=select.value;select.innerHTML='<option value="">新建配置</option>'+workspaceCache.filter(item=>item.workflowTemplate!=='agentic').map(item=>`<option value="${item.id}">${esc(item.name)} · ${esc(item.rootPath)}</option>`).join('');select.value=selected;
   }catch{workspaceCache=[];}
 }
-async function openRealRunDialog(){
-  $('#workspace-name').value=$('#workspace-name').value||plan.title;
-  const prefs=JSON.parse(localStorage.getItem('se-workflow-realrun-prefs-v1')||'{}');
-  $('#workspace-path').value=prefs.path||$('#workspace-path').value||'';
-  $('#workspace-base-ref').value=prefs.baseRef||'HEAD';
-  $('#workspace-template').value=prefs.template||'web';
-  $('#workspace-parallel').value=String(prefs.maxParallel||2);
-  $('#workspace-test').value=prefs.test||'npm test';
-  $('#workspace-lint').value=prefs.lint||'';
-  $('#workspace-build').value=prefs.build||'';
-  $('#realrun-dialog').showModal();await loadWorkspaces();
+function syncAgenticFields(){
+  const agentic=$('#workspace-template').value==='agentic';
+  if(!agentic)lastVerifyTemplate=$('#workspace-template').value||'web';
+  $('#verify-config').hidden=agentic;$('#agentic-info').hidden=!agentic;
+  document.querySelectorAll('[data-run-mode]').forEach(card=>{
+    const selected=card.dataset.runMode===(agentic?'agentic':'verify');
+    card.classList.toggle('selected',selected);card.setAttribute('aria-pressed',String(selected));
+  });
+  $('#agentic-consent').hidden=!agentic;
+  $('#agentic-risk').checked=false;
+  renderRealRun();
 }
-async function saveWorkspace(){
-  const body={name:$('#workspace-name').value.trim(),rootPath:$('#workspace-path').value.trim(),baseRef:$('#workspace-base-ref').value.trim(),workflowTemplate:$('#workspace-template').value,maxParallel:Number($('#workspace-parallel').value),testCommand:$('#workspace-test').value.trim(),lintCommand:$('#workspace-lint').value.trim(),buildCommand:$('#workspace-build').value.trim()};
-  try{
-    const created=await requestJson('/api/workspaces',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    localStorage.setItem('se-workflow-realrun-prefs-v1',JSON.stringify({path:body.rootPath,baseRef:body.baseRef,template:body.workflowTemplate,test:body.testCommand,lint:body.lintCommand,build:body.buildCommand}));
-    await loadWorkspaces();$('#workspace-select').value=created.id;$('#realrun-status').textContent=`工作区已保存：${created.name}`;notify('真实执行工作区已保存');
-  }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`保存失败：${error.message}`;}
+async function restoreLastRealRun(){
+  if(realRunRestore)return realRunRestore;
+  realRunRestore=(async()=>{
+    try{
+      const meta=JSON.parse(localStorage.getItem(REALRUN_STORE)||'null');
+      if(!meta?.runId)return;
+      const restoredRun=await requestJson(`/api/runs/${encodeURIComponent(meta.runId)}`);
+      if(realRun)return;
+      realRun=restoredRun;realRunMeta=meta;subscribeRealRun(realRun.id);renderRealRun();
+      if(workspaceSection==='planning'&&mode==='design')renderResult();
+    }catch{/* Missing or stale runs must not block a new run. */}
+  })();return realRunRestore;
+}
+async function enterExecutionPage(){
+  if(!executionInitialized){
+    executionInitialized=true;
+    let prefs={};try{prefs=JSON.parse(localStorage.getItem('se-workflow-realrun-prefs-v1')||'{}');}catch{}
+    $('#workspace-path').value=prefs.path||'';$('#workspace-base-ref').value=prefs.baseRef||'HEAD';
+    lastVerifyTemplate=prefs.template&&prefs.template!=='agentic'?prefs.template:'web';
+    $('#workspace-template').value='agentic';$('#workspace-parallel').value=String(prefs.maxParallel||2);
+    $('#workspace-test').value=prefs.test||'npm test';$('#workspace-lint').value=prefs.lint||'';$('#workspace-build').value=prefs.build||'';
+    syncAgenticFields();
+  }
+  renderRealRun();await Promise.all([restoreLastRealRun(),loadWorkspaces()]);
+  if(realRun&&!realRunBusy){
+    const id=realRun.id;
+    try{const latest=await requestJson(`/api/runs/${encodeURIComponent(id)}`);if(!realRunBusy&&realRun?.id===id){realRun=latest;subscribeRealRun(id);}}catch{/* The previous run remains visible if the server is temporarily unavailable. */}
+  }
+  if(realRun&&!terminalRunStates.has(realRun.status)){
+    $('#workspace-template').value=realRun.workflowTemplate||'agentic';syncAgenticFields();
+  }else renderRealRun();
+}
+async function prepareRunWorkspace(body){
+  const available=await requestJson('/api/workspaces');
+  const existing=available.find(item=>body.workflowTemplate==='agentic'?(item.workflowTemplate==='agentic'&&item.name===body.name):['rootPath','baseRef','workflowTemplate','testCommand','lintCommand','buildCommand','maxParallel'].every(key=>String(item[key])===String(body[key])));
+  if(existing)return existing.id;
+  const created=await requestJson('/api/workspaces',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(body.workflowTemplate!=='agentic')try{localStorage.setItem('se-workflow-realrun-prefs-v1',JSON.stringify({path:body.rootPath,baseRef:body.baseRef,template:body.workflowTemplate,maxParallel:body.maxParallel,test:body.testCommand,lint:body.lintCommand,build:body.buildCommand}));}catch{}
+  return created.id;
 }
 async function createRealRun(){
-  if(fingerprint()!==baseline){notify('输入已变化，请先重新生成并确认计划');return;}
-  if(!plan.designApproved){notify('请先在设计态确认 G2');return;}
-  const workspaceId=$('#workspace-select').value;if(!workspaceId){notify('请先保存并选择工作区');return;}
+  await restoreLastRealRun();
+  if(realRunBusy||(realRun&&!terminalRunStates.has(realRun.status)))return;
+  const blocker=planBlocker();if(blocker){notify(blocker);return;}
+  const agentic=$('#workspace-template').value==='agentic';
+  if(agentic&&!$('#agentic-risk').checked){notify('请先确认生成代码的本机执行风险');return;}
+  const source=structuredClone(plan),sourceSchedule=structuredClone(planning),stamp=approvedPlanStamp(source);
+  const body={name:source.title,rootPath:$('#workspace-path').value.trim(),baseRef:$('#workspace-base-ref').value.trim()||'HEAD',workflowTemplate:$('#workspace-template').value,maxParallel:agentic?1:Number($('#workspace-parallel').value),testCommand:$('#workspace-test').value.trim(),lintCommand:$('#workspace-lint').value.trim(),buildCommand:$('#workspace-build').value.trim()};
+  if(!agentic&&!body.rootPath){notify('请填写已有代码的 Git 仓库路径');return;}
+  realRunBusy=true;renderExecutionHeader();
   try{
-    $('#realrun-status').className='model-status muted';$('#realrun-status').textContent='正在保存设计并创建隔离 Worktree…';
-    const design=await requestJson('/api/designs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:plan.title,revision:plan.designRevision,spec:plan.spec,plan,schedule:planning})});
+    $('#realrun-status').className='model-status muted';$('#realrun-status').textContent=agentic?'正在保存设计并创建独立产品目录…':'正在保存设计并创建隔离 Worktree…';
+    if(agentic){const model=await requestJson('/api/model/status');if(!(model.agenticConfigured??model.configured))throw new Error('请先点击右上角“多 Agent 配置”，配置 DEV 与 QA 模型连接');}
+    const workspaceId=await prepareRunWorkspace(body);
+    const design=await requestJson('/api/designs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:source.title,revision:source.designRevision,spec:source.spec,plan:source,schedule:sourceSchedule})});
     await requestJson(`/api/designs/${design.id}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-    realRun=await requestJson('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({designId:design.id,workspaceId,workflowTemplate:$('#workspace-template').value,maxParallel:Number($('#workspace-parallel').value)})});
-    subscribeRealRun(realRun.id);renderRealRun();notify('真实运行已创建，可以开始执行');
-  }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`创建失败：${error.message}`;}
+    realRun=await requestJson('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({designId:design.id,workspaceId,workflowTemplate:body.workflowTemplate,maxParallel:body.maxParallel,acceptGeneratedCodeRisk:agentic})});
+    realRunMeta={runId:realRun.id,planStamp:stamp,title:source.title,revision:source.designRevision};try{localStorage.setItem(REALRUN_STORE,JSON.stringify(realRunMeta));}catch{}
+    realRunLive='';$('#agentic-risk').checked=false;subscribeRealRun(realRun.id);renderRealRun();
+    await realRunAction('start',true);if(workspaceSection==='planning'&&mode==='design')renderResult();
+  }catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`执行准备失败：${error.message}`;}
+  finally{realRunBusy=false;renderExecutionHeader();}
 }
-async function realRunAction(action){
-  if(!realRun)return;
-  try{realRun=await requestJson(`/api/runs/${realRun.id}/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});renderRealRun();}catch(error){$('#realrun-status').textContent=`操作失败：${error.message}`;}
+async function continueFailedTask(){
+  const failed=realRun?.nodes.find(n=>n.status==='failed');
+  if(!failed||realRunBusy||!realRunMatchesPlan()||!$('#agentic-risk').checked)return;
+  realRunBusy=true;renderExecutionHeader();
+  try{
+    realRun=await requestJson('/api/runs/'+realRun.id+'/nodes/'+failed.id+'/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    realRunLive='';subscribeRealRun(realRun.id);renderRealRun();
+    await realRunAction('start',true);
+  }catch(error){$('#realrun-status').textContent='续跑失败：'+error.message;}
+  finally{realRunBusy=false;renderExecutionHeader();}
+}
+async function realRunAction(action,fromCreate=false){
+  if(!realRun||(realRunBusy&&!fromCreate))return;
+  realRunBusy=true;renderExecutionHeader();
+  try{realRun=await requestJson(`/api/runs/${realRun.id}/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});renderRealRun();}catch(error){$('#realrun-status').className='model-status error';$('#realrun-status').textContent=`操作失败：${error.message}`;}
+  finally{if(!fromCreate){realRunBusy=false;renderExecutionHeader();}}
 }
 
 $('#generate-button').addEventListener('click',generate);
@@ -700,24 +977,30 @@ $('#export-button').addEventListener('click',exportPlan);
 $('#spec-editor').addEventListener('input',()=>{$('#sample-select').value='custom';updateDirty();});
 for(const key of Object.keys(DEFAULT_CONFIG))$('#'+key).addEventListener('change',updateDirty);
 $('#sample-select').addEventListener('change',event=>{
+  handoffSource=null;
   const sample=SAMPLES[event.target.value];
   if(sample){$('#spec-editor').value=sample.text;draftTitle=sample.title;}else draftTitle='自定义产品';
   updateDirty();if(sample)notify('示例规格已载入，点击“生成任务与编排”更新结果');
 });
 $('#file-input').addEventListener('change',async event=>{
   const file=event.target.files[0];if(!file)return;
-  try{$('#spec-editor').value=await readSpecFile(file);draftTitle=file.name.replace(/\.[^.]+$/,'');$('#sample-select').value='custom';updateDirty();notify('规格已导入，请检查正文后生成编排');}catch(error){notify(error.message);}finally{event.target.value='';}
+  try{$('#spec-editor').value=await readSpecFile(file);handoffSource=null;draftTitle=file.name.replace(/\.[^.]+$/,'');$('#sample-select').value='custom';updateDirty();notify('规格已导入，请检查正文后生成编排');}catch(error){notify(error.message);}finally{event.target.value='';}
 });
-$('#simulate-button').addEventListener('click',()=>mode==='design'?publishExecution():toggleSimulation());
+$('#simulate-button').addEventListener('click',()=>mode==='design'?openWorkspace('execute'):toggleSimulation());
 $('#reset-button').addEventListener('click',()=>{
-  closeTask();stopSimulation(true);execution=null;mode='design';$('#sample-select').value='campus';$('#spec-editor').value=SAMPLES.campus.text;draftTitle=SAMPLES.campus.title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
+  closeTask();stopSimulation(true);execution=null;handoffSource=null;mode='design';$('#sample-select').value=DEFAULT_SAMPLE_ID;$('#spec-editor').value=SAMPLES[DEFAULT_SAMPLE_ID].text;draftTitle=SAMPLES[DEFAULT_SAMPLE_ID].title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
 });
 $('#drawer-backdrop').addEventListener('click',closeTask);
+const mainModelSettings=mountModelSettings($('#model-dialog'),{review:reviewSpecWithModel});
 $('#model-button').addEventListener('click',openModelDialog);
-$('#review-spec-model').addEventListener('click',reviewSpecWithModel);
-$('#realrun-button').addEventListener('click',openRealRunDialog);
-$('#close-realrun').addEventListener('click',()=>$('#realrun-dialog').close());
-$('#save-workspace').addEventListener('click',saveWorkspace);
+document.querySelectorAll('[data-run-mode]').forEach(card=>card.addEventListener('click',()=>{
+  const next=card.dataset.runMode==='agentic'?'agentic':lastVerifyTemplate;
+  if($('#workspace-template').value===next)return;
+  $('#workspace-template').value=next;
+  $('#workspace-select').value='';
+  syncAgenticFields();
+}));
+$('#agentic-risk').addEventListener('change',renderExecutionHeader);
 $('#create-realrun').addEventListener('click',createRealRun);
 $('#start-realrun').addEventListener('click',()=>realRunAction('start'));
 $('#pause-realrun').addEventListener('click',()=>realRunAction('pause'));
@@ -726,13 +1009,17 @@ $('#cancel-realrun').addEventListener('click',()=>realRunAction('cancel'));
 $('#close-dag').addEventListener('click',()=>$('#dag-dialog').close());
 $('#cancel-dag').addEventListener('click',()=>$('#dag-dialog').close());
 $('#save-dag').addEventListener('click',saveDagEditor);
-$('#close-model').addEventListener('click',()=>$('#model-dialog').close());
-$('#cancel-model').addEventListener('click',()=>$('#model-dialog').close());
-$('#test-model').addEventListener('click',saveAndTestModel);
 $('#help-button').addEventListener('click',()=>$('#help-dialog').showModal());
 $('#close-help').addEventListener('click',()=>$('#help-dialog').close());
 $('#start-demo').addEventListener('click',()=>$('#help-dialog').close());
 document.addEventListener('click',event=>{
+  const sectionButton=event.target.closest('[data-workspace-section]');
+  if(sectionButton){
+    const target=sectionButton.dataset.workspaceSection;
+    if(target==='planning')mode='design';
+    openWorkspace(target,target==='planning'?'gates':undefined);
+    return;
+  }
   const modeButton=event.target.closest('[data-mode]');
   if(modeButton){mode=modeButton.dataset.mode;view=mode==='design'?'gates':'timeline';renderResult();save();return;}
   const obsRun=event.target.closest('[data-obs-run]');
@@ -754,7 +1041,7 @@ document.addEventListener('click',event=>{
   if(event.target.closest('[data-obs-rollback]')){obsRollback(obsSelectedRunId);return;}
   if(event.target.closest('[data-obs-dag-edit]')){openDagEditor(obsReplay?.run||obsRuns.find(run=>run.id===obsSelectedRunId));return;}
   const tab=event.target.closest('[data-view],[data-nav]');
-  if(tab){view=tab.dataset.view||tab.dataset.nav;if(view!=='observability'){obsEventSource?.close();stopObsReplay();}renderResult();if(view==='observability')loadObservability();save();return;}
+  if(tab){const next=tab.dataset.view||tab.dataset.nav;openWorkspace(next==='observability'?'observability':'planning',next);return;}
   const approve=event.target.closest('[data-approve-design]');if(approve){approveDesign();return;}
   const task=event.target.closest('[data-task]');if(task){openTask(task.dataset.task);return;}
   const agentCard=event.target.closest('[data-agent]');if(agentCard){selectedAgentId=agentCard.dataset.agent;selectedTaskId='';selectedRequirementId='';renderResult();save();return;}
@@ -769,14 +1056,13 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   if(event.target.matches('[data-obs-compare-select]')){loadRunComparison(event.target.value);return;}
   if(event.target.id==='role-filter'){roleFilter=event.target.value;renderView();}
-  if(event.target.id==='workspace-select'){const workspace=workspaceCache.find(item=>item.id===event.target.value);if(workspace){$('#workspace-name').value=workspace.name;$('#workspace-path').value=workspace.rootPath;$('#workspace-base-ref').value=workspace.baseRef;$('#workspace-template').value=workspace.workflowTemplate||'web';$('#workspace-parallel').value=String(workspace.maxParallel||2);$('#workspace-test').value=workspace.testCommand;$('#workspace-lint').value=workspace.lintCommand;$('#workspace-build').value=workspace.buildCommand;}}
+  if(event.target.id==='workspace-template')syncAgenticFields();
+  if(event.target.id==='workspace-select'){const workspace=workspaceCache.find(item=>item.id===event.target.value);if(workspace){$('#workspace-path').value=workspace.rootPath;$('#workspace-base-ref').value=workspace.baseRef;$('#workspace-template').value=workspace.workflowTemplate||'web';$('#workspace-parallel').value=String(workspace.maxParallel||2);$('#workspace-test').value=workspace.testCommand;$('#workspace-lint').value=workspace.lintCommand;$('#workspace-build').value=workspace.buildCommand;syncAgenticFields();}}
 });
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&!$('#task-drawer').hidden){closeTask();return;}
-  if(event.key==='Escape'&&$('#model-dialog').open){$('#model-dialog').close();return;}
-  if(event.key==='Escape'&&$('#realrun-dialog').open){$('#realrun-dialog').close();return;}
   if(event.key==='Escape'&&$('#dag-dialog').open){$('#dag-dialog').close();return;}
-  if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();generate();return;}
+  if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&workspaceSection==='planning'){event.preventDefault();generate();return;}
   if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-task]')){event.preventDefault();openTask(event.target.dataset.task);return;}
   if(event.key==='Tab'&&!$('#task-drawer').hidden){const focusable=[...$('#task-drawer').querySelectorAll('button,input,textarea,select')],first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}
 });
@@ -784,23 +1070,31 @@ let resizeTimer;
 window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(view==='graph')renderView();},100);});
 try{
   const raw=localStorage.getItem(STORE),saved=raw?JSON.parse(raw):null;
-  if(saved?.plan?.version===3&&Array.isArray(saved.plan.tasks)&&saved.plan.agents?.length&&saved.plan.spec?.requirements?.length){
+  // Replace only the untouched former default; never clear a confirmed design, model plan, handoff, or run snapshot.
+  const oldDefault=saved?.sample==='campus'&&saved.draft===SAMPLES.campus.text&&!saved.plan?.designApproved&&!saved.execution&&!saved.handoffSource&&saved.plan?.generation?.mode!=='model'&&(saved.plan?.designHistory?.length||0)<=1&&saved.plan?.config?.granularity===DEFAULT_CONFIG.granularity&&saved.plan?.config?.template===DEFAULT_CONFIG.template&&saved.plan?.config?.concurrency===DEFAULT_CONFIG.concurrency&&saved.plan?.config?.quality===DEFAULT_CONFIG.quality;
+  if(!oldDefault&&saved?.plan?.version===3&&Array.isArray(saved.plan.tasks)&&saved.plan.agents?.length&&saved.plan.spec?.requirements?.length){
     plan=ensurePlanV3(saved.plan);syncAgents(plan);planning=schedule(plan.tasks,plan.config.concurrency);
     execution=saved.execution?.plan?.version===3?saved.execution:null;
     mode=saved.mode==='execution'&&execution?'execution':'design';
     view=mode==='execution'?(['gates','agents','graph','list','timeline','trace','observability'].includes(saved.view)?saved.view:'timeline'):(['gates','agents','graph','list','trace','observability'].includes(saved.view)?saved.view:'gates');
     selectedTaskId=saved.selectedTaskId||'';selectedRequirementId=saved.selectedRequirementId||'';selectedAgentId=saved.selectedAgentId||'';
-    $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';$('#pm-mode').value=saved.pmMode||'rule';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline||fingerprint();restored=true;
+    $('#spec-editor').value=saved.draft||'';$('#sample-select').value=saved.sample||'custom';$('#pm-mode').value=saved.pmMode||'rule';draftTitle=saved.draftTitle||plan.title;applyConfig(saved.config||plan.config);baseline=saved.baseline??fingerprint();handoffSource=saved.handoffSource||null;restored=true;
   }
 }catch{/* Fall back to the structured default sample. */}
 if(!restored){
-  $('#spec-editor').value=SAMPLES.campus.text;applyConfig(DEFAULT_CONFIG);plan=decompose(parseSpec(SAMPLES.campus.text),DEFAULT_CONFIG);syncAgents(plan);planning=schedule(plan.tasks,3);ensurePlanV3(plan);
+  $('#sample-select').value=DEFAULT_SAMPLE_ID;$('#spec-editor').value=SAMPLES[DEFAULT_SAMPLE_ID].text;applyConfig(DEFAULT_CONFIG);plan=decompose(parseSpec(SAMPLES[DEFAULT_SAMPLE_ID].text),DEFAULT_CONFIG);syncAgents(plan);planning=schedule(plan.tasks,DEFAULT_CONFIG.concurrency);ensurePlanV3(plan);
   plan.designHistory=[{revision:1,at:new Date().toISOString(),type:'generate',title:'生成初始设计',detail:`${plan.tasks.length} 项任务 · ${planning.makespan} 工时`,taskCount:plan.tasks.length,makespan:planning.makespan}];
   baseline=fingerprint();
 }
 renderResult();updateDirty();
+let firstSection=initialWorkspaceParams.get('section');
+if(!firstSection)try{firstSection=localStorage.getItem(SECTION_KEY);}catch{}
+if(!Object.hasOwn(workspaceLabels,firstSection))firstSection='workflow';
+openWorkspace(firstSection,firstSection==='planning'&&view==='observability'?'gates':undefined);
+restoreLastRealRun();
 
 
 
 
 $('#pm-mode').addEventListener('change',updateDirty);
+

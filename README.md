@@ -8,7 +8,6 @@
 - 在线原型：启动本机服务后访问 `http://127.0.0.1:4173/classroom1-online.html`，案例、阶段门、审批、基线和事件持久化到 SQLite。
 - 多轮 Agent：在页面右上角“多Agent配置”中设置 Base URL、默认模型、API Key、最大轮次，并可为每个角色单独启用或指定模型；专家 Agent 每轮复审未决议题，Moderator 判断继续、收敛或升级人工。API Key 仅保存在本机服务进程内，不写入案例和导出文件。
 - 自定义想法：新建案例选择“自定义想法”，所有字段可自由填写；规则模式与 Agent 模式都使用同一份 Idea Brief。
-- 离线原型：双击 `classroom1/offline.html`（无需 Node/模型/联网）；可点"一键自动演示"走完流程，在"回放复盘"按轨道逐帧追溯，并导出全过程证据链（Markdown/JSON）。另可点"异常闭环演练"自动跑完登记→指派→处理→验证→关闭，点"开始导览讲解"按 15 步顺序讲解。
 - 交付文档：机制全文 `docs/课堂作业1-机制设计说明.md`；实跑验收 `docs/课堂作业1-想法到需求-验收.md`；讲解顺序 `docs/课堂作业1-课堂演示脚本.md`；答辩逐句稿 `docs/课堂作业1-答辩稿.md`。
 - 可复现验证：`npm run verify:classroom1`，产物写入 `.orchestrator/classroom1-demo/`；`npm test` 全库 88 项。
 - 交接演示：在作业 1 的"设计规格"页下载 Markdown → 打开 `dist/index.html` 导入 → 规则引擎生成任务。
@@ -28,15 +27,22 @@
 - 实时执行：SSE 推送运行事件，支持开始、暂停、继续与失败节点重试。
 - 事后复盘：运行指标、节点时间线、事件分类筛选、逐帧回放与 payload 查看。
 - 流程定制：Web、CLI、数据、缺陷修复、自定义五种模板生成不同验证节点。
-- 作业 1 入口：侧边栏“作业1 · 想法到需求”，或访问 `http://127.0.0.1:4173/classroom1/offline.html`。
+- 作业 1 入口：侧边栏“作业1 · 想法到需求”，或访问 `http://127.0.0.1:4173/classroom1-online.html`。
 - 交付文档：`docs/课堂作业3-可观测框架设计.md`、`docs/课堂作业3-验收.md`、`docs/课堂作业3-演示脚本.md`。
 - 可复现验证：`npm run check` 与 `npm run verify:homework3`，产物写入 `.orchestrator/homework3-demo/`。
 
 ## 直接运行
-离线查看：双击 offline.html 或 启动原型.cmd，无需 Node.js、模型或联网。离线版明确使用规则演示。
 本机真实 PM：安装 Node.js 24 和 Git，双击 启动本机服务.cmd，或运行 npm start。服务就绪后再自动打开浏览器。
 手动地址：http://127.0.0.1:4173/ 。本机界面配置模型 API，切换“真实 PM 模型”后生成。
-公开 Sites 网址提供静态规则演示；真实 PM、SQLite 和 Git 验证运行需要本机 Node 服务，不能由静态网页执行。
+所有功能均通过本机 Node 服务运行；不依赖离线网页。
+
+## Agent 自动研发（Web 完整交付）
+- 在主工作台生成并确认设计（G2），配置真实模型 API，在“执行与测试”选择“Agent 自动研发”，确认生成代码的运行风险并开始自动研发。该模板无需本地 Git 仓库路径。
+- 编码 → 开发自测（首次 + 最多三次修复）→ 独立代码审查 → 两类回归自测 → HTTP 专项验收 → 真实浏览器交互及 DOM 断言 → ZIP 交付。审查测试、HTTP 或浏览器验收发生实际断言失败时最多再修复两次，保留原有断言并对新源码重新审查及复验前序门禁。阻断项未消除、任何验收缺失或失败均不能交付。
+- 开发、审查可复用 DEV、QA 角色的模型覆盖配置；未配置时使用默认模型。运行过程复用现有节点尝试记录、SSE、SQLite 事件与回放。
+- 产物保存在 `.orchestrator/agentic-products/<runId>/product-<id>/`，`current.json` 指向当前版本。失败修复保留旧版本，最新审查与复验证据分别保存在 `review.json`、`quality.json`。全部通过后执行页提供“下载源码 ZIP”，包含应用源码、启动说明、测试、验收用例、审查和内容哈希清单。解压后审阅源码并运行 `npm start`，打开终端提示的本地地址，不需要第三方依赖、模型 API 或原平台。
+- 面向零第三方依赖的 Node.js 24 Web 产品，入口 `src/index.mjs` 导出 `createApp({dataDir})`，平台负责本地 HTTP 服务；开发与审查测试采用内置 `node:test`。真实 Edge/Chromium 使用 DevTools 协议完成浏览器交互检查，未装默认浏览器时可设置 `SEQUENCE_BROWSER_EXE` 为绝对路径；无需安装 Playwright。可用 `npm run test:web-acceptance` 运行固定演示产品的真实 HTTP、浏览器、ZIP 回归，不调用模型。
+- 测试进程采用 Node 权限限制及精简环境、本地产品专用数据目录；浏览器验证拦截当前页面的非同源请求，但不是操作系统级恶意代码沙盒，进程网络未完全隔离；只运行可信需求。暂不支持任意技术栈、真实云部署或全面的像素/移动端验收。测试通过不代表所有需求完整实现。
 
 ## 本次改进
 - v3.14：作业 1 升级为真实多轮 Agent 循环，支持每轮独立讨论、未决项带入下一轮、Moderator 收敛判定与轮次上限升级；新增多 Agent 配置，可启用/停用角色、为角色覆盖模型并配置最大轮次。
@@ -76,8 +82,6 @@ npm run verify:classroom1
 npm run verify:classroom2
 npm run check
 npm run verify:homework3
-npm run build:offline
-npm run build:classroom1
 
 verify:classroom1 验证作业 1 的阶段门、需求基线与“导出规格 → 作业 2 解析/编排”的完整交接。
 verify:classroom2 生成两类产品的 JSON 计划、Mermaid 图和汇总，保存于 .orchestrator/classroom2-demo/。
@@ -85,12 +89,12 @@ verify:homework3 串联作业 1 需求确认、作业 2 任务编排、隔离 Wo
 完整演示与验收步骤见 docs/课堂作业1-机制设计说明.md、docs/课堂作业1-想法到需求-验收.md、docs/课堂作业1-课堂演示脚本.md、docs/课堂作业1-答辩稿.md 与 docs/课堂作业2验收.md、docs/课堂作业3-可观测框架设计.md、docs/课堂作业3-验收.md 与 docs/课堂作业3-演示脚本.md。
 
 ## 持续集成
-GitHub Actions 工作流 `.github/workflows/ci.yml` 会在 push 和 pull request 时执行语法检查、82 项测试、端到端验收和离线构建，并上传验收证据。
+GitHub Actions 工作流 `.github/workflows/ci.yml` 会在 push 和 pull request 时执行语法检查、92 项测试和端到端验收，并上传验收证据。
 
 ## 实现边界
 - 真实模型目前用于多轮需求讨论、规格审查和 PM 任务分解；多轮 Agent 已实际调用模型，但最终批准与需求基线仍必须由人完成。
 - 冻结执行快照推进的是模拟状态；另一个“真实验证运行”入口在隔离 Git Worktree 中执行测试、Lint 和构建命令。
-- 真实验证运行尚未按计划自动编写目标产品代码；请勿把模拟完成或命令验证通过解释为目标产品已经完成。
+- 默认真实验证模板仅运行已有命令；Agent 自动研发模板可按批准设计生成小型 Node.js Web 产品，完成单元、审查回归、HTTP 和真实浏览器验收，并打包交付。仍不能把测试通过解释为所有需求已经完整实现。
 - 工时是规则或模型估计。关键路径按依赖和工时计算；资源限制后的计划时长另算。
 - 计划数据保存在浏览器；真实 PM 草稿、工作区、设计批准、验证运行及审计保存在 .orchestrator/orchestrator.sqlite。
 - 本机 API 仅监听回环地址，拒绝跨站与非 JSON 写请求；不是多人共享后端。
@@ -99,14 +103,12 @@ GitHub Actions 工作流 `.github/workflows/ci.yml` 会在 push 和 pull request
 - Staging/Production 节点当前记录本地交付状态与部署元数据，不等同于真实云平台发布；真实发布应通过环境适配器接入。
 - 节点日志通过 SSE 实时推送，持久化的是最终输出与 attempt 摘要，不把每个日志分片重复写入事件表。
 - 命令环境已做变量白名单，但仍不是操作系统级恶意代码沙箱；执行不可信仓库前仍需额外隔离。
-- 可观测事件与回放是单次运行级追踪，不是跨服务分布式追踪；静态离线页不连接本地观测 API。
+- 可观测事件与回放是单次运行级追踪，不是跨服务分布式追踪。
 - DAG 并发在单机进程内执行，不是分布式任务队列；并发上限按运行快照保存。
 
 ## 文件
 classroom1/engine.mjs：作业 1 HAMA-Loop 7 阶段、12 角色与权限矩阵、四轮讨论协议、四维独立评价、三道人门、三条可执行回路（含结束条件确认 satisfyLoopExit）、制品状态机、异常闭环（登记→指派→处理→验证→关闭 + X1–X8 专属校验）、二次核查签署（performSecondCheck）、人工裁决（recordRuling）、附条件放行（releaseCondition）、版本演变时间轴、7 个交接质量门、事件回放帧与分轨（replayTrack / replayTrackSummary）、证据链导出、质量指标与硬阈值、指标趋势（metricTrend）、门检证据指针（gateEvidence）、双向追踪覆盖、需求追踪与 PRD 目录导出（纯逻辑，浏览器/测试共用）。
-classroom1/index.template.html、build-classroom1.mjs：作业 1 界面模板与单文件离线构建。
-classroom1/offline.html：作业 1 离线原型（双击即用）。
-scripts/verify-classroom1.mjs、tests/classroom1.test.mjs、tests/classroom1-ui.test.mjs：作业 1 验证、单元测试与离线页内联脚本冒烟测试。
+scripts/verify-classroom1.mjs、tests/classroom1.test.mjs、tests/classroom1-online.test.mjs：作业 1 验证、规则引擎测试与在线工作台测试。
 dist/design.mjs：结构化设计、模块规则与候选任务契约。
 dist/engine.mjs：规格解析、计划装配、依赖校验、关键路径和资源排程。
 server/model.mjs：模型配置、规格审查、真实 PM、一次修复与拒绝机制。

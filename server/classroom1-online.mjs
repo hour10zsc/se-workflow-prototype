@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { DEFAULT_SAMPLE_ID } from '../dist/personal-notes-sample.mjs';
+import { discussionPrd } from './agent-discussion.mjs';
+import { MAX_DISCUSSION_ROUNDS } from './model.mjs';
 import {
   createCase, advance, reviewConsensus, approveProposal, confirmBaseline,
-  triggerLoop, satisfyLoopExit, allGates, qualityMetrics, traceCoverage,
+  triggerLoop, satisfyLoopExit, allGates, qualityMetrics, traceCoverage, recordRuling,
   replayFrames, evidenceChain, toDesignSpec, STAGES, PROJECT_TYPES,
 } from '../classroom1/engine.mjs';
 
@@ -16,6 +19,10 @@ const asIndexes = (value, max, self) => (Array.isArray(value) ? value : [])
 const priorityOf = value => ['Must', 'Should', 'Could'].includes(value) ? value : 'Should';
 const agentStatus = value => ['Open', 'Discussing', 'Resolved', 'Escalated', 'Blocked'].includes(value) ? value : 'Open';
 
+function discussionBlocked(state){
+  const run=state.agentRun;
+  return Boolean(run?.protocol&&run.stopReason!=='converged'&&run.ruling?.decision!=='accept');
+}
 function applyAgentResult(state, result, model = {}) {
   const synthesis = result?.moderator;
   if (!synthesis || typeof synthesis !== 'object') {
@@ -113,7 +120,7 @@ function applyAgentResult(state, result, model = {}) {
   const rejected = (Array.isArray(synthesis.rejected) ? synthesis.rejected : []).map(item => ({
     opinion: asText(item?.opinion, String(item || '未采纳建议')), reason: asText(item?.reason, '未满足首版范围或证据要求'),
   })).filter(item => item.opinion);
-  if (!rejected.length) rejected.push({ opinion: '一次性覆盖全部扩展能力', reason: '超出首版范围与可验证边界' });
+  if (!rejected.length&&!result.protocol) rejected.push({ opinion: '一次性覆盖全部扩展能力', reason: '超出首版范围与可验证边界' });
   const proposal = synthesis.proposal || {};
   const recommendation = asText(proposal.recommendation, asText(proposal.summary, '采用最小可验证闭环作为候选方案。'));
   const proposalAssumptions = asList(proposal.assumptions);
@@ -151,7 +158,12 @@ function applyAgentResult(state, result, model = {}) {
     const focus = asList(item.nextRoundFocus).length ? asList(item.nextRoundFocus) : asList(roundModerator.convergence?.nextRoundFocus);
     return {
       round: item.round || index + 1,
-      phases: [
+      phases: item.protocol ? [
+        {phase:'方案提出',agents:roundAgents.map(a=>a.id).join(' / '),claim:roundAgents.map(a=>a.roundSummary||'').filter(Boolean).join('；'),evidence:'独立模型提案',result:'专业席已提交独立意见'},
+        {phase:'交叉质疑',agents:roundAgents.map(a=>a.id).join(' / '),claim:(item.critiques||[]).flatMap(c=>(c.critiques||[]).map(x=>x.issue)).join('；')||'各席未提出质疑',evidence:'独立交叉质疑调用',result:'实际质疑已记录'},
+        {phase:'协同优化',agents:'MOD',claim:asText(roundProposal.summary,recommendation),evidence:item.version,result:'主持人整合候选方案'},
+        {phase:'局部共识',agents:roundAgents.map(a=>a.id).join(' / '),claim:item.reason,evidence:'逐条需求独立投票',result:item.status},
+      ] : [
         {
           phase: '方案提出', agents: roundAgents.map(agent => agent.id).join(' / ') || 'BIZ / ARCH / DEV / UX / QA',
           claim: asText(biz.proposals?.[0] || biz.roundSummary, `候选方向：${asText(roundProposal.recommendation, recommendation)}`),
@@ -260,25 +272,40 @@ function applyAgentResult(state, result, model = {}) {
       agentMap.BIZ?.recommendations?.[0] || agentMap.BIZ?.proposals?.[0],
       agentMap.ARCH?.architecture || agentMap.ARCH?.findings?.[0],
       agentMap.QA?.acceptanceCriteria?.[0] || agentMap.QA?.acceptanceChanges?.[0],
-      agentMap.DEV?.estimate || agentMap.DEV?.roundSummary,
+      agentMap.ARCH?.estimate || agentMap.ARCH?.roundSummary || agentMap.DEV?.estimate || agentMap.DEV?.roundSummary,
     ][index];
     return { ...report, evidence: asText(evidence, report.evidence), uncertainty: report.uncertainty || 'Agent 输出需人工复核' };
   });
+  // Preserve completed rounds from earlier discussions before replacing the current candidate.
+  if(state.agentRun) state.agentRunHistory=[...(state.agentRunHistory||[]),state.agentRun];
   state.agentRun = {
+    id: randomUUID(),
     mode: result.mode || 'deepseek-multi-round-agent',
+    protocol:result.protocol||null,
+    prd:result.prd||null,
+    blocking:result.blocking||[],
     provider: model.provider || 'deepseek',
     model: model.model || 'deepseek-chat',
     startedAt: result.startedAt || now,
     completedAt: result.completedAt || now,
     agentCount: (result.agents || []).length + 1,
     agents: result.agents || [],
-    rounds: (result.rounds || []).map(item => ({
+    rounds: sourceRounds.map(item => ({
       round: item.round,
+      startedAt: item.startedAt || '',
+      completedAt: item.completedAt || '',
       status: item.status,
       reason: item.reason,
       nextRoundFocus: item.nextRoundFocus || [],
       remainingIssues: item.remainingIssues || [],
       agents: item.agents || [],
+      protocol:item.protocol||null,
+      version:item.version||'',
+      critiques:item.critiques||[],
+      votes:item.votes||[],
+      voteRows:item.voteRows||[],
+      blocking:item.blocking||[],
+      revision:item.revision||null,
       synthesis: item.moderator || {},
     })),
     roundCount: result.roundCount || (result.rounds || []).length || 1,
@@ -300,7 +327,7 @@ function applyAgentResult(state, result, model = {}) {
   state.stateChanges = [...(state.stateChanges || []), {
     id: `SC-${String((state.stateChanges || []).length + 1).padStart(2, '0')}`,
     item: 'Proposal', from: state.approvals.proposal.version === 'P1-AI' ? 'Rule Draft' : 'Draft', to: 'P1-AI',
-    actor: 'DeepSeek Multi-Agent', reason: '真实 Agent 讨论并整合候选方案', version: 'P1-AI', at: now,
+    actor: '多模型 Agent', reason: '真实 Agent 讨论并整合候选方案', version: 'P1-AI', at: now,
   }];
   return state;
 }
@@ -330,8 +357,9 @@ export class Classroom1OnlineService {
       pendingLoopCount:(state.pendingLoops||[]).filter(item=>!item.satisfied).length,
       agentCompletedAt:state.agentRun?.completedAt||null,
       agentRoundCount:state.agentRun?.roundCount||0,
-      agentMaxRounds:state.agentRun?.maxRounds||PROJECT_TYPES[state.type]?.maxRounds||3,
+      agentMaxRounds:state.agentRun?.maxRounds||MAX_DISCUSSION_ROUNDS,
       agentStopReason:state.agentRun?.stopReason||null,
+      discussionBlocked:discussionBlocked(state),
       pendingLoops:state.pendingLoops||[],
       updatedAt:state.updatedAt,
     };
@@ -356,7 +384,7 @@ export class Classroom1OnlineService {
 
   create(input={}) {
     const state=createCase({
-      sample:input.sample||'campus', type:input.type, title:input.title,
+      sample:input.sample||DEFAULT_SAMPLE_ID, type:input.type, title:input.title,
       problem:input.problem, users:input.users, value:input.value,
       constraints:input.constraints, owner:input.owner, deliverable:input.deliverable,
     });
@@ -369,6 +397,8 @@ export class Classroom1OnlineService {
   act(id, action, payload={}) {
     const state=this.store.getClassroom1Case(id);
     if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
+    if(action==='discussion-ruling')return this.ruleDiscussion(state,payload);
+    if(discussionBlocked(state)&&['advance','review','approve','confirm'].includes(action))return {ok:false,message:'讨论尚未达成共识，请先完成人工裁决或按裁决意见重新讨论。',state:this.view(state)};
     let result;
     if(action==='advance') result=advance(state);
     else if(action==='review') result=reviewConsensus(state,payload);
@@ -386,6 +416,7 @@ export class Classroom1OnlineService {
     let state=this.store.getClassroom1Case(id);
     if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
     const logs=[];
+    if(discussionBlocked(state))return {ok:false,message:'讨论尚未达成共识，自动推进已阻断，请先人工裁决。',state:this.view(state),logs:['需人工裁决']};
     for(let i=0;i<30;i++) {
       if(state.stage==='integration' && (!state.proposal.consensus || !state.proposal.techReviewed || !state.proposal.poReviewed)) {
         const result=reviewConsensus(state,{tech:payload.tech||'技术负责人',po:payload.po||'产品负责人'});
@@ -419,18 +450,40 @@ export class Classroom1OnlineService {
     if (state.approvals?.baseline?.status === 'Confirmed') {
       throw Object.assign(new Error('需求基线已冻结，不能再覆盖 Agent 讨论结果'), { statusCode: 409 });
     }
+    if(state.agentRun?.protocol&&state.agentRun.stopReason==='escalated'&&!state.agentRun.ruling)throw Object.assign(new Error('请先提交人工裁决'),{statusCode:409});
     applyAgentResult(state, result, model);
     this.store.saveClassroom1Case(state);
     return {
       ok: true,
-      message: `DeepSeek ${result.agents?.length || 0} 个专家 Agent + Moderator 已完成讨论`,
+      message:result.stopReason==='converged'?'投票达成共识，已生成 PRD':'讨论未达成共识，待人工裁决。',
       state: this.view(this.store.getClassroom1Case(id)),
     };
+  }
+
+  ruleDiscussion(state,payload={}){
+    const run=state.agentRun;
+    if(!run?.protocol||run.stopReason!=='escalated'||run.ruling||!['intake','discussion'].includes(state.stage))return {ok:false,message:'没有待裁决的当前讨论。',state:this.view(state)};
+    const decision=payload.decision,conclusion=asText(payload.conclusion),basis=asText(payload.basis),decider=asText(payload.decider,'人工操作（未署名）');
+    if(!['accept','revise'].includes(decision))return {ok:false,message:'请选择处理方式。',state:this.view(state)};
+    if(decision==='accept'&&run.blocking?.some(item=>item.id==='candidate-format'))return {ok:false,message:'候选规格不完整，只能退回修订。',state:this.view(state)};
+    const actionLabel=decision==='accept'?'人工批准当前候选':'退回修订并重新讨论';
+    const rulingText=actionLabel+(conclusion?'：'+conclusion:'');
+    const result=recordRuling(state,{targetType:'discussion',targetId:run.id,decider,ruling:rulingText,basis});
+    if(!result.ok)return {...result,state:this.view(state)};
+    const next=result.state;
+    next.agentRun.ruling={decision,conclusion,basis,decider,at:new Date().toISOString()};
+    if(decision==='accept'){
+      next.agentRun.prd=discussionPrd(next.agentRun.synthesis,{version:next.agentRun.rounds.at(-1).version,human:true,decision:rulingText,basis});
+      for(const issue of next.issues)if(!['Resolved','Closed'].includes(issue.status)){issue.status='Resolved';issue.blocker='人工裁决：'+rulingText;if(next.artifactStates?.issues)next.artifactStates.issues[issue.id]='Resolved';}
+    }
+    this.store.saveClassroom1Case(next);
+    return {ok:true,message:decision==='accept'?'已记录人工裁决并生成 PRD；仍需后续需求确认。':'已记录修订意见，可重新发起讨论。',state:this.view(this.store.getClassroom1Case(state.id))};
   }
 
   designSpec(id) {
     const state=this.store.getClassroom1Case(id);
     if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
+    if(discussionBlocked(state))throw Object.assign(new Error('当前讨论尚未通过，不能导出正式设计规格'),{statusCode:409});
     return toDesignSpec(state);
   }
 

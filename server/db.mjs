@@ -225,7 +225,7 @@ export class OrchestratorStore {
     }));
     return { id:run.id, designId:run.design_id, workspaceId:run.workspace_id, workspaceName:run.workspace_name,
       designTitle:run.design_title, status:run.status, baseCommit:run.base_commit, worktreePath:run.worktree_path, workflowTemplate:run.workflow_template,
-      maxParallel:run.max_parallel, error:run.error, createdAt:run.created_at, startedAt:run.started_at, finishedAt:run.finished_at, nodes, tasks };
+      maxParallel:run.max_parallel, error:run.error, createdAt:run.created_at, startedAt:run.started_at, finishedAt:run.finished_at, nodes, tasks, artifacts:this.listArtifacts(id) };
   }
 
   setRunStatus(id, status, patch = {}) {
@@ -334,6 +334,7 @@ export class OrchestratorStore {
     const run=this.getRun(runId);
     if(!run) throw new Error('运行不存在');
     if(run.status!=='ready') throw new Error('只有未开始的运行可以编辑 DAG');
+    if(run.workflowTemplate==='agentic') throw new Error('Agent 自动研发的顺序固定，不允许跳过测试和审查质量门');
     const ids=new Set(run.nodes.map(node=>node.id));
     const graph=new Map();
     for(const item of dependencies||[]){

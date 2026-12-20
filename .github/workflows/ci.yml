@@ -32,18 +32,10 @@ jobs:
       - name: End-to-end workflow verification
         run: npm run verify:homework3
 
-      - name: Build offline artifacts
-        run: |
-          npm run build:offline
-          npm run build:classroom1
-
       - name: Upload verification evidence
         uses: actions/upload-artifact@v4
         with:
           name: workflow-evidence
-          path: |
-            .orchestrator/homework3-demo/
-            offline.html
-            classroom1/offline.html
+          path: .orchestrator/homework3-demo/
           if-no-files-found: error
           retention-days: 14

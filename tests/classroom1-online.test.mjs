@@ -6,6 +6,59 @@ import path from 'node:path';
 import { OrchestratorStore } from '../server/db.mjs';
 import { Classroom1OnlineService } from '../server/classroom1-online.mjs';
 import { runAgentDiscussion } from '../server/agent-discussion.mjs';
+import { getDiscussionView, renderDiscussionView, discussionRunMinutes } from '../dist/discussion-view.mjs';
+
+test('rule discussion previews are explicitly labelled and export the candidate notes specification',()=>{
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-discussion-view-')));
+  try{
+    const state=new Classroom1OnlineService(store).create();
+    const v=getDiscussionView(state,{roundIndex:0});
+    assert.equal(v.real,false);
+    assert.equal(v.phases.length,4);
+    assert.equal(v.agents.length,0);
+    assert.equal(v.requirements.length,4);
+    assert.equal(v.modules.length,3);
+    assert.match(renderDiscussionView(v),/暂无实际讨论记录/);
+    assert.match(renderDiscussionView(v),/最多 5 轮/);
+    assert.doesNotMatch(renderDiscussionView(v),/第 3 轮|DEV \/ UX|下载纪要/);
+    assert.match(renderDiscussionView(v),/讨论产出/);
+    const md=discussionRunMinutes(state);
+    assert.match(md,/规则演示（非真实模型讨论）/);
+    assert.match(md,/关键词搜索/);
+    assert.match(md,/验收标准/);
+    assert.match(md,/第 3 轮/);
+  }finally{store.close();}
+});
+
+test('new online case defaults to personal notes without changing stored campus cases',()=>{
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-notes-sample-')));
+  try{
+    const service=new Classroom1OnlineService(store);
+    const campus=service.create({sample:'campus'});
+    const notes=service.create();
+    assert.equal(notes.title,'个人笔记记录系统');
+    assert.equal(notes.requirements.length,4);
+    assert.equal(notes.modules.length,3);
+    assert.equal(service.get(campus.id).title,'校园实验室预约');
+    assert.equal(service.list().length,2);
+  }finally{store.close();}
+});
+
+test('mini calculator preset creates a separate Web case with arithmetic requirements and modules',()=>{
+  const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-calculator-sample-')));
+  try{
+    const service=new Classroom1OnlineService(store);
+    const notes=service.create();
+    const calc=service.create({sample:'mini-calculator'});
+    assert.equal(calc.title,'迷你计算器');
+    assert.equal(calc.idea.deliverable,'web');
+    assert.match(calc.idea.constraints,/零第三方依赖/);
+    assert.deepEqual(calc.requirements.map(r=>r.title),['四则运算','输入校验与错误反馈','网页计算与清空']);
+    assert.deepEqual(calc.modules.map(m=>m.id),['M01','M02','M03']);
+    assert.equal(calc.modules[2].deps[0],'M02');
+    assert.equal(service.get(notes.id).title,'个人笔记记录系统');
+  }finally{store.close();}
+});
 
 test('online classroom1 creates persistent cases and summaries', () => {
   const dir=mkdtempSync(path.join(tmpdir(),'c1-online-test-'));
@@ -100,6 +153,8 @@ test('real agent discussion produces case-specific requirements and an auditable
   });
   const fakeChat=async messages => {
     const system=String(messages[0]?.content||'');
+    if(system.includes('CROSS_CRITIQUE'))return {data:{summary:'评审完成',critiques:[]}};
+    if(system.includes('CONSENSUS_VOTE')){const p=JSON.parse(messages[1].content);return {data:{candidateVersion:p.candidateVersion,votes:p.candidate.requirements.map(r=>({requirementId:r.id,decision:'agree',reason:'已核对',blocking:false,needsHuman:false}))}};}
     if(system.includes('Moderator Agent')) return {data:{
       facts:['巡检记录目前分散','异常设备需要人工追踪'],
       assumptions:['首版只读取现有巡检数据'],
@@ -122,18 +177,18 @@ test('real agent discussion produces case-specific requirements and an auditable
       goals:'统一巡检记录并追踪异常',roles:'运维人员',tech:'Node.js + SQLite',
       openAssumptions:'首版只读，不接入生产控制。',
       rejected:[{opinion:'直接控制生产设备',reason:'超出首版安全边界'}],
-      openQuestions:[{text:'设备台账由谁维护',owner:'PO'}],
+      openQuestions:[],
       decision:{outcome:'Go with conditions',conditions:['设备台账接口先确认'],objection:'暂无'},
       convergence:{status:'converged',rationale:'本轮议题已解决',resolvedIssueIds:['ISS-01','ISS-02'],remainingIssueIds:[],nextRoundFocus:[]},
     }};
     return {data:{recommendations:['按角色拆分主流程'],architecture:'单体服务 + SQLite',acceptanceCriteria:['异常可追踪'],estimate:'8 人天'}};
   };
   const result=await runAgentDiscussion(created.idea,{chatJson:fakeChat});
-  assert.equal(result.agents.length,5);
+  assert.equal(result.agents.length,3);
   assert.equal(result.roundCount,1);
   assert.equal(result.stopReason,'converged');
   const updated=service.applyAgentDiscussion(created.id,result,{provider:'deepseek',model:'deepseek-chat'});
-  assert.equal(updated.state.agentRun.agentCount,6);
+  assert.equal(updated.state.agentRun.agentCount,4);
   assert.equal(updated.state.requirements.length,3);
   assert.equal(updated.state.requirements[0].title,'提交巡检记录');
   assert.equal(updated.state.modules.length,2);
@@ -157,10 +212,12 @@ test('multi-round agent loop continues while issues remain and stops after conve
   let moderatorCalls=0;
   const fakeChat=async messages => {
     const system=String(messages[0]?.content||'');
+    if(system.includes('CROSS_CRITIQUE'))return {data:{summary:'评审完成',critiques:[]}};
+    if(system.includes('CONSENSUS_VOTE')){const p=JSON.parse(messages[1].content);return {data:{candidateVersion:p.candidateVersion,votes:p.candidate.requirements.map(r=>({requirementId:r.id,decision:'agree',reason:'已核对',blocking:false,needsHuman:false}))}};}
     if(!system.includes('Moderator Agent')){
       return {data:{stance:'conditional',roundSummary:'已完成本轮复核',resolvedIssueIds:[],remainingIssueIds:[],findings:['存在未决接口'],proposals:['先锁定接口边界'],concerns:['异常场景不足'],objections:['缺少验收证据'],openQuestions:['接口由谁确认'],requirementsChanges:[],acceptanceChanges:['补充异常验收']}};
     }
-    moderatorCalls+=1;
+    if(!system.includes('CANDIDATE_REVISION'))moderatorCalls+=1;
     const converged=moderatorCalls>=2;
     return {data:{
       facts:['第一轮存在未决议题','第二轮完成复审'],
@@ -199,5 +256,33 @@ test('multi-round agent loop continues while issues remain and stops after conve
   assert.equal(updated.state.summary.agentRoundCount,2);
   assert.equal(updated.state.summary.agentStopReason,'converged');
   assert.equal(updated.state.agentRun.rounds[0].status,'continue');
+  assert.ok(updated.state.agentRun.rounds[0].completedAt);
+  const first=getDiscussionView(updated.state,{roundIndex:0}),final=getDiscussionView(updated.state,{roundIndex:1});
+  assert.equal(first.summary,'第一轮候选仍待修订。');
+  assert.equal(final.summary,'第二轮形成稳定候选。');
+  assert.equal(first.unresolved.length,2);
+  assert.equal(final.unresolved.length,0);
+  assert.equal(first.agents.length,3);
+  assert.match(renderDiscussionView(first),/完整意见/);
+  assert.match(renderDiscussionView(first),/第一轮候选仍待修订/);
+  assert.doesNotMatch(renderDiscussionView(first),/第二轮形成稳定候选/);
+  const minutes=discussionRunMinutes(updated.state);
+  assert.match(minutes,/第一轮候选仍待修订/);
+  assert.match(minutes,/第二轮形成稳定候选/);
+  assert.match(minutes,/缺少验收证据/);
+  assert.match(minutes,/交叉质疑/);
+  assert.match(minutes,/独立投票/);
+  assert.equal(updated.state.agentRun.rounds[0].voteRows.length,3);
+  assert.ok(updated.state.agentRun.prd.includes('产品需求文档'));
+  const next=structuredClone(result);
+  next.moderator.proposal.summary='重新讨论的新候选';
+  next.rounds.at(-1).moderator.proposal.summary='重新讨论的新候选';
+  service.applyAgentDiscussion(created.id,next,{provider:'deepseek',model:'deepseek-chat'});
+  const reloaded=service.get(created.id);
+  assert.equal(reloaded.agentRunHistory.length,1);
+  assert.equal(getDiscussionView(reloaded,{runIndex:0,roundIndex:1}).summary,'重新讨论的新候选');
+  assert.equal(getDiscussionView(reloaded,{runIndex:1,roundIndex:1}).summary,'第二轮形成稳定候选。');
+  assert.match(discussionRunMinutes(reloaded,1),/第二轮形成稳定候选/);
+  assert.doesNotMatch(discussionRunMinutes(reloaded,1),/重新讨论的新候选/);
   store.close();
 });

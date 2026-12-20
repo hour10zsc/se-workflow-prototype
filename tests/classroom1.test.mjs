@@ -10,7 +10,8 @@ import {
   PROJECT_TYPES, STAGES, AGENTS, AUTHORITY, DISCUSSION_PROTOCOL, HANDOFFS, ANOMALIES,
   ARTIFACT_STATES, LOOPS, OUTCOMES, APPROVAL_RESULTS, REQUIREMENT_STATUSES
 } from '../classroom1/engine.mjs';
-import { parseSpec, decompose } from '../dist/engine.mjs';
+import { parseSpec, decompose, SAMPLES } from '../dist/engine.mjs';
+import { DEFAULT_SAMPLE_ID } from '../dist/personal-notes-sample.mjs';
 
 // 流程必须有人类动作：技术/PO 校对 → 方案审批 → 四角色需求确认。
 function toBaseline(state) {
@@ -25,6 +26,20 @@ function toBaseline(state) {
   }
   return state;
 }
+
+test('default personal notes case hands off the same requirements and modules as the design sample',()=>{
+  const state=toBaseline(createCase());
+  assert.equal(state.title,'个人笔记记录系统');
+  assert.equal(state.approvals.baseline.status,'Confirmed');
+  assert.ok(allGates(state).every(g=>g.passed));
+  const handoff=toDesignSpec(state),spec=parseSpec(handoff),direct=parseSpec(SAMPLES[DEFAULT_SAMPLE_ID].text);
+  assert.equal(spec.quality.score,100);
+  assert.deepEqual(spec.requirements.map(r=>r.title),direct.requirements.map(r=>r.title));
+  assert.deepEqual(spec.design.modules.map(m=>m.name),direct.design.modules.map(m=>m.name));
+  assert.deepEqual(spec.design.acceptance.map(a=>a.id),direct.design.acceptance.map(a=>a.id));
+  assert.ok(!handoff.includes('实验室预约'));
+  assert.ok(decompose(spec).tasks.length>0);
+});
 
 test('HAMA 7 阶段与 7 个阶段门完整落地', () => {
   const state = createCase({ sample: 'campus' });

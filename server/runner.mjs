@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 const ALLOWED_COMMANDS = [
   /^git (diff --check|status --short)$/,
-  /^npm (test|run (test|lint|build|build:offline|typecheck))$/,
+  /^npm (test|run (test|lint|build|typecheck))$/,
   /^node --test(?: [A-Za-z0-9_.:/\\-]+)*$/,
   /^node --check(?: [A-Za-z0-9_.:/\\-]+)+$/,
   /^npx (eslint|vitest|jest)(?: [A-Za-z0-9_.:@/\\-]+)*$/,
@@ -54,7 +54,7 @@ function runSpawn(executable, args, options = {}) {
     const started = Date.now();
     const child = spawn(executable, args, {
       cwd: options.cwd,
-      env: cleanEnv(),
+      env: options.env || cleanEnv(),
       shell: false,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -105,6 +105,30 @@ export async function runCommand(command, cwd, timeoutMs = 600000, options = {})
   const args=process.platform==='win32'?['/d','/s','/c',safe]:['-c',safe];
   const result = await runSpawn(executable,args, { cwd, timeoutMs, signal:options.signal, onOutput:options.onOutput });
   return { command:safe, cwd, ...result };
+}
+
+// Generated code is not trusted. Limit local filesystem access and process creation;
+// Node's permission model is not an OS sandbox and does not isolate networking.
+export async function runGeneratedTests(cwd, files, options = {}) {
+  if (!Array.isArray(files) || !files.length || files.some(file => !/^tests\/(developer|review|task-T[A-Za-z0-9_-]+)\.test\.mjs$/.test(file))) {
+    throw new Error('无效的自动测试文件');
+  }
+  const root = path.resolve(cwd);
+  const env = { CI:'1', NO_COLOR:'1' };
+  for (const [key,value] of Object.entries(process.env)) {
+    if (['systemroot','windir'].includes(key.toLowerCase())) env[key] = value;
+  }
+  const args = ['--permission', `--allow-fs-read=${root}${path.sep}*`, '--test-isolation=none', '--test-reporter=tap', '--test', ...files];
+  const result = await runSpawn(process.execPath,args,{cwd:root,env,timeoutMs:options.timeoutMs||30000,signal:options.signal,onOutput:options.onOutput,maxOutput:256*1024});
+  const count = name => Number(result.stdout.match(new RegExp(`^# ${name} (\\d+)\\r?$`,'m'))?.[1] || 0);
+  const summary = {tests:count('tests'),pass:count('pass'),fail:count('fail'),skipped:count('skipped'),todo:count('todo'),cancelled:count('cancelled')};
+  // A command exiting zero with no executed tests is not a verification pass.
+  // Node can report a test file with no test() registrations as one passing file.
+  // Require a named subtest beyond that synthetic file-load result.
+  const namedTests=[...result.stdout.matchAll(/^\s*# Subtest: (.+)$/gm)].map(match=>match[1].trim().replace(/\\+/g,'/'));
+  const hasRealTest=namedTests.some(name=>!files.some(file=>name===file||name.endsWith('/'+file)||name===path.basename(file)));
+  const verified = result.exitCode===0 && !result.timedOut && !result.cancelled && hasRealTest && summary.tests>0 && summary.pass===summary.tests && !summary.fail && !summary.skipped && !summary.todo && !summary.cancelled;
+  return {...result,exitCode:verified?0:(result.exitCode||1),stderr:verified?result.stderr:(result.stderr+'\n自动测试未全部实际通过（含零测试、跳过或取消）').trim(),summary,testNames:verified?namedTests:[]};
 }
 
 async function git(args, cwd) {

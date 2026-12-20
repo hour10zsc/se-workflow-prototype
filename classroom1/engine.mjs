@@ -4,6 +4,9 @@
 // 不依赖 DOM / Node API：浏览器内联与 Node 测试共用同一份实现。
 // 所有结论均为规则演示产物；方案审批与需求基线必须由人确认。
 
+import { DEFAULT_SAMPLE_ID, PERSONAL_NOTES_IDEA, personalNotesArtifacts } from '../dist/personal-notes-sample.mjs';
+import { CALCULATOR_SAMPLE_ID, CALCULATOR_IDEA, calculatorArtifacts } from '../dist/calculator-sample.mjs';
+
 export const PROJECT_TYPES = {
   standard: { label: 'HAMA 完整 7 阶段', stages: ['intake', 'discussion', 'integration', 'evaluation', 'approval', 'requirements', 'confirmation'], gates: ['G0', 'G1', 'GI', 'G2', 'G3', 'G4', 'EX'], maxRounds: 3, review: '四维独立评价 + 人工方案审批', baseline: '完整需求确认', secondCheck: true },
   fast: { label: '快速通道', stages: ['intake', 'discussion', 'integration', 'evaluation', 'approval', 'requirements', 'confirmation'], gates: ['G0', 'G1', 'GI', 'G2', 'G3', 'G4', 'EX'], maxRounds: 1, review: '异步短评 + 人工方案审批', baseline: '简化确认', secondCheck: false },
@@ -103,6 +106,8 @@ const list = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : String(v 
 const id2 = (prefix, n) => prefix + '-' + String(n).padStart(2, '0');
 
 export const SAMPLE_IDEAS = {
+  [DEFAULT_SAMPLE_ID]: PERSONAL_NOTES_IDEA,
+  [CALCULATOR_SAMPLE_ID]: CALCULATOR_IDEA,
   campus: {
     id: 'I-01', title: '校园实验室预约', type: 'standard',
     problem: '学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。',
@@ -297,7 +302,7 @@ function buildEvaluationReports(a, cfg) {
       hardVeto: false,
       threshold: dimension === '成本与风险' ? '不得超出投入上限' : '硬性否决项为零',
       independence: '独立提交，未引用其他评价者结论',
-      uncertainty: dimension === '技术可行性' ? '并发边界需在 POC 中验证' : '无',
+      uncertainty: dimension === '技术可行性' ? (a.technicalUncertainty||'关键技术边界需在 POC 中验证') : '无',
       secondCheck: cfg.secondCheck ? '技术负责人 / PO 复核前提' : '不适用',
       secondCheckRecord: check,
       note: a.dimensions?.[i]?.note || ''
@@ -316,7 +321,8 @@ function event(state, action, from, to, extra = {}) {
 }
 
 export function createCase(input = {}, options = {}) {
-  const base = SAMPLE_IDEAS[input.sample] || SAMPLE_IDEAS.campus;
+  const sample = input.sample||DEFAULT_SAMPLE_ID;
+  const base = SAMPLE_IDEAS[sample] || SAMPLE_IDEAS.campus;
   // 显式空字符串表示用户确实清空了字段，不能回退到样例值掩盖缺失证据。
   const pick = (key) => input[key] !== undefined && input[key] !== null ? input[key] : base[key];
   const idea = {
@@ -328,7 +334,7 @@ export function createCase(input = {}, options = {}) {
     deliverable: pick('deliverable') || 'web'
   };
   const cfg = PROJECT_TYPES[idea.type] || PROJECT_TYPES.standard;
-  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : campusArtifacts();
+  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : sample===DEFAULT_SAMPLE_ID ? personalNotesArtifacts() : sample===CALCULATOR_SAMPLE_ID ? calculatorArtifacts() : campusArtifacts();
   const requirements = (a.requirements || []).map((r, i) => ({
     ...r,
     value: r.value || (i === 0 ? idea.value : '支撑核心闭环，减少人工返工'),
@@ -418,10 +424,11 @@ export function gateReport(state, gateId) {
     add('事实与假设分开记录', state.brief.facts.length >= 2 && state.brief.assumptions.length >= 1);
     add('Issue Board 已建立', state.issues.length > 0);
     add('Discussion Log 按四轮协议留痕', state.discussionRounds.some(r => r.phases.length === 4));
-    add('Proposal Drafts 含未采纳意见及原因', state.discussionRounds.some(r => r.rejected.length > 0 && r.rejected.every(x => x.reason)));
+    add('Proposal Drafts 含未采纳意见及原因', state.agentRun?.protocol ? state.agentRun.rounds.every(r=>Array.isArray(r.critiques)) : state.discussionRounds.some(r => r.rejected.length > 0 && r.rejected.every(x => x.reason)));
     add('Dependency Map 有编号关联', state.requirements.some(r => (r.deps || []).length > 0));
     add('议题有结果或显式升级', state.issues.every(i => ['Resolved', 'Escalated', 'Blocked'].includes(i.status)) || state.discussionRounds.some(r => Boolean(r.escalation)));
-    add('轮次未超上限', state.discussionRounds.length <= cfg.maxRounds);
+    add('轮次未超上限', state.discussionRounds.length <= (state.agentRun?.protocol ? 5 : cfg.maxRounds));
+    if(state.agentRun?.protocol)add('独立投票共识或人工裁决通过',state.agentRun.stopReason==='converged'||state.agentRun.ruling?.decision==='accept');
   } else if (gateId === 'GI') {
     add('候选方案有唯一版本号', Boolean(state.proposal.version));
     add('已形成共识候选（全局整合）', Boolean(state.proposal.consensus));
@@ -573,10 +580,10 @@ export function performSecondCheck(state, { reportId, reviewer, conclusion = '�
 
 // 人工裁决：对事实矛盾 / 讨论不收敛等升级项，由有权限的人给出裁决并记录依据。
 export function recordRuling(state, { targetType = 'anomaly', targetId, decider, ruling, basis } = {}) {
-  if (!ruling || !basis) return { ok: false, state, message: '人工裁决必须写明裁决结论和依据。' };
+  if (!ruling || (targetType !== 'discussion' && !basis)) return { ok: false, state, message: '人工裁决必须写明裁决结论和依据。' };
   const next = JSON.parse(JSON.stringify(state));
   const by = decider || 'PO / 领域专家';
-  const rec = { id: id2('RUL', next.decisions.length + 1), targetType, targetId: targetId || '全局', decider: by, ruling, basis, at: stamp(next.events.length + 1) };
+  const rec = { id: id2('RUL', next.decisions.length + 1), targetType, targetId: targetId || '全局', decider: by, ruling, basis: basis || '', at: stamp(next.events.length + 1) };
   next.decisions.push(rec);
   const a = next.anomalies.find(x => x.id === targetId);
   if (a) { a.ruling = ruling; a.ruledBy = by; }
@@ -798,7 +805,8 @@ export function metricGate(state) {
   const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
   const items = qualityMetrics(state).map(([name, value]) => {
     const rule = METRIC_THRESHOLDS[name];
-    return { name, value, rule: rule?.rule || '无阈值', hard: Boolean(rule?.hard), ok: rule ? Boolean(rule.test(value, cfg)) : true };
+    const effective=state.agentRun?.protocol?{...cfg,maxRounds:5}:cfg;
+    return { name, value, rule: rule?.rule || '无阈值', hard: Boolean(rule?.hard), ok: rule ? Boolean(rule.test(value, effective)) : true };
   });
   const failures = items.filter(i => i.hard && !i.ok).map(i => i.name + ' ' + i.value + '（要求 ' + i.rule + '）');
   return { items, failures, passed: failures.length === 0 };

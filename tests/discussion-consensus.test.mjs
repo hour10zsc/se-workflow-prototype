@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {runAgentDiscussion,evaluateConsensus} from '../server/agent-discussion.mjs';
+import {Classroom1OnlineService} from '../server/classroom1-online.mjs';
+import {OrchestratorStore} from '../server/db.mjs';
+import {getDiscussionView,renderDiscussionView,discussionRunMinutes} from '../dist/discussion-view.mjs';
+const idea={title:'计算器',problem:'需要计算器',users:'用户',value:'快速计算',constraints:'仅本地',type:'standard',deliverable:'web'};
+const candidate=()=>({facts:['原始需求','本地应用'],assumptions:['单用户'],risks:['需测试异常'],issues:[],openQuestions:[],rejected:[],proposal:{summary:'本地计算器',scope:['四则运算'],outOfScope:['云同步'],keyDecisions:['本地运行'],recommendation:'采用本地应用'},requirements:[{title:'加法',rule:'计算两个数的和',priority:'Must',acceptance:['1+1=2'],deps:[]},{title:'除法',rule:'除零提示',priority:'Must',acceptance:['除零返回错误'],deps:[1]}],modules:[{name:'计算',duty:'运算',requirementIndexes:[1]},{name:'界面',duty:'输入输出',requirementIndexes:[2]}],convergence:{status:'converged',rationale:'无未解决议题',nextRoundFocus:[]},decision:{conditions:[]}});
+function fixture(voteFor,opts={}){
+ const calls=[],contexts=[];
+ const chatJson=async messages=>{
+  const system=messages[0].content,p=JSON.parse(messages[1].content);let stage;
+  if(system.includes('INDEPENDENT_PROPOSAL')){stage='proposal';contexts.push(p);calls.push({round:p.round,stage});return {data:{roundSummary:'独立建议',stance:'support',proposals:['使用本地应用']}};}
+  if(system.includes('CROSS_CRITIQUE')){stage='critique';assert.equal(p.peerProposals.length,2);calls.push({round:p.round,stage});return {data:{summary:'质疑完成',critiques:opts.humanCritique?[{targetRole:p.peerProposals[0].id,issue:'需选业务边界',evidence:'原始需求不足',suggestion:'请负责人裁决',blocking:true,needsHuman:true}]:[]}};}
+  if(system.includes('CANDIDATE_REVISION')){stage='revision';assert.ok(p.blocking.length);calls.push({round:p.round,stage});return {data:candidate()};}
+  if(system.includes('MODERATOR_SYNTHESIS')){stage='moderator';assert.equal(p.specialists.length,3);assert.equal(p.critiques.length,3);calls.push({round:p.round,stage});return {data:candidate()};}
+  if(system.includes('CONSENSUS_VOTE')){stage='vote';calls.push({round:p.round,stage});return {data:{candidateVersion:p.candidateVersion,votes:p.candidate.requirements.map(r=>({...voteFor(p.round,r),requirementId:r.id}))}};}
+  throw Error('Unexpected prompt');
+ };
+ return {chatJson,calls,contexts};
+}
+const agree=()=>({decision:'agree',reason:'明确可验收',blocking:false,needsHuman:false});
+const oppose=()=>({decision:'oppose',reason:'规则不足',blocking:true,needsHuman:false});
+test('four real stages, all votes independent, PRD generated only after accepted consensus',async()=>{
+ const {chatJson,calls}=fixture(agree);
+ const r=await runAgentDiscussion(idea,{chatJson,agentConfig:{maxRounds:1}});
+ assert.equal(r.maxRounds,5);assert.equal(r.roundCount,1);assert.equal(r.stopReason,'converged');assert.match(r.prd,/产品需求文档/);
+ assert.deepEqual(calls.map(c=>c.stage),['proposal','proposal','proposal','critique','critique','critique','moderator','vote','vote','vote']);
+ assert.equal(r.rounds[0].votes.length,6);
+});
+test('opposition triggers separate revision; next cycle receives revised candidate and objections',async()=>{
+ const {chatJson,calls,contexts}=fixture(round=>round===1?oppose():agree());
+ const r=await runAgentDiscussion(idea,{chatJson});
+ assert.equal(r.roundCount,2);assert.equal(r.stopReason,'converged');assert.equal(r.rounds[0].status,'continue');assert.ok(r.rounds[0].revision);
+ assert.ok(contexts.filter(p=>p.round===2).every(p=>p.previous?.revision?.candidate&&p.previous.blocking.length));
+ assert.equal(calls.filter(c=>c.stage==='revision').length,1);assert.ok(r.prd);
+});
+test('constant five rounds; no accepted PRD; missing vote and wrong version block consensus',async()=>{
+ const {chatJson,calls}=fixture(oppose);
+ const r=await runAgentDiscussion(idea,{chatJson,agentConfig:{maxRounds:2}});
+ assert.equal(r.roundCount,5);assert.equal(r.stopReason,'escalated');assert.equal(r.prd,null);assert.equal(calls.filter(c=>c.stage==='revision').length,4);
+ const result=evaluateConsensus(candidate(),[{id:'BIZ',data:{candidateVersion:'wrong',votes:[{requirementId:'R01',...agree()}]}}],['BIZ','ARCH'],'PRD-R01');
+ assert.equal(result.converged,false);assert.ok(result.votes.every(v=>v.decision==='missing'));
+});
+test('human business conflict stops without wasting remaining rounds',async()=>{
+ const {chatJson}=fixture(agree,{humanCritique:true});
+ const r=await runAgentDiscussion(idea,{chatJson});
+ assert.equal(r.stopReason,'escalated');assert.equal(r.roundCount,1);assert.equal(r.prd,null);
+});
+test('pending manual ruling blocks advance, auto and specification export; explicit ruling keeps vote trace and creates PRD',async()=>{
+ const {chatJson}=fixture(oppose);
+ const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-consensus-')));
+ try{
+ const service=new Classroom1OnlineService(store), c=service.create({...idea,sample:'custom'});
+ const r=await runAgentDiscussion(c.idea,{chatJson});const saved=service.applyAgentDiscussion(c.id,r).state;
+ assert.equal(saved.summary.discussionBlocked,true);
+ assert.equal(service.act(c.id,'advance').ok,false);
+ assert.equal(service.auto(c.id).ok,false);
+ assert.throws(()=>service.designSpec(c.id),/尚未通过/);
+ const v=getDiscussionView(saved,{roundIndex:4});assert.match(renderDiscussionView(v),/提交人工裁决/);assert.doesNotMatch(renderDiscussionView(v),/下载 PRD/);
+ assert.doesNotMatch(renderDiscussionView(v),/dv-ruling-decider/);
+ assert.match(renderDiscussionView(v),/裁决结论（选填）/);
+ assert.match(renderDiscussionView(v),/裁决依据（选填）/);
+ assert.equal(service.act(c.id,'discussion-ruling',{decision:'invalid'}).ok,false);
+ const accepted=service.act(c.id,'discussion-ruling',{decision:'accept'});
+ assert.equal(accepted.ok,true);assert.equal(accepted.state.summary.discussionBlocked,false);assert.match(accepted.state.agentRun.prd,/人工裁决通过/);assert.equal(accepted.state.agentRun.stopReason,'escalated');assert.equal(accepted.state.agentRun.rounds[4].votes[0].decision,'oppose');
+ assert.equal(accepted.state.agentRun.ruling.conclusion,'');assert.equal(accepted.state.agentRun.ruling.basis,'');
+ assert.equal(accepted.state.agentRun.ruling.decider,'人工操作（未署名）');
+ assert.match(accepted.state.agentRun.prd,/人工批准当前候选/);
+ assert.match(discussionRunMinutes(accepted.state),/人工裁决/);
+ const other=service.create({...idea,sample:'custom'});
+ service.applyAgentDiscussion(other.id,r);
+ const revised=service.act(other.id,'discussion-ruling',{decision:'revise'});
+ assert.equal(revised.ok,true);assert.equal(revised.state.agentRun.ruling.decision,'revise');
+ assert.equal(revised.state.agentRun.prd,null);
+ assert.equal(revised.state.summary.discussionBlocked,true);
+ }finally{store.close();}
+});
+test('ruling revision progress and cancellation before critique',async()=>{
+ const control=new AbortController(), events=[],mock=fixture(agree);
+ await assert.rejects(runAgentDiscussion(idea,{previous:{humanRuling:{decision:'revise'}},signal:control.signal,chatJson:mock.chatJson,onProgress:p=>{events.push(p);if(p.done===3)control.abort();}}));
+ assert.equal(mock.calls.length,3);assert.equal(events.at(-1).stage,'独立提案');
+ assert.equal(mock.contexts[0].previous.humanRuling.decision,'revise');
+ const phases=new Set();
+ await runAgentDiscussion(idea,{chatJson:fixture(agree).chatJson,onProgress:p=>phases.add(p.stage)});
+ assert.deepEqual([...phases],['独立提案','交叉质疑','主持人整合','独立投票']);
+});
