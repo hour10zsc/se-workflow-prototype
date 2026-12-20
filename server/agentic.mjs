@@ -17,7 +17,7 @@ const isPublic=name=>/^public\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:html|css|
 const reserved=/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const sourceRules='只实现依赖 Node.js 24 ESM 和内置模块的小型产品。入口 src/index.mjs；尽可能导出可直接测试的纯函数。交付说明仅可写根目录 README.md，按需求编写真实启动、测试命令、端口、验收步骤和错误复现说明。允许 src/ 下 .mjs 文件和 public/ 下 .html/.css/.js 文件。不使用第三方依赖、安装命令、子进程、外部网络或系统文件。文档验收可用 node:fs/promises 只读本产品 README.md。测试使用 node:test 和 node:assert/strict 及相对导入，不能跳过、伪造、删除测试或覆写产品文件。生成测试运行在受限 Node 权限沙箱中：产品目录只读，只允许写入 os.tmpdir() 指向的平台临时目录。需要文件持久化、损坏备份或写盘失败测试时，必须用 fs.mkdtemp 在 os.tmpdir() 下创建独立临时目录，并在 finally 中清理；禁止写产品源码目录或 dataDir 指向的产品内目录。为便于交付后在 Windows 独立复跑，不要用 POSIX chmod 把目录设为只读来模拟失败（Windows 不支持该语义）；应改用可注入的文件系统适配器、mock 或无效路径覆盖失败分支。运行时数据文件（如 data/notes.json）属于 dataDir，不要作为源码放进返回的 files。';
 const webRules='生成 Web 产品：必须包含 public/index.html；JS/CSS 可放 public/。src/index.mjs 必须导出 createApp({dataDir})，返回 {handle: async ({method,path,headers,body})=>({status,headers,body}),close?:()=>void}。请求 body 为已解析 JSON 或文本，响应 body 可为对象或字符串。平台负责监听 127.0.0.1、静态文件和启动入口；不要自行监听端口。实现至少一个有实际业务逻辑的 /api/ 接口，而非只有健康检查。持久化仅使用传入的 dataDir，页面只使用同源资源及接口。业务函数可单独导出供 node:test 测试，测试不要启动服务。';
-const webPlanRules='另外返回 httpCases 与 browserCases。硬性限制：httpCases 必须 1–16 条，browserCases 必须 1–10 条，reviewCases 最多 80 条。按层分配覆盖，单元和异常分支优先用 reviewCases，页面交互用 browserCases；一条用例只能关联实际验证的标准，可覆盖多条。criterionIds 只使用 acceptanceBaseline.criteria 的 id，如 R01-AC01，不使用正文中的 AC-01-1。httpCases=[{"name":"实际业务检查","method":"GET|POST|PUT|PATCH|DELETE","path":"/api/实际路径","body":{},"expect":{"status":200,"jsonPath":["字段"],"equals":"预期值"}}]；也支持 expect.contains；GET 不传 body；逐条检查所有 HTTP 用例（包括错误响应、静态页面）：仅 204 可只检查状态码。其余每条 expect 必须包含非空 contains 字符串，或非空 jsonPath 数组及 equals 明确值（例如 {"status":400,"jsonPath":["error","code"],"equals":"实际约定错误码"}）。不要输出空占位字段，不允许仅写 status 或用 json/body 代替。至少一项真实业务 API 响应断言。若有 validationFeedback，按该校验错误修正格式并保留覆盖范围和断言。browserCases=[{"name":"实际界面操作","path":"/","steps":[{"action":"fill","selector":"真实CSS选择器","value":"输入"},{"action":"click","selector":"真实CSS选择器"},{"action":"assertText","selector":"真实CSS选择器","value":"结果"}]}]；可选 action: click, fill, select, press, assertText, assertValue, assertVisible。press 仅 Enter/Tab/Escape/Backspace。必须使用源码中真实控件，至少一个交互及每个用例至少一个真实断言；覆盖核心功能、边界与错误处理。仅本地相对 URL，不编写任意可执行浏览器脚本。HTTP 与浏览器用例在各自独立、空数据的本地服务内按顺序执行，用例之间共享同一份运行数据，没有自动播种或按用例重置。每条 expect.contains 的文本以及 jsonPath/equals 的期望值必须来自产品静态文案、此前某条用例实际创建/修改的数据，或明确的通用错误约定；不得断言从未创建过的示例数据（例如只创建了标题“标题”却搜索并断言“Hello”）。需要搜索/筛选的用例应先用前置 POST 创建包含目标文本的记事，再在后续 GET 查询；错误场景应确保前置数据满足其触发条件。修复验收计划时只能纠正这种前置条件或夹具错误，不得降低已生效验收标准的覆盖或断言强度。';
+const webPlanRules='另外返回 httpCases 与 browserCases。硬性限制：httpCases 必须 1–16 条，browserCases 必须 1–10 条，reviewCases 最多 80 条。按层分配覆盖，单元和异常分支优先用 reviewCases，页面交互用 browserCases；一条用例只能关联实际验证的标准，可覆盖多条。criterionIds 只使用 acceptanceBaseline.criteria 的 id，如 R01-AC01，不使用正文中的 AC-01-1。httpCases=[{"name":"实际业务检查","method":"GET|POST|PUT|PATCH|DELETE","path":"/api/实际路径","body":{},"expect":{"status":200,"jsonPath":["字段"],"equals":"预期值"}}]；也支持 expect.contains；GET 不传 body；逐条检查所有 HTTP 用例（包括错误响应、静态页面）：仅 204 可只检查状态码。其余每条 expect 必须包含非空 contains 字符串，或非空 jsonPath 数组及 equals 明确值（例如 {"status":400,"jsonPath":["error","code"],"equals":"实际约定错误码"}）。不要输出空占位字段，不允许仅写 status 或用 json/body 代替。至少一项真实业务 API 响应断言。若有 validationFeedback，按该校验错误修正格式并保留覆盖范围和断言。browserCases=[{"name":"实际界面操作","path":"/","steps":[{"action":"fill","selector":"真实CSS选择器","value":"输入"},{"action":"click","selector":"真实CSS选择器"},{"action":"assertText","selector":"真实CSS选择器","value":"结果"}]}]；可选 action: click, fill, select, press, assertText, assertValue, assertVisible。press 仅 Enter/Tab/Escape/Backspace。必须使用源码中真实控件，至少一个交互及每个用例至少一个真实断言；覆盖核心功能、边界与错误处理。仅本地相对 URL，不编写任意可执行浏览器脚本。HTTP 与浏览器用例在各自独立、空数据的本地服务内按顺序执行，用例之间共享同一份运行数据，没有自动播种或按用例重置。每条 expect.contains 的文本以及 jsonPath/equals 的期望值必须来自产品静态文案、此前某条用例实际创建/修改的数据，或明确的通用错误约定；不得断言从未创建过的示例数据（例如只创建了标题“标题”却搜索并断言“Hello”）。需要搜索/筛选的用例应先用前置 POST 创建包含目标文本的记事，再在后续 GET 查询；错误场景应确保前置数据满足其触发条件。浏览器用例尤其注意：不要在没有损坏数据或重启等触发动作时断言降级横幅、错误横幅等故障态元素可见（这类状态用 reviewCases 覆盖）；前序用例已创建其他记事时，删除自己新建的一条后不得断言整个列表为空或显示空状态，只应断言被删的那条消失或后续可验证的行为。修复验收计划时只能纠正这种前置条件或夹具错误，不得降低已生效验收标准的覆盖或断言强度。';
 
 function checkText(value,label) {
   if(typeof value!=='string'||!value.trim()||value.length>MAX_FILE||value.includes('\0')) throw new Error(`${label} 内容为空或过长`);
@@ -63,6 +63,24 @@ export function classifyReviewFindings(findings=[]){
     return false;
   };
   return findings.map(item=>item.severity==='blocking'&&platformOwned(item.location)?{...item,severity:'warning',originalSeverity:'blocking',platformBoundary:true,message:'[平台托管/冻结文件，DEV 不可修改，按平台边界提示保留，不计入阻断] '+item.message}:item);
+}
+
+// 浏览器验收用例在同一页面/同一份数据上顺序执行。识别两类“测试本身不可能成立”
+// 的夹具错误（而不是被测产品缺陷），返回原因供平台剔除并留痕：
+// 1) 没有任何操作却断言只有外部损坏数据才出现的降级/故障可见；
+// 2) 前序用例已经创建其他记事，本用例只删除自己新建的一条，却断言列表为空。
+export function invalidBrowserFixtureReason(item,error='',priorCases=[]){
+  const steps=Array.isArray(item?.steps)?item.steps:[];
+  if(!steps.length)return null;
+  const actionText=steps.map(step=>`${step.action||''} ${step.selector||''} ${step.value||''}`).join(' ');
+  const interactive=steps.some(step=>['click','fill','select','press'].includes(step.action));
+  const expectsConditionalBanner=steps.some(step=>step.action==='assertVisible'&&/degrad|降级|损坏|故障横幅|备份路径|degraded-banner/i.test(`${step.selector||''} ${item.name||''}`));
+  if(!interactive&&expectsConditionalBanner)return '没有触发数据损坏/降级的页面操作，却断言降级横幅可见；正常空数据下该横幅应隐藏';
+  const priorCreated=priorCases.some(other=>(other?.steps||[]).some(step=>step.action==='click'&&/(?:new|create|add|新建)/i.test(`${step.selector||''} ${step.value||''}`))&&(other?.steps||[]).some(step=>step.action==='click'&&/(?:save|submit|保存|提交)/i.test(`${step.selector||''} ${step.value||''}`)));
+  const clicksDelete=steps.some(step=>step.action==='click'&&/(?:delete|删除)/i.test(`${step.selector||''} ${step.value||''}`));
+  const assumesEmptyAfterDelete=/暂无记事|暂无数据|暂无内容|列表为空|没有匹配的记事/.test(`${item.name||''} ${steps.map(step=>step.value||'').join(' ')} ${error}`);
+  if(priorCreated&&clicksDelete&&assumesEmptyAfterDelete)return '前序用例已创建其他记事；本用例只删除自己新建的一条却断言列表为空，未考虑共享数据';
+  return null;
 }
 
 async function regularRead(file) {
@@ -233,6 +251,7 @@ export async function executeAgenticNode({kind,root,design,taskId,incremental=fa
     return {stdout:`源码目录：${current.product}\n=== 开发回归测试 ===\n${dev.stdout}\n=== 独立审查测试 ===\n${extra.stdout}`,stderr:[dev.stderr,extra.stderr,...blockers.map(item=>`阻断：${item.location} ${item.message}`)].filter(Boolean).join('\n'),exitCode:dev.exitCode||extra.exitCode||Number(blockers.length>0),timedOut:dev.timedOut||extra.timedOut,cancelled:dev.cancelled||extra.cancelled};
   };
   const repair=async(current,failure,prior)=>{
+    if(kind==='browser-acceptance'&&await repairInvalidBrowserFixtures(current,prior))return current;
     log('根据上轮失败证据修复源码，保留旧版本与验收断言…');
     const preflight=async updated=>{
       if(!prior||kind!=='browser-acceptance')return;
@@ -271,6 +290,26 @@ export async function executeAgenticNode({kind,root,design,taskId,incremental=fa
     await saveEvidence(current,{[channel]:{passed,cases},...(channel==='http'?{browser:null}:{})});
     const stdout=cases.map(item=>`[${item.passed?'通过':'失败'}] ${item.name}${item.status?' · HTTP '+item.status:''}${item.error?' · '+item.error:''}`).join('\n');
     return result(stdout,cases.filter(item=>!item.passed).map(item=>item.error||item.name).join('\n'),passed?0:1);
+  };
+  const repairInvalidBrowserFixtures=async(current,prior)=>{
+    if(kind!=='browser-acceptance'||!prior?.webPlan?.browserCases?.length)return false;
+    let evidence;try{evidence=await loadEvidence(current);}catch{return false;}
+    const recorded=evidence.browser?.cases;
+    if(evidence.browser?.passed!==false||!Array.isArray(recorded))return false;
+    const failed=new Map(recorded.filter(item=>!item.passed).map(item=>[item.name,item.error||'']));
+    const kept=[],removed=[];
+    for(const [index,item] of prior.webPlan.browserCases.entries()){
+      const reason=failed.has(item.name)?invalidBrowserFixtureReason(item,failed.get(item.name),prior.webPlan.browserCases.slice(0,index)):null;
+      if(reason)removed.push({name:item.name,reason});else kept.push(item);
+    }
+    if(!removed.length||!kept.length)return false;
+    const webPlan={...prior.webPlan,browserCases:kept};
+    const removedNames=new Set(removed.map(item=>item.name));
+    const trace=Array.isArray(prior.trace)?prior.trace.filter(entry=>!(entry.channel==='browser'&&removedNames.has(entry.name))):prior.trace;
+    const persisted={version:current.manifest.version,summary:prior.summary,findings:prior.findings,webPlan,...(trace?{trace}:{}),platformPlanRepairs:removed};
+    await writeFile(path.join(root,'review.json'),JSON.stringify(persisted,null,2),'utf8');
+    log(`浏览器验收计划修正：剔除 ${removed.length} 条夹具错误用例（${removed.map(item=>item.name).join('、')}），保留有效用例并留痕`);
+    return true;
   };
   if(kind==='task-development'){
     const task=implementation.find(t=>t.id===taskId);
@@ -421,5 +460,3 @@ export async function readAcceptanceMatrix(root,design){
   }catch(error){if(error.code!=='ENOENT')throw error;}
   return {...buildAcceptanceMatrix(baseline,review.trace||[],evidence,current.manifest.completedTasks),version:current.manifest.version};
 }
-
-

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { validateCodingOutput, validateReviewOutput, executeAgenticNode, classifyReviewFindings } from '../server/agentic.mjs';
+import { validateCodingOutput, validateReviewOutput, executeAgenticNode, classifyReviewFindings, invalidBrowserFixtureReason } from '../server/agentic.mjs';
 import { runGeneratedTests } from '../server/runner.mjs';
 import { executionNodesFor } from '../server/workflows.mjs';
 
@@ -192,4 +192,15 @@ test('独立审查中针对平台托管启动器或冻结测试的 blocking 降�
  assert.equal(out[6].severity,'warning','原 warning 保持原样');
  assert.equal(out[6].message,'已有的平台提示');
  assert.equal(classifyReviewFindings([{severity:'blocking',location:'src/server.mjs',message:'业务入口问题'}])[0].severity,'blocking','src/server.mjs 是业务模块，不能被当成平台启动器放行');
+});
+
+test('识别浏览器验收中不可满足的夹具错误，同时保留可能由真实产品缺陷导致的失败',()=>{
+ const create={name:'新建并保存',steps:[{action:'fill',selector:'#note-title',value:'a'},{action:'click',selector:'#new-note-btn'},{action:'click',selector:'#save-btn'}]};
+ const remove={name:'删除需二次确认',steps:[{action:'click',selector:'#new-note-btn'},{action:'fill',selector:'#note-title',value:'待删除'},{action:'click',selector:'#save-btn'},{action:'click',selector:'#delete-btn'},{action:'click',selector:'#confirm-dialog-ok'},{action:'assertText',selector:'#list-status',value:'暂无记事'}]};
+ assert.equal(invalidBrowserFixtureReason(remove,'文本断言 #list-status 未满足；预期包含 "暂无记事"，页面实际 "不可见："',[]),null,'没有其他数据时这条删除用例可能成立');
+ assert.match(invalidBrowserFixtureReason(remove,'文本断言 #list-status 未满足；预期包含 "暂无记事"，页面实际 "不可见："',[create])||'',/共享数据/);
+ const degraded={name:'降级横幅展示备份路径',steps:[{action:'assertVisible',selector:'#degraded-banner'}]};
+ assert.match(invalidBrowserFixtureReason(degraded,'可见性断言 #degraded-banner 未满足（false）',[create])||'',/正常空数据下该横幅应隐藏/);
+ const realFailure={name:'新建并保存',steps:[{action:'click',selector:'#new-note-btn'},{action:'fill',selector:'#note-title',value:'a'},{action:'click',selector:'#save-btn'},{action:'assertText',selector:'#save-status',value:'已保存'}]};
+ assert.equal(invalidBrowserFixtureReason(realFailure,'文本断言 #save-status 未满足；预期包含 "已保存"',[]),null,'真实的保存状态断言失败不能当作夹具错误剔除');
 });
