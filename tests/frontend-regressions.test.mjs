@@ -51,5 +51,6 @@ test('课堂在线界面不再硬编码假身份，并提供二次核查与重�
   assert.match(classroom, /data-action="moderator-continue"/);
   assert.match(classroom, /请主持人裁决建议并续议（AI建议，非人工批准）/);
   assert.match(classroom, /const discussionAction=action==='agent-discussion'\|\|action==='moderator-continue'/);
+  assert.match(classroom, /requestJson\('\/api\/classroom1\/cases\/'\+id\+'\/'\+action,\{method:'POST',body:'\{"background":true\}'/, '主持人续议按钮必须向 moderator-continue 路由提交，而不能复用 agent-discussion 路由');
   assert.match(classroom, /需求基线确认后才能导出正式设计规格/);
 });

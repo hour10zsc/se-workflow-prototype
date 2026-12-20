@@ -220,7 +220,7 @@ async function executeAction(action,payload={}) {
     const id=current.id,token=++generation;
     busy=true;tab='discussion';discussionError='';render();
     try{
-      const status=await requestJson('/api/classroom1/cases/'+id+'/agent-discussion',{method:'POST',body:'{"background":true}',signal:AbortSignal.timeout(10000)});
+      const status=await requestJson('/api/classroom1/cases/'+id+'/'+action,{method:'POST',body:'{"background":true}',signal:AbortSignal.timeout(10000)});
       if(token!==generation)return;
       live=status;render();follow(id,token);
     }catch(error){
