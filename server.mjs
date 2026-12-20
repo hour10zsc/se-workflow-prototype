@@ -135,7 +135,9 @@ async function performSpecialNode(runId,node,control){
 async function executeCommandNode(runId,node,worktreePath,control){
   const maxAttempts=Math.max(1,node.maxAttempts||1);
   const priorAttempts=node.attemptCount?store.listNodeAttempts(runId,node.id):[];
-  let previousResult=priorAttempts.filter(a=>a.status!=='running').at(-1)||null;
+  // interrupted 表示上次进程被重启打断，并不是模型/命令的真实失败；
+  // 不能据此触发 Agent 的“修复”分支，只把它当作没有历史结果重新执行。
+  let previousResult=priorAttempts.filter(a=>!['running','interrupted'].includes(a.status)).at(-1)||null;
   for(let attempt=1;attempt<=maxAttempts;attempt++){
     if(control.cancelled) return 'cancelled';
     const startedAt=new Date().toISOString();
@@ -214,6 +216,8 @@ async function executeRun(runId){
         }
         await new Promise(resolve=>{control.resume=resolve;});
         control.resume=null;
+        // 暂停期间被取消：交给循环顶部的取消分支收尾，不能把状态改回 running。
+        if(control.cancelled) continue;
         store.setRunStatus(runId,'running');
         broadcast(runId,{type:'run.resumed',run:store.getRun(runId)});
       }
@@ -264,7 +268,7 @@ async function executeRun(runId){
 }
 
 async function handleApi(req, res, pathname, url) {
-  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.14.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
+  if (pathname === '/api/health') { json(res, 200, { ok:true, version:'3.15.0', database:path.join(dataDir,'orchestrator.sqlite'), recoveredRuns:recoveredRuns.length }); return true; }
   if (pathname === '/api/model/status' && req.method === 'GET') { json(res, 200, modelStatus()); return true; }
   if (pathname === '/api/model/config' && req.method === 'POST') { json(res, 200, configureModel(await readJson(req))); return true; }
   if (pathname === '/api/model/test' && req.method === 'POST') { const body=await readJson(req);json(res, 200, await testModel({provider:body.provider,model:body.model})); return true; }
@@ -308,7 +312,7 @@ async function handleApi(req, res, pathname, url) {
       json(res,200,status);return true;
     }
   }
-  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion|discussion-ruling)$/);
+  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion|discussion-ruling|domain-review|budget-approve|second-check)$/);
   if(classroom1ActionMatch && req.method==='POST'){
     try{
       const [,id,action]=classroom1ActionMatch;
@@ -492,6 +496,29 @@ async function handleApi(req, res, pathname, url) {
       const control=controls.get(runId);
       const waiter=control?.approvalWaiters?.get(approval.nodeId);
       if(waiter){control.approvalWaiters.delete(approval.nodeId);waiter(approval);}
+      else{
+        // 服务重启后等待器只存在于旧进程内存中。此时根据已持久化的审批结果
+        // 直接推进/拒绝该节点，并让运行继续，而不是把运行永远留在 waiting_human。
+        const waiting=store.getRun(runId);
+        const node=waiting?.nodes.find(item=>item.id===approval.nodeId);
+        if(waiting?.status==='waiting_human'&&node?.status==='waiting_human'){
+          const stamp=new Date().toISOString();
+          if(approval.decision==='approved'){
+            store.setNodeStatus(runId,node.id,'succeeded',{exitCode:0,stdout:'approved by '+(approval.decidedBy||'operator'),finishedAt:stamp});
+            observability.record(runId,'approval.approved',{run:store.getRun(runId),nodeId:node.id,approval},{category:'human',actor:approval.decidedBy||'operator'});
+            broadcast(runId,{type:'approval.approved',run:store.getRun(runId),nodeId:node.id,approval});
+            executeRun(runId).catch(error=>{
+              try{store.setRunStatus(runId,'failed',{error:error.message,finishedAt:new Date().toISOString()});broadcast(runId,{type:'run.failed',run:store.getRun(runId)});}catch{}
+            });
+          }else{
+            const message=approval.comment||'审批拒绝';
+            store.setNodeStatus(runId,node.id,'failed',{exitCode:1,stderr:message,finishedAt:stamp});
+            store.setRunStatus(runId,'failed',{error:message,finishedAt:stamp});
+            observability.record(runId,'approval.rejected',{run:store.getRun(runId),nodeId:node.id,approval},{category:'human',actor:approval.decidedBy||'operator'});
+            broadcast(runId,{type:'approval.rejected',run:store.getRun(runId),nodeId:node.id,approval});
+          }
+        }
+      }
       json(res,200,approval);
     }catch(error){json(res,409,{error:error.message});}
     return true;
@@ -505,6 +532,8 @@ async function handleApi(req, res, pathname, url) {
     control.cancelled=true;control.paused=false;controls.set(runId,control);
     for(const abort of control.aborts?.values?.()||[]) abort.abort();
     for(const [nodeId,resolve] of control.approvalWaiters||[]) resolve({decision:'cancelled',decidedBy:'operator',comment:'运行已取消',nodeId});
+    // 若 executeRun 正停在“暂停”等待点，必须唤醒它，否则协程和 control.active 永不释放。
+    if(control.resume){const resume=control.resume;control.resume=null;resume();}
     for(const node of run.nodes.filter(item=>!['succeeded','failed','cancelled'].includes(item.status))) store.setNodeStatus(runId,node.id,'cancelled',{finishedAt:new Date().toISOString(),stderr:'运行已取消'});
     store.setRunStatus(runId,'cancelled',{error:'运行已取消',finishedAt:new Date().toISOString()});
     observability.record(runId,'run.cancelled',{run:store.getRun(runId)},{actor:'operator'});
@@ -546,6 +575,7 @@ async function handleApi(req, res, pathname, url) {
     if (action === 'start' || action === 'resume') {
       const allowed = action === 'start' ? ['ready','paused'] : ['paused'];
       if (!allowed.includes(run.status)) { json(res,409,{ error:`当前状态不能${action === 'start' ? '启动' : '继续'}：${run.status}` }); return true; }
+      if (run.status === 'paused') store.requeueInterruptedNodes(runId);
       const control = controls.get(runId);
       if (control?.active) {
         control.paused = false;
@@ -648,7 +678,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-export { server, store };
+export { server, store, controls };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 4173;
@@ -657,5 +687,3 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`Data: ${path.join(dataDir,'orchestrator.sqlite')}`);
   });
 }
-
-

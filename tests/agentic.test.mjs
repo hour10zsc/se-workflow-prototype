@@ -46,7 +46,8 @@ test('real generated tests deny filesystem writes and treat skipped or missing t
 test('coding produces real source and tests, failed test repairs once, review executes separate tests',async()=>{
   const dir=await root();
   const calls=[];
-  const outputs=[candidate('export const add=(a,b)=>a-b;'),candidate(),review()];
+  // 非任务拆分路径的修复同样只返回变更文件，不应再要求模型重复提交完整测试或全量源码。
+  const outputs=[candidate('export const add=(a,b)=>a-b;'),{files:[{path:'src/index.mjs',content:'export const add=(a,b)=>a+b;'}],summary:'只修复变更的源码文件'},review()];
   const call=async(messages)=>{calls.push(messages);return {data:outputs.shift()};};
   const run=(kind,previousResult)=>executeAgenticNode({kind,root:dir,design:{spec:{original:'add two numbers'},plan:{tasks:[]}},previousResult,call});
   assert.equal((await run('coding')).exitCode,0);
@@ -60,6 +61,7 @@ test('coding produces real source and tests, failed test repairs once, review ex
   assert.equal(verified.exitCode,0,verified.stdout+verified.stderr);
   assert.match(verified.stdout,/adds values/);assert.match(verified.stdout,/negative input/);
   assert.equal(calls.length,3);
+  assert.match(calls[1][1].content,/previousFiles/);
 });
 
 test('review test failure or blocking review finding prevents quality gate success',async()=>{

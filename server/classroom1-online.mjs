@@ -5,7 +5,8 @@ import { MAX_DISCUSSION_ROUNDS } from './model.mjs';
 import {
   createCase, advance, reviewConsensus, approveProposal, confirmBaseline,
   triggerLoop, satisfyLoopExit, allGates, qualityMetrics, traceCoverage, recordRuling,
-  replayFrames, evidenceChain, toDesignSpec, STAGES, PROJECT_TYPES,
+  performSecondCheck, recordDomainReview, approveProjectBudget,
+  replayFrames, evidenceChain, toDesignSpec, STAGES, PROJECT_TYPES, ruleDimensions,
 } from '../classroom1/engine.mjs';
 
 function stageInfo(id) {
@@ -131,12 +132,13 @@ function applyAgentResult(state, result, model = {}) {
   const keyDecisions = asList(proposal.keyDecisions);
 
   issues.forEach((issue, index) => {
-    requirements[index % requirements.length].source = {
-      idea: state.idea.id, issue: issue.id, proposal: 'P1-AI', approval: 'D-01',
-    };
+    const target = requirements.find(item => item.id === issue.requirement) || requirements[index % requirements.length];
+    target.source = { idea: state.idea.id, issue: issue.id, proposal: 'P1-AI', approval: '' };
   });
   requirements.forEach(requirement => {
-    if (!requirement.source?.idea) requirement.source = { idea: state.idea.id, issue: issues[0].id, proposal: 'P1-AI', approval: 'D-01' };
+    const linked = issues.find(item => item.requirement === requirement.id) || issues[requirements.indexOf(requirement) % Math.max(1, issues.length)];
+    if (!requirement.source?.idea) requirement.source = { idea: state.idea.id, issue: linked?.id || issues[0]?.id || 'ISS-01', proposal: 'P1-AI', approval: '' };
+    else if (!requirement.source.issue && linked) requirement.source.issue = linked.id;
   });
 
   const agentMap = Object.fromEntries((result.agents || []).map(agent => [agent.id, agent]));
@@ -235,7 +237,7 @@ function applyAgentResult(state, result, model = {}) {
     facts, assumptions, risks, openQuestions,
     options: state.brief.options, objections: state.brief.objections, conclusion: recommendation,
     estimate: state.proposal.estimate, proposalAssumptions, recommendation,
-    dimensions: state.evaluation?.dimensions || [],
+    dimensions: [],
     requirements, modules, acceptanceTexts,
     interfaces: asText(synthesis.interfaces, '接口以讨论记录中的需求契约为准。'),
     dataModel: asText(synthesis.dataModel, '数据模型待技术设计确认。'),
@@ -248,8 +250,8 @@ function applyAgentResult(state, result, model = {}) {
   };
   state.trace = requirements.map((requirement, index) => ({
     idea: state.idea.id,
-    issue: issues[index % issues.length].id,
-    proposal: 'P1-AI', approval: 'D-01', requirement: requirement.id,
+    issue: issues.find(item => item.requirement === requirement.id)?.id || issues[index % Math.max(1, issues.length)]?.id || 'ISS-01',
+    proposal: 'P1-AI', approval: '', requirement: requirement.id,
     acceptance: requirement.acceptance.join('/'), status: '待确认',
   }));
   state.artifactStates = {
@@ -267,15 +269,12 @@ function applyAgentResult(state, result, model = {}) {
       objection: state.decision.objection, risks,
     },
   };
-  state.evaluationReports = (state.evaluationReports || []).map((report, index) => {
-    const evidence = [
-      agentMap.BIZ?.recommendations?.[0] || agentMap.BIZ?.proposals?.[0],
-      agentMap.ARCH?.architecture || agentMap.ARCH?.findings?.[0],
-      agentMap.QA?.acceptanceCriteria?.[0] || agentMap.QA?.acceptanceChanges?.[0],
-      agentMap.ARCH?.estimate || agentMap.ARCH?.roundSummary || agentMap.DEV?.estimate || agentMap.DEV?.roundSummary,
-    ][index];
-    return { ...report, evidence: asText(evidence, report.evidence), uncertainty: report.uncertainty || 'Agent 输出需人工复核' };
-  });
+  // 真实 Agent 候选替换了需求、模块与方案：旧样例的四维评价、硬门与二次核查
+  // 全部作废。按新候选推导当前规则评价维度；进入评价阶段时由引擎重新生成待签署报告。
+  state.artifacts.dimensions = ruleDimensions(state);
+  state.evaluation = { hardGates: [], dimensions: state.artifacts.dimensions, passed: false };
+  state.secondChecks = [];
+  state.evaluationReports = [];
   // Preserve completed rounds from earlier discussions before replacing the current candidate.
   if(state.agentRun) state.agentRunHistory=[...(state.agentRunHistory||[]),state.agentRun];
   state.agentRun = {
@@ -406,6 +405,9 @@ export class Classroom1OnlineService {
     else if(action==='confirm') result=confirmBaseline(state,payload);
     else if(action==='loop') result=triggerLoop(state,payload);
     else if(action==='loop-satisfy') result=satisfyLoopExit(state,payload);
+    else if(action==='domain-review') result=recordDomainReview(state,payload);
+    else if(action==='budget-approve') result=approveProjectBudget(state,payload);
+    else if(action==='second-check') result=performSecondCheck(state,payload);
     else throw Object.assign(new Error('不支持的作业 1 操作'),{statusCode:400});
     this.store.saveClassroom1Case(result.state||state);
     const saved=this.store.getClassroom1Case(id);
@@ -417,25 +419,39 @@ export class Classroom1OnlineService {
     if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
     const logs=[];
     if(discussionBlocked(state))return {ok:false,message:'讨论尚未达成共识，自动推进已阻断，请先人工裁决。',state:this.view(state),logs:['需人工裁决']};
+    if(!asText(payload.tech)||!asText(payload.po))return {ok:false,message:'一键预演必须明确填写技术负责人和产品负责人姓名，不能使用预置身份。',state:this.view(state),logs:['缺少具名操作人']};
+    const cfg=PROJECT_TYPES[state.type]||PROJECT_TYPES.standard;
     for(let i=0;i<30;i++) {
       if(state.stage==='integration' && (!state.proposal.consensus || !state.proposal.techReviewed || !state.proposal.poReviewed)) {
-        const result=reviewConsensus(state,{tech:payload.tech||'技术负责人',po:payload.po||'产品负责人'});
-        state=result.state; logs.push(result.message);
+        const result=reviewConsensus(state,{tech:payload.tech,po:payload.po,note:asText(payload.note)||undefined});
+        logs.push(result.message); if(!result.ok)break; state=result.state;
       }
       if(state.stage==='approval' && !['批准','附条件批准'].includes(state.approvals.proposal.result)) {
-        const result=approveProposal(state,{result:'批准',approver:payload.approver||'PO'});
-        state=result.state; logs.push(result.message);
+        if(state.type==='major' && !allGates(state).find(g=>g.id==='GD')?.passed){logs.push('重大项目需由具名人员完成领域评审与预算授权（GD 门），一键预演不能代替。');break;}
+        const result=approveProposal(state,{result:'批准',approver:asText(payload.approver)||asText(payload.po)});
+        logs.push(result.message); if(!result.ok)break; state=result.state;
+      }
+      if(state.stage==='evaluation' && cfg.secondCheck){
+        for(const report of state.evaluationReports||[]){
+          const check=report.secondCheckRecord;
+          if(check&&check.conclusion==='通过'&&check.reviewer&&check.evidence&&check.at)continue;
+          const signed=performSecondCheck(state,{reportId:report.id,reviewer:asText(payload.tech)||asText(payload.po),conclusion:'通过',evidence:asText(payload.secondCheckEvidence)||'一键预演：由调用方明确提供的具名复核人确认复审核对'});
+          logs.push(signed.message); if(!signed.ok)break; state=signed.state;
+        }
       }
       if(state.stage==='confirmation' && state.approvals.baseline.status!=='Confirmed') {
-        const result=confirmBaseline(state,{approver:payload.approver||'PO',po:payload.po||'PO',tech:payload.tech||'技术负责人',qa:payload.qa||'测试负责人',user:payload.user||'用户代表'});
+        const result=confirmBaseline(state,{approver:asText(payload.approver)||asText(payload.po),po:payload.po,tech:payload.tech,qa:payload.qa,user:payload.user});
         if(result.ok) {
           state=result.state; logs.push(result.message); this.store.saveClassroom1Case(state); break;
         }
+        logs.push(result.message); this.store.saveClassroom1Case(state); break;
       }
+      const beforeStage=state.stage;
       const result=advance(state);
       state=result.state; logs.push(result.message);
       this.store.saveClassroom1Case(state);
       if(!result.ok) break;
+      if(state.stage===beforeStage) break;
       if(state.approvals.baseline.status==='Confirmed') break;
     }
     return {state:this.view(this.store.getClassroom1Case(id)), logs};
@@ -463,7 +479,8 @@ export class Classroom1OnlineService {
   ruleDiscussion(state,payload={}){
     const run=state.agentRun;
     if(!run?.protocol||run.stopReason!=='escalated'||run.ruling||!['intake','discussion'].includes(state.stage))return {ok:false,message:'没有待裁决的当前讨论。',state:this.view(state)};
-    const decision=payload.decision,conclusion=asText(payload.conclusion),basis=asText(payload.basis),decider=asText(payload.decider,'人工操作（未署名）');
+    const decision=payload.decision,conclusion=asText(payload.conclusion),basis=asText(payload.basis),decider=asText(payload.decider);
+    if(!decider)return {ok:false,message:'人工裁决必须填写具名裁决人。',state:this.view(state)};
     if(!['accept','revise'].includes(decision))return {ok:false,message:'请选择处理方式。',state:this.view(state)};
     if(decision==='accept'&&run.blocking?.some(item=>item.id==='candidate-format'))return {ok:false,message:'候选规格不完整，只能退回修订。',state:this.view(state)};
     const actionLabel=decision==='accept'?'人工批准当前候选':'退回修订并重新讨论';
@@ -484,6 +501,7 @@ export class Classroom1OnlineService {
     const state=this.store.getClassroom1Case(id);
     if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
     if(discussionBlocked(state))throw Object.assign(new Error('当前讨论尚未通过，不能导出正式设计规格'),{statusCode:409});
+    if(state.approvals?.baseline?.status!=='Confirmed')throw Object.assign(new Error('需求基线尚未确认，不能导出正式设计规格'),{statusCode:409});
     return toDesignSpec(state);
   }
 

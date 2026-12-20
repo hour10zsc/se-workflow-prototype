@@ -98,22 +98,38 @@ test('online classroom1 auto run reaches confirmed baseline and exports artifact
 test('online classroom1 supports review approval and confirmation actions separately', () => {
   const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-online-step-')));
   const service=new Classroom1OnlineService(store);
-  let current=service.create({sample:'campus',title:'分步案例'});
-  current=service.act(current.id,'advance',{}).state;
-  current=service.act(current.id,'advance',{}).state;
+  const id=service.create({sample:'campus',title:'分步案例'}).id;
+  let current=service.get(id);
+  const act=(action,payload={})=>{const r=service.act(id,action,payload);assert.equal(r.ok,true,`${action}: ${r.message}`);return (current=r.state);};
+  current=act('advance',{});
+  current=act('advance',{});
   assert.equal(current.stage,'integration');
-  current=service.act(current.id,'review',{tech:'技术负责人',po:'PO'}).state;
+  assert.equal(service.act(id,'review',{}).ok,false,'无具名校对人不得到达共识');
+  current=act('review',{tech:'技术负责人甲',po:'产品负责人乙'});
   assert.equal(current.proposal.consensus,true);
-  current=service.act(current.id,'advance',{}).state;
-  current=service.act(current.id,'advance',{}).state;
+  assert.equal(current.proposal.techReviewed,'技术负责人甲');
+  current=act('advance',{});
+  assert.equal(current.stage,'evaluation');
+  assert.equal(current.evaluationReports.length,4);
+  assert.ok(current.evaluationReports.every(report=>report.secondCheckRecord===null),'报告不得预置通过签署');
+  assert.equal(current.summary.gates.find(g=>g.id==='G2').passed,false);
+  assert.equal(service.act(id,'second-check',{reportId:'EV-01',reviewer:'技术负责人甲',conclusion:'通过',evidence:''}).ok,false,'无证据不能签字');
+  for(const report of current.evaluationReports){
+    current=act('second-check',{reportId:report.id,reviewer:'技术负责人甲',conclusion:'通过',evidence:`已复核 ${report.dimension} 的证据与边界`});
+  }
+  assert.equal(current.summary.gates.find(g=>g.id==='G2').passed,true);
+  current=act('advance',{});
   assert.equal(current.stage,'approval');
-  current=service.act(current.id,'approve',{result:'批准',approver:'PO'}).state;
+  assert.equal(service.act(id,'approve',{result:'批准',approver:''}).ok,false,'默认审批人已移除');
+  current=act('approve',{result:'批准',approver:'产品负责人乙'});
   assert.equal(current.approvals.proposal.result,'批准');
-  current=service.act(current.id,'advance',{}).state;
-  current=service.act(current.id,'advance',{}).state;
+  current=act('advance',{});
+  current=act('advance',{});
   assert.equal(current.stage,'confirmation');
-  current=service.act(current.id,'confirm',{approver:'PO'}).state;
+  assert.equal(service.act(id,'confirm',{approver:'产品负责人乙'}).ok,false,'四角色必须分别具名确认');
+  current=act('confirm',{approver:'产品负责人乙',po:'产品负责人乙',tech:'技术负责人甲',qa:'测试负责人丙',user:'用户代表丁'});
   assert.equal(current.approvals.baseline.status,'Confirmed');
+  assert.match(service.designSpec(id),/R01/);
   store.close();
 });
 
@@ -197,6 +213,31 @@ test('real agent discussion produces case-specific requirements and an auditable
   assert.equal(updated.state.summary.agentMode,'deepseek-multi-round-agent');
   assert.equal(updated.state.summary.agentRoundCount,1);
   assert.equal(updated.state.agentRun.stopReason,'converged');
+  assert.equal(updated.state.evaluationReports.length,0,'真实 Agent 候选不得沿用旧样例评价报告');
+  assert.equal(updated.state.secondChecks.length,0);
+  assert.equal(updated.state.evaluation.hardGates.length,0);
+  assert.ok(updated.state.artifacts.dimensions.every(item=>!String(item.note).includes('预约成功率')),'评价维度必须来自新候选');
+  assert.throws(()=>service.designSpec(created.id),/需求基线尚未确认/,'未完成基线不得导出正式设计规格');
+  let current=service.get(created.id);
+  const act=(action,payload={})=>{const r=service.act(created.id,action,payload);assert.equal(r.ok,true,`${action}: ${r.message}`);current=r.state;return current;};
+  act('advance',{});act('advance',{});
+  assert.equal(current.stage,'integration');
+  act('review',{tech:'技术负责人甲',po:'产品负责人乙',note:'已核对巡检助手范围'});
+  act('advance',{});
+  assert.equal(current.stage,'evaluation');
+  assert.equal(current.evaluationReports.length,4);
+  assert.ok(current.evaluationReports.every(report=>report.secondCheckRecord===null));
+  assert.ok(current.artifacts.dimensions.some(item=>String(item.note).includes('统一记录并快速定位待处理问题')),'新的评价必须针对巡检助手候选');
+  for(const report of current.evaluationReports){
+    act('second-check',{reportId:report.id,reviewer:'技术负责人甲',conclusion:'通过',evidence:'已核对提交巡检记录与异常关闭的验收条件'});
+  }
+  act('advance',{});
+  assert.equal(current.stage,'approval');
+  act('approve',{result:'批准',approver:'产品负责人乙'});
+  act('advance',{});act('advance',{});
+  assert.equal(current.stage,'confirmation');
+  act('confirm',{approver:'产品负责人乙',po:'产品负责人乙',tech:'技术负责人甲',qa:'测试负责人丙',user:'用户代表丁'});
+  assert.equal(current.approvals.baseline.status,'Confirmed');
   assert.match(service.designSpec(created.id),/提交巡检记录/);
   store.close();
 });

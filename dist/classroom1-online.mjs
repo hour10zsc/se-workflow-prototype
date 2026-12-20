@@ -20,6 +20,15 @@ const requestedTab=initialTab||new URLSearchParams(location.search).get('tab');
 let cases=[], current=null, tab=allowedInitialTabs.has(requestedTab)?requestedTab:'overview', toastTimer=null, busy=false, discussionRoundIndex=0, discussionRunIndex=0;
 let discussionError='';
 let live=null, timer, generation=0;
+const ACTOR_KEY='c1-online-actor-identities-v1';
+const actors={operator:'',tech:'',po:'',qa:'',user:''};
+try{const storedActors=JSON.parse(localStorage.getItem(ACTOR_KEY)||'{}');for(const key of Object.keys(actors))if(typeof storedActors[key]==='string')actors[key]=storedActors[key].slice(0,80);}catch{}
+function saveActors(){try{localStorage.setItem(ACTOR_KEY,JSON.stringify(actors));}catch{}}
+const actorValue=key=>String(actors[key]||'').trim();
+function actorFieldsMarkup(){
+  const field=(key,label,placeholder)=>`<label style="display:flex;flex-direction:column;gap:3px;font-size:12px">${label}<input data-actor-field="${key}" value="${esc(actors[key]||'')}" placeholder="${placeholder}" autocomplete="off" spellcheck="false" style="font:inherit;padding:4px 6px;min-width:130px"></label>`;
+  return `<details class="c1-actor-box" style="margin-bottom:8px" ${Object.values(actors).some(Boolean)?'':'open'}><summary style="cursor:pointer;font-weight:600">人工操作身份（必须由操作人本人填写，不预填默认姓名）</summary><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${field('operator','操作人（回路/裁决）','姓名')}${field('tech','技术负责人','姓名')}${field('po','产品负责人 / 方案审批人','姓名')}${field('qa','测试负责人','姓名')}${field('user','用户代表','姓名')}</div></details>`;
+}
 function progressText(){
   if(!live)return '';
   if(live.offline)return '连接中断，正在重新获取进度，请勿重复提交';
@@ -118,17 +127,20 @@ function renderMetrics() {
 function renderActions() {
   if(live)return `<section class="c1-action-panel dv-in-progress"><span id="dv-progress" role="status">${esc(progressText())}</span><button class="c1-btn secondary" data-action="discussion-cancel">取消本次讨论</button></section>`;
   const stage=current.stage;
-  const approvalButtons=stage==='approval'?`<select id="approval-result"><option>批准</option><option>退回修改</option><option>否决</option></select><button class="c1-btn primary" data-action="approve">提交方案审批</button>`:'';
+  const approvalButtons=stage==='approval'?`<select id="approval-result"><option>批准</option><option>附条件批准</option><option>退回修改</option><option>否决</option></select><input id="approval-conditions" placeholder="附条件（用；分隔，仅附条件批准需要）" style="min-width:220px"><button class="c1-btn primary" data-action="approve">提交方案审批</button>`:'';
   const reviewButton=stage==='integration'?`<button class="c1-btn primary" data-action="review">技术 / PO 共识校对</button>`:'';
   const confirmButton=stage==='confirmation'&&current.approvals?.baseline?.status!=='Confirmed'?`<button class="c1-btn primary" data-action="confirm">四角色确认需求基线</button>`:'';
   const pending=current.pendingLoops?.[0];
   const loopButton=pending?`<button class="c1-btn secondary" data-action="loop-satisfy">完成 ${esc(pending.loopId)} 回路</button>`:`<button class="c1-btn secondary" data-action="loop">触发评价纠偏回路 B</button>`;
+  const major=current.type==='major';
+  const gdReview=current.artifacts?.domainReview,budget=current.artifacts?.budgetApproved;
+  const gdButtons=major&&['evaluation','approval'].includes(stage)?`${gdReview?.conclusion==='通过'?`<span class="c1-badge ok">领域评审已由 ${esc(gdReview.reviewer)} 签署</span>`:`<button class="c1-btn secondary" data-action="domain-review">记录领域评审通过</button>`}${budget?.approver?`<span class="c1-badge ok">预算已由 ${esc(budget.approver)} 授权</span>`:`<button class="c1-btn secondary" data-action="budget-approve">记录预算与资源授权</button>`}`:'';
   const blocked=current.summary?.discussionBlocked;
   const pendingRuling=current.agentRun?.protocol&&current.agentRun.stopReason==='escalated'&&!current.agentRun.ruling;
   const canAdvance=!blocked&&!(stage==='confirmation'&&current.approvals?.baseline?.status==='Confirmed');
   const agentButton=!pendingRuling&&tab!=='discussion'&&['intake','discussion'].includes(stage)?`<button class="c1-btn secondary" data-action="agent-discussion">${current.agentRun?'重新运行多轮 Agent':'运行多轮 Agent 讨论'}</button>`:'';
   const hasPrimary=Boolean(reviewButton||approvalButtons||confirmButton);
-  return `<section class="c1-action-panel"><div class="c1-actions">${agentButton}${reviewButton}${approvalButtons}${confirmButton}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?'需处理讨论裁决后继续':'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示'}</span></section>`;
+  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?'需处理讨论裁决后继续':'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口需在身份栏填写具名人员'}</span></section>`;
 }
 function renderTabs() {
   const tabs=[['overview','概览'],['discussion','讨论'],['evaluation','评价'],['approval','审批'],['requirements','需求'],['events','事件']];
@@ -154,7 +166,14 @@ function exportDiscussion(){
 }
 function renderEvaluation() {
   const reports=current.evaluationReports||[];
-  return `<div class="c1-grid">${reports.map(report=>`<section class="c1-card"><div class="c1-kicker">${esc(report.dimension)}</div><h3>${esc(report.agent)} · ${esc(report.verdict)}</h3><p><b>证据：</b>${esc(report.evidence)}</p><p><b>独立性：</b>${esc(report.independence)}</p><p><b>不确定性：</b>${esc(report.uncertainty||'无')}</p></section>`).join('')}</div>`;
+  if(!reports.length)return '<div class="c1-card"><h3>尚未生成评价报告</h3><p>流程进入独立评价阶段后，规则引擎会基于当前候选生成四维评价报告，并由人工逐份完成二次核查签署。</p></div>';
+  const evidenceInput=`<div class="c1-card" style="margin-bottom:10px"><label style="display:flex;flex-direction:column;gap:4px"><b>二次核查证据（复核人取自上方身份栏“技术负责人”，留空则使用操作人）</b><input id="second-check-evidence" placeholder="写明复核了哪些前提、证据与边界" autocomplete="off" style="font:inherit;padding:6px"></label></div>`;
+  return `${evidenceInput}<div class="c1-grid">${reports.map(report=>{
+    const check=report.secondCheckRecord;
+    const status=check?`${esc(check.reviewer)} · ${esc(check.conclusion)}${check.evidence?` · ${esc(check.evidence)}`:''}`:'未签署';
+    const actions=check?.conclusion==='通过'?'':`<div style="display:flex;gap:6px;margin-top:8px"><button class="c1-btn secondary" data-action="second-check" data-report="${esc(report.id)}" data-conclusion="通过">复核通过</button><button class="c1-btn secondary" data-action="second-check" data-report="${esc(report.id)}" data-conclusion="退回">退回</button></div>`;
+    return `<section class="c1-card"><div class="c1-kicker">${esc(report.dimension)}</div><h3>${esc(report.agent)} · ${esc(report.verdict)}</h3><p><b>证据：</b>${esc(report.evidence)}</p><p><b>独立性：</b>${esc(report.independence)}</p><p><b>不确定性：</b>${esc(report.uncertainty||'无')}</p><p><b>二次核查：</b>${status}</p>${actions}</section>`;
+  }).join('')}</div>`;
 }
 function renderApproval() {
   const a=current.approvals, loops=current.loops||[], anomalies=current.anomalies||[];
@@ -179,9 +198,11 @@ function render() {
   if(!current) { $('#app').innerHTML='<div class="c1-empty">尚未选择案例</div>'; return; }
   $('#header-title').textContent=current.title;
   renderCaseList();
-  $('#download-spec').href=`/api/classroom1/cases/${current.id}/design-spec`;
-  $('#download-evidence').href=`/api/classroom1/cases/${current.id}/evidence?format=md`;
   const confirmed=current.approvals?.baseline?.status==='Confirmed';
+  const specLink=$('#download-spec');
+  if(confirmed){specLink.href=`/api/classroom1/cases/${current.id}/design-spec`;specLink.removeAttribute('aria-disabled');specLink.title='下载已确认的设计规格';}
+  else{specLink.removeAttribute('href');specLink.setAttribute('aria-disabled','true');specLink.title='需求基线确认后才能导出正式设计规格';}
+  $('#download-evidence').href=`/api/classroom1/cases/${current.id}/evidence?format=md`;
   $('#handoff-plan').disabled=!confirmed;
   $('#handoff-plan').title=confirmed?'导入已确认的需求规格':'请先完成需求基线确认';
   onState({id:current.id,title:current.title,baseline:current.baseline,confirmed});
@@ -247,7 +268,11 @@ $('#create-case').addEventListener('click',async()=>{
     showToast('已根据输入生成在线需求案例','ok');
   }catch(error){showToast(error.message,'error');}
 });
-$('#auto-demo').addEventListener('click',()=>executeAction('auto',{approver:'在线演示审批人',tech:'在线技术负责人',po:'在线产品负责人',qa:'在线测试负责人',user:'在线用户代表'}));
+$('#auto-demo').addEventListener('click',()=>{
+  const tech=actorValue('tech'),po=actorValue('po');
+  if(!tech||!po){showToast('一键预演也必须先在身份栏填写技术负责人和产品负责人姓名','error');return;}
+  executeAction('auto',{approver:actorValue('po'),tech,po,qa:actorValue('qa'),user:actorValue('user'),secondCheckEvidence:'一键预演：使用页面上填写的具名角色进行演示签署'});
+});
 const modelSettings=mountModelSettings($("#model-dialog"));
 function openModelConfig(){return modelSettings.open();}
 $("#model-config").addEventListener('click',openModelConfig);
@@ -272,15 +297,52 @@ root.addEventListener('click',event=>{
       requestJson('/api/classroom1/cases/'+current.id+'/discussion-cancel',{method:'POST',body:'{}',signal:AbortSignal.timeout(6000)}).catch(error=>{actionButton.disabled=false;showToast(error.message,'error');});
       return;
     }
-    if(action==='discussion-ruling'){const decision=$('#dv-ruling-decision').value,conclusion=$('#dv-ruling-conclusion').value.trim(),basis=$('#dv-ruling-basis').value.trim();executeAction(action,{decision,conclusion,basis});}
-    else if(action==='approve') executeAction('approve',{result:$('#approval-result').value,approver:'在线审批人'});
-    else if(action==='loop') executeAction('loop',{loopId:'B',reason:'评价发现风险不可接受，需要回到讨论纠偏',actor:'在线演示操作员'});
-    else if(action==='loop-satisfy'){const pending=current.pendingLoops?.[0];if(pending) executeAction('loop-satisfy',{loopId:pending.loopId,evidence:'已补充测试与风险处理证据',approver:'在线操作员'});}
-    else if(action==='confirm') executeAction('confirm',{approver:'PO',po:'PO',tech:'技术负责人',qa:'测试负责人',user:'用户代表'});
-    else if(action==='review') executeAction('review',{tech:'技术负责人',po:'产品负责人',note:'在线共识校对完成'});
+    if(action==='discussion-ruling'){const decider=actorValue('operator');if(!decider){showToast('请先填写操作人姓名','error');return;}const decision=$('#dv-ruling-decision').value,conclusion=$('#dv-ruling-conclusion').value.trim(),basis=$('#dv-ruling-basis').value.trim();executeAction(action,{decision,conclusion,basis,decider});}
+    else if(action==='approve'){
+      const approver=actorValue('po');if(!approver){showToast('请先在身份栏填写产品负责人 / 方案审批人姓名','error');return;}
+      const conditions=String($('#approval-conditions')?.value||'').split(/[;；\n]/).map(x=>x.trim()).filter(Boolean);
+      executeAction('approve',{result:$('#approval-result').value,approver,conditions});
+    }
+    else if(action==='loop'){const actor=actorValue('operator');if(!actor){showToast('请先填写操作人姓名','error');return;}executeAction('loop',{loopId:'B',reason:'评价发现风险不可接受，需要回到讨论纠偏',actor});}
+    else if(action==='loop-satisfy'){
+      const pending=current.pendingLoops?.[0],approver=actorValue('operator');
+      if(!pending)return; if(!approver){showToast('请先填写操作人姓名','error');return;}
+      const evidence=pending.loopId==='C'?'已修订 PRD 并复核可测性':pending.loopId==='B'?'已基于当前候选重新评价并完成二次核查签署':'已重新整合并完成技术/PO 共识校对';
+      executeAction('loop-satisfy',{loopId:pending.loopId,evidence,approver});
+    }
+    else if(action==='confirm'){
+      const po=actorValue('po'),tech=actorValue('tech'),qa=actorValue('qa'),user=actorValue('user');
+      if(!po||!tech||!qa||!user){showToast('四角色确认需分别填写 PO、技术负责人、测试负责人、用户代表姓名','error');return;}
+      executeAction('confirm',{approver:po,po,tech,qa,user});
+    }
+    else if(action==='review'){
+      const tech=actorValue('tech'),po=actorValue('po');
+      if(!tech||!po||tech===po){showToast('共识校对需分别填写技术负责人和产品负责人姓名（不能同一人）','error');return;}
+      executeAction('review',{tech,po,note:'在线共识校对完成'});
+    }
+    else if(action==='domain-review'){
+      const reviewer=actorValue('tech')||actorValue('operator');if(!reviewer){showToast('请先填写技术负责人或操作人姓名','error');return;}
+      const evidence=window.prompt('请输入领域评审通过的具体证据（必填）');if(!evidence?.trim())return;
+      executeAction(action,{reviewer,conclusion:'通过',evidence:evidence.trim()});
+    }
+    else if(action==='budget-approve'){
+      const approver=actorValue('po')||actorValue('operator');if(!approver){showToast('请先填写产品负责人或操作人姓名','error');return;}
+      const evidence=window.prompt('请输入预算与资源授权的具体依据（必填）');if(!evidence?.trim())return;
+      executeAction(action,{approver,evidence:evidence.trim()});
+    }
+    else if(action==='second-check'){
+      const reportId=actionButton.dataset.report,conclusion=actionButton.dataset.conclusion;
+      const reviewer=actorValue('tech')||actorValue('operator');const evidence=String($('#second-check-evidence')?.value||'').trim();
+      if(!reviewer){showToast('请先填写技术负责人或操作人姓名','error');return;}
+      if(!evidence){showToast('二次核查必须填写复核证据','error');return;}
+      executeAction('second-check',{reportId,reviewer,conclusion,evidence});
+    }
     else executeAction(action,{});
     return;
   }
+});
+root.addEventListener('input',event=>{
+  if(event.target.matches('[data-actor-field]')){actors[event.target.dataset.actorField]=event.target.value;saveActors();}
 });
 root.addEventListener('change',event=>{
   if(event.target.matches('[data-discussion-run]')){
@@ -301,4 +363,3 @@ if(document.querySelector('body > .c1-sidebar')){
   params.set('section','requirements');
   location.replace('/?'+params.toString());
 }
-

@@ -4,7 +4,7 @@ import {
   createCase, gateReport, allGates, advance, toDesignSpec, confirmBaseline, requestChange,
   approveProposal, reviewConsensus, triggerLoop, logAnomaly, qualityMetrics,
   assignAnomaly, resolveAnomaly, closeAnomaly, handoffReport, versionTimeline,
-  performSecondCheck, recordRuling, releaseCondition, satisfyLoopExit,
+  performSecondCheck, recordRuling, releaseCondition, satisfyLoopExit, recordDomainReview, approveProjectBudget,
   replayFrames, evidenceChain, traceCoverage, metricGate, METRIC_THRESHOLDS,
   metricTrend, gateEvidence, replayTrack, replayTrackSummary, METRIC_TREND_KEYS, REPLAY_TRACKS,
   PROJECT_TYPES, STAGES, AGENTS, AUTHORITY, DISCUSSION_PROTOCOL, HANDOFFS, ANOMALIES,
@@ -13,12 +13,52 @@ import {
 import { parseSpec, decompose, SAMPLES } from '../dist/engine.mjs';
 import { DEFAULT_SAMPLE_ID } from '../dist/personal-notes-sample.mjs';
 
-// 流程必须有人类动作：技术/PO 校对 → 方案审批 → 四角色需求确认。
+// 流程必须有人类动作：技术/PO 具名校对 → 独立评价与逐份二次核查 → 具名审批 → 四角色具名确认。
+const NAMES = { tech: '技术负责人甲', po: '产品负责人乙', qa: '测试负责人丙', user: '用户代表丁', operator: '操作员戊', approver: '审批人己' };
+function signAll(state) {
+  let next = state;
+  for (const report of next.evaluationReports || []) {
+    if (report.secondCheckRecord?.conclusion === '通过' && report.secondCheckRecord?.reviewer) continue;
+    const signed = performSecondCheck(next, { reportId: report.id, reviewer: NAMES.tech, conclusion: '通过', evidence: `已复核 ${report.dimension} 的证据与边界` });
+    if (!signed.ok) throw new Error('二次核查失败：' + signed.message);
+    next = signed.state;
+  }
+  return next;
+}
+function toStage(state, target) {
+  const cfg = PROJECT_TYPES[state.type];
+  for (let i = 0; i < 20; i++) {
+    if (cfg.stages.indexOf(state.stage) >= cfg.stages.indexOf(target)) return state;
+    if (state.stage === 'integration' && !(state.proposal.consensus && state.proposal.techReviewed && state.proposal.poReviewed)) {
+      const r = reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po });
+      if (!r.ok) throw new Error('共识校对失败：' + r.message); state = r.state;
+    }
+    if (state.stage === 'evaluation' && cfg.secondCheck) state = signAll(state);
+    if (state.stage === 'approval' && state.approvals.proposal.result === '待审批' && cfg.stages.indexOf(target) > cfg.stages.indexOf('approval')) {
+      const r = approveProposal(state, { result: '批准', approver: NAMES.po });
+      if (!r.ok) throw new Error('方案审批失败：' + r.message); state = r.state;
+    }
+    const r = advance(state);
+    state = r.state;
+    if (!r.ok) throw new Error('推进失败：' + r.message);
+  }
+  throw new Error('阶段推进次数过多');
+}
 function toBaseline(state) {
-  for (let i = 0; i < 14; i++) {
-    if (state.stage === 'integration' && !state.proposal.techReviewed) state = reviewConsensus(state).state;
-    if (state.stage === 'approval' && !APPROVAL_RESULTS.slice(0, 2).includes(state.approvals.proposal.result)) state = approveProposal(state).state;
-    if (state.stage === 'confirmation' && state.approvals.baseline.status !== 'Confirmed') state = confirmBaseline(state).state;
+  for (let i = 0; i < 20; i++) {
+    if (state.stage === 'integration' && !(state.proposal.consensus && state.proposal.techReviewed && state.proposal.poReviewed)) {
+      const r = reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po });
+      if (!r.ok) throw new Error(r.message); state = r.state;
+    }
+    if (state.stage === 'evaluation' && PROJECT_TYPES[state.type].secondCheck) state = signAll(state);
+    if (state.stage === 'approval' && state.approvals.proposal.result === '待审批') {
+      const r = approveProposal(state, { result: '批准', approver: NAMES.po });
+      if (!r.ok) throw new Error(r.message); state = r.state;
+    }
+    if (state.stage === 'confirmation' && state.approvals.baseline.status !== 'Confirmed') {
+      const r = confirmBaseline(state, { approver: NAMES.po, po: NAMES.po, tech: NAMES.tech, qa: NAMES.qa, user: NAMES.user });
+      if (!r.ok) throw new Error(r.message); state = r.state;
+    }
     const r = advance(state);
     state = r.state;
     if (!r.ok) throw new Error('推进失败：' + r.message);
@@ -83,11 +123,16 @@ test('四轮讨论协议留痕：未采纳意见与轮次上限升级', () => {
 });
 
 test('四维独立评价有证据、阈值、不确定性与二次核查', () => {
-  const state = createCase({ sample: 'campus' });
+  const opened = createCase({ sample: 'campus' });
+  assert.equal(opened.evaluationReports.length, 0, '初始案例不应预置已经通过的评价报告');
+  let state = toStage(opened, 'evaluation');
   assert.equal(state.evaluationReports.length, 4);
   assert.ok(state.evaluationReports.every(e => e.evidence && e.threshold && e.independence.includes('未引用')));
   assert.ok(state.evaluationReports.every(e => e.uncertainty));
-  assert.ok(state.evaluationReports.every(e => e.secondCheck !== '不适用'));
+  assert.ok(state.evaluationReports.every(e => e.secondCheckRecord === null && e.secondCheck !== '不适用'));
+  assert.equal(gateReport(state, 'G2').passed, false, '未完成二次核查签署前 G2 不得通过');
+  state = signAll(state);
+  assert.ok(state.evaluationReports.every(e => e.secondCheckRecord?.reviewer && e.secondCheckRecord?.conclusion === '通过'));
   assert.equal(gateReport(state, 'G2').passed, true);
 });
 
@@ -102,21 +147,31 @@ test('共识候选方案需技术负责人与 PO 校对才能过 GI 门', () => 
 });
 
 test('人工方案审批接受四种结果并拒绝非法结果', () => {
-  const state = createCase({ sample: 'campus' });
+  const state = toStage(createCase({ sample: 'campus' }), 'approval');
   for (const result of APPROVAL_RESULTS) {
-    const r = approveProposal(state, { result, approver: '产品负责人' });
+    const r = approveProposal(state, { result, approver: NAMES.po, ...(result === '附条件批准' ? { conditions: ['POC 验证后再进入开发'] } : {}) });
     assert.equal(r.ok, true);
     assert.equal(r.state.approvals.proposal.result, result);
+    assert.equal(r.state.approvals.proposal.approver, NAMES.po);
   }
   const bad = approveProposal(state, { result: 'AI 自动批准' });
   assert.equal(bad.ok, false);
   assert.equal(bad.state, state);
+  const unnamed = approveProposal(state, { result: '批准' });
+  assert.equal(unnamed.ok, false, '缺省审批人不得回退到事项负责人');
+  const early = approveProposal(createCase({ sample: 'campus' }), { result: '批准', approver: NAMES.po });
+  assert.equal(early.ok, false, '不能绕过阶段直接审批');
+  const rejected = approveProposal(state, { result: '否决', approver: NAMES.po }).state;
+  const overwrite = approveProposal(rejected, { result: '批准', approver: NAMES.po });
+  assert.equal(overwrite.ok, false, '已作出的否决不得被后续调用翻成批准');
+  assert.equal(overwrite.state.approvals.proposal.result, '否决');
 });
 
 test('未做人工方案审批不得进入 PRD', () => {
   let state = createCase({ sample: 'campus' });
   for (let i = 0; i < 4; i++) {
-    if (state.stage === 'integration') state = reviewConsensus(state).state;
+    if (state.stage === 'integration') state = reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po }).state;
+    if (state.stage === 'evaluation') state = signAll(state);
     state = advance(state).state;
   }
   assert.equal(state.stage, 'approval');
@@ -128,8 +183,9 @@ test('未做人工方案审批不得进入 PRD', () => {
 test('PRD 生成后未确认不自动形成基线，四角色确认才冻结', () => {
   let state = createCase({ sample: 'campus' });
   for (let i = 0; i < 6; i++) {
-    if (state.stage === 'integration') state = reviewConsensus(state).state;
-    if (state.stage === 'approval') state = approveProposal(state).state;
+    if (state.stage === 'integration') state = reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po }).state;
+    if (state.stage === 'evaluation') state = signAll(state);
+    if (state.stage === 'approval') state = approveProposal(state, { result: '批准', approver: NAMES.po }).state;
     state = advance(state).state;
   }
   assert.equal(state.stage, 'confirmation');
@@ -137,7 +193,8 @@ test('PRD 生成后未确认不自动形成基线，四角色确认才冻结', (
   const blocked = advance(state);
   assert.equal(blocked.ok, false);
   assert.ok(blocked.message.includes('AI 生成不等于基线生效'));
-  state = confirmBaseline(state, { po: 'PO', tech: '技术负责人', qa: '测试负责人', user: '用户代表' }).state;
+  assert.equal(confirmBaseline(state, { po: 'PO', tech: '技术负责人', qa: '测试负责人', user: '用户代表' }).ok, false, '缺具名批准人不得确认');
+  state = confirmBaseline(state, { approver: NAMES.po, po: NAMES.po, tech: NAMES.tech, qa: NAMES.qa, user: NAMES.user }).state;
   assert.equal(state.approvals.baseline.status, 'Confirmed');
   assert.deepEqual(Object.keys(state.approvals.baseline.reviewers), ['po', 'tech', 'qa', 'user']);
   assert.ok(state.trace.every(t => t.status === '已基线'));
@@ -146,14 +203,15 @@ test('PRD 生成后未确认不自动形成基线，四角色确认才冻结', (
 test('三条反馈回路可回退阶段并留下触发记录', () => {
   for (const [loopId, expected] of [['A', 'discussion'], ['B', 'discussion'], ['C', 'requirements']]) {
     const state = toBaseline(createCase({ sample: 'campus' }));
-    const r = triggerLoop(state, { loopId, reason: '评审提出异议' });
+    const r = triggerLoop(state, { loopId, reason: '评审提出异议', actor: NAMES.operator });
     assert.equal(r.ok, true);
     assert.equal(r.state.stage, expected);
     assert.equal(r.state.loops[0].loop, loopId);
     assert.ok(r.state.events.some(e => e.action === 'loop.triggered'));
   }
-  const bad = triggerLoop(createCase({ sample: 'campus' }), { loopId: 'D' });
+  const bad = triggerLoop(createCase({ sample: 'campus' }), { loopId: 'D', actor: NAMES.operator });
   assert.equal(bad.ok, false);
+  assert.equal(triggerLoop(createCase({ sample: 'campus' }), { loopId: 'B', actor: NAMES.operator }).ok, false, '尚未进入可回退的后期阶段时不能触发回路');
 });
 
 test('八类异常可登记并给出处理建议', () => {
@@ -198,14 +256,18 @@ test('项目类型裁剪阶段门与 POC 不建基线', () => {
   assert.match(poc.baseline, /POC/);
   let state = poc;
   for (let i = 0; i < 8; i++) {
-    if (state.stage === 'integration') state = reviewConsensus(state).state;
-    if (state.stage === 'approval') state = approveProposal(state).state;
+    if (state.stage === 'integration') state = reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po }).state;
+    if (state.stage === 'approval' && state.approvals.proposal.result === '待审批') state = approveProposal(state, { result: '批准', approver: NAMES.po }).state;
     const r = advance(state); state = r.state;
     if (!r.ok) break;
     if (r.message.includes('POC 在')) break;
   }
   assert.equal(state.events.some(e => e.action === 'poc.completed'), true);
   assert.equal(state.trace.every(t => t.status === '待确认'), true);
+  assert.equal(state.events.filter(e => e.action === 'poc.completed').length, 1, 'POC 终态不应重复写入完成事件');
+  const repeated = advance(state);
+  assert.equal(repeated.ok, true);
+  assert.equal(repeated.state.events.filter(e => e.action === 'poc.completed').length, 1);
 });
 
 test('五种决策结论与四种审批结果枚举稳定', () => {
@@ -317,7 +379,10 @@ test('质量指标按七个口径输出', () => {
 });
 
 test('双向追踪覆盖：样例 100%，反向缺口会拉低交接门', () => {
-  const tc = traceCoverage(createCase({ sample: 'campus' }));
+  const opened = traceCoverage(createCase({ sample: 'campus' }));
+  assert.equal(opened.passed, false, '审批发生前不能预先声称追踪链 100% 完整');
+  assert.ok(opened.gaps.some(g => g.includes('有完整来源链')));
+  const tc = traceCoverage(toBaseline(createCase({ sample: 'campus' })));
   assert.equal(tc.passed, true);
   assert.equal(tc.percent, '100%');
   assert.equal(tc.gaps.length, 0);
@@ -346,8 +411,11 @@ test('质量指标硬阈值：达标才允许交接，失败原因写入证据�
 });
 
 test('二次核查必须真实签署：复核人/结论/证据/时间齐全', () => {
-  const state = createCase({ sample: 'campus' });
-  assert.equal(gateReport(state, 'G2').items.find(i => i.label.includes('二次核查')).ok, true);
+  const initial = createCase({ sample: 'campus' });
+  assert.equal(initial.evaluationReports.length, 0, '新案例不得预置“示例复核动作”');
+  assert.equal(gateReport(initial, 'G2').passed, false);
+  let state = toStage(initial, 'evaluation');
+  assert.equal(gateReport(state, 'G2').items.find(i => i.label.includes('二次核查')).ok, false, '未签署前二次核查不得为通过');
   const empty = performSecondCheck(state, { reportId: 'EV-01', reviewer: '技术负责人', conclusion: '通过' });
   assert.equal(empty.ok, false, '缺复核证据不得签署');
   const signed = performSecondCheck(state, { reportId: 'EV-01', reviewer: '张工', conclusion: '通过', evidence: '并发边界已按 POC 复核' }).state;
@@ -355,9 +423,16 @@ test('二次核查必须真实签署：复核人/结论/证据/时间齐全', ()
   assert.equal(signed.evaluationReports[0].secondCheckRecord.reviewer, '张工');
   assert.ok(signed.evaluationReports[0].secondCheckRecord.at);
   assert.ok(signed.events.some(e => e.action === 'evaluation.secondcheck'));
-  const veto = performSecondCheck(state, { reportId: 'EV-02', reviewer: 'PO', conclusion: '退回', evidence: '证据不足' });
+  assert.equal(gateReport(signed, 'G2').passed, false, '只签一份时 G2 仍不得通过');
+  const allSigned = signAll(signed);
+  assert.equal(gateReport(allSigned, 'G2').passed, true);
+  const veto = performSecondCheck(allSigned, { reportId: 'EV-02', reviewer: 'PO', conclusion: '退回', evidence: '证据不足' });
   assert.equal(veto.ok, true);
   assert.equal(veto.state.evaluationReports[1].secondCheckRecord.conclusion, '退回');
+  assert.equal(gateReport(veto.state, 'G2').passed, false, '复核结论为“退回”时 G2 不得视为通过');
+  const reSigned = performSecondCheck(veto.state, { reportId: 'EV-02', reviewer: 'PO', conclusion: '通过', evidence: '补充证据后复核通过' }).state;
+  assert.equal(reSigned.evaluationReports[1].secondCheckRecord.conclusion, '通过');
+  assert.equal(gateReport(reSigned, 'G2').passed, true);
 });
 
 test('人工裁决留痕：解决事实矛盾与讨论升级并解除升级态', () => {
@@ -377,30 +452,45 @@ test('人工裁决留痕：解决事实矛盾与讨论升级并解除升级态',
 });
 
 test('附条件批准：条件未逐条放行不得进入 PRD', () => {
-  let state = toBaseline(createCase({ sample: 'campus' }));
-  state = triggerLoop(state, { loopId: 'C', reason: '方案方向变化' }).state;
-  state = satisfyLoopExit(state, { loopId: 'C', evidence: '已修订 PRD 并复核可测性', approver: 'PO' }).state;
-  state = approveProposal(state, { result: '附条件批准', approver: 'PO', conditions: ['并发冲突 POC 通过后再进入开发'] }).state;
+  let state = toStage(createCase({ sample: 'campus' }), 'approval');
+  assert.equal(approveProposal(state, { result: '附条件批准', approver: NAMES.po, conditions: [] }).ok, false, '附条件批准必须写明条件');
+  state = approveProposal(state, { result: '附条件批准', approver: NAMES.po, conditions: ['并发冲突 POC 通过后再进入开发'] }).state;
   assert.equal(gateReport(state, 'G3').items.find(i => i.label.includes('附条件')).ok, false);
+  assert.equal(advance(state).ok, false, '附条件未放行不得进入需求结构化');
   const noEvidence = releaseCondition(state, { condition: '并发冲突 POC 通过后再进入开发', approver: 'PO' });
   assert.equal(noEvidence.ok, false);
   const released = releaseCondition(state, { condition: '并发冲突 POC 通过后再进入开发', approver: '技术负责人', evidence: 'POC 报告显示无超额预约' }).state;
   assert.equal(released.conditionReleases[0].status, '已放行');
   assert.equal(gateReport(released, 'G3').items.find(i => i.label.includes('附条件')).ok, true);
   assert.ok(released.events.some(e => e.action === 'condition.released'));
+  const moved = advance(released);
+  assert.equal(moved.ok, true);
+  assert.equal(moved.state.stage, 'requirements');
 });
 
 test('回路结束条件未确认不得推进，确认后可继续', () => {
   const state = toBaseline(createCase({ sample: 'campus' }));
-  const looped = triggerLoop(state, { loopId: 'A', reason: '依赖冲突未处理' }).state;
+  assert.equal(triggerLoop(state, { loopId: 'A', reason: '依赖冲突未处理' }).ok, false, '无具名操作人不得触发回路');
+  const looped = triggerLoop(state, { loopId: 'A', reason: '依赖冲突未处理', actor: NAMES.operator }).state;
   assert.ok(looped.pendingLoops.some(p => p.loopId === 'A' && !p.satisfied));
-  const blocked = advance(looped);
-  assert.equal(blocked.ok, false);
-  assert.ok(blocked.message.includes('结束条件未确认'));
-  assert.ok(blocked.state.events.some(e => e.gate === 'LOOP-A'));
+  assert.equal(looped.approvals.proposal.result, '待审批', '回退后旧审批应失效');
+  assert.equal(looped.proposal.consensus, false);
   const weak = satisfyLoopExit(looped, { loopId: 'A', evidence: '随便写', approver: '' });
   assert.equal(weak.ok, false);
-  const done = satisfyLoopExit(looped, { loopId: 'A', evidence: '争议已由 PO 裁决并记录', approver: 'PO' }).state;
+  const tooEarly = satisfyLoopExit(looped, { loopId: 'A', evidence: '争议已由 PO 裁决并记录', approver: NAMES.operator });
+  assert.equal(tooEarly.ok, false, '未重新整合、未重新校对前 A 回路不得被文字证据关闭');
+  let reworked = advance(looped).state;
+  assert.equal(reworked.stage, 'integration');
+  assert.equal(reworked.proposal.consensus, false);
+  const reviewed = reviewConsensus(reworked, { tech: NAMES.tech, po: NAMES.po });
+  assert.equal(reviewed.ok, true);
+  reworked = reviewed.state;
+  const walked = toStage(reworked, 'confirmation');
+  const blocked = advance(walked);
+  assert.equal(blocked.ok, false, '到达原触发阶段后必须确认回路结束条件');
+  assert.ok(blocked.message.includes('结束条件未确认'));
+  assert.ok(blocked.state.events.some(e => e.gate === 'LOOP-A'));
+  const done = satisfyLoopExit(walked, { loopId: 'A', evidence: '已重新整合并完成技术/PO 共识校对', approver: NAMES.operator }).state;
   assert.equal(done.pendingLoops[0].satisfied, true);
   assert.ok(done.loops[0].satisfiedAt);
   assert.ok(done.events.some(e => e.action === 'loop.satisfied'));
@@ -438,8 +528,8 @@ test('异常按类型专属校验：X8 无脱敏措施不得关闭', () => {
 });
 
 test('证据链包含新机制：裁决 / 条件放行 / 二次核查 / 回路确认', () => {
-  let state = toBaseline(createCase({ sample: 'campus' }));
-  state = performSecondCheck(state, { reportId: 'EV-01', reviewer: '张工', conclusion: '通过', evidence: '已复核' }).state;
+  let state = toStage(createCase({ sample: 'campus' }), 'approval');
+  assert.ok(state.secondChecks.length >= 4);
   state = recordRuling(state, { targetType: 'issue', targetId: state.issues[0].id, decider: 'PO', ruling: '纳入首版', basis: '价值高' }).state;
   state = approveProposal(state, { result: '附条件批准', approver: 'PO', conditions: ['并发冲突 POC 通过后再进入开发'] }).state;
   const released = releaseCondition(state, { condition: '并发冲突 POC 通过后再进入开发', approver: 'PO', evidence: 'POC 通过' });
@@ -451,7 +541,7 @@ test('证据链包含新机制：裁决 / 条件放行 / 二次核查 / 回路�
   assert.ok(md.includes('附加条件放行：'));
   const json = JSON.parse(evidenceChain(state, 'json'));
   assert.equal(json.decisions.length, 1);
-  assert.equal(json.secondChecks.length, 1);
+  assert.ok(json.secondChecks.length >= 4);
   assert.equal(json.conditionReleases.length, 1);
   assert.ok(Array.isArray(json.pendingLoops));
 });
@@ -505,4 +595,106 @@ test('回放分轨：每帧有轨道，轨道统计与事件总数一致', () =>
   assert.equal(summary.reduce((n, t) => n + t.count, 0), frames.length);
   assert.ok(summary.find(t => t.track === '人门与裁决').count >= 3);
   assert.ok(evidenceChain(state, 'md').includes('｜轨道 '));
+});
+
+test('人工关口不接受缺省身份、同一人双签或跳过阶段冻结基线', () => {
+  let state = createCase({ sample: 'campus' });
+  assert.equal(reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po }).ok, false, '想法输入阶段不能做整合校对');
+  const beforeStage = toStage(createCase({ sample: 'campus' }), 'integration');
+  assert.equal(reviewConsensus(beforeStage).ok, false, '无参数不得自动填姓名并置共识');
+  assert.equal(reviewConsensus(beforeStage, { tech: NAMES.tech, po: NAMES.tech }).ok, false, '技术负责人和 PO 不得为同一人');
+  assert.equal(beforeStage.proposal.consensus, false);
+  assert.equal(confirmBaseline(state, { approver: NAMES.po, po: NAMES.po, tech: NAMES.tech, qa: NAMES.qa, user: NAMES.user }).ok, false, '不能在想法输入阶段冻结基线');
+  assert.equal(state.trace.every(t => t.status === '待确认'), true);
+  const approved = toStage(state, 'approval');
+  const confirmedEarly = confirmBaseline(approved, { approver: NAMES.po, po: NAMES.po, tech: NAMES.tech, qa: NAMES.qa, user: NAMES.user });
+  assert.equal(confirmedEarly.ok, false, '未进入需求确认阶段不能冻结基线');
+});
+
+test('回路 B 必须作废旧评价、重新评价并重新签署后才可确认结束', () => {
+  const baseline = toBaseline(createCase({ sample: 'campus' }));
+  const looped = triggerLoop(baseline, { loopId: 'B', reason: '评价发现风险不可接受', actor: NAMES.operator }).state;
+  assert.equal(looped.stage, 'discussion');
+  assert.equal(looped.evaluationReports.length, 0);
+  assert.equal(looped.secondChecks.length, 0);
+  assert.equal(looped.evaluation.hardGates.length, 0);
+  assert.equal(looped.proposal.consensus, false);
+  assert.equal(looped.approvals.baseline.status, '待重新确认');
+  assert.equal(satisfyLoopExit(looped, { loopId: 'B', evidence: '重新评价通过', approver: NAMES.operator }).ok, false, '旧评价已作废，不能立即关闭回路 B');
+  let state = advance(looped).state;
+  assert.equal(state.stage, 'integration');
+  state = reviewConsensus(state, { tech: NAMES.tech, po: NAMES.po }).state;
+  const evaluated = advance(state);
+  assert.equal(evaluated.ok, true);
+  state = evaluated.state;
+  assert.equal(state.stage, 'evaluation');
+  assert.equal(state.evaluationReports.length, 4, '进入评价阶段时基于当前候选重新生成报告');
+  assert.ok(state.evaluationReports.every(report => report.secondCheckRecord === null), '新报告必须重新签署');
+  assert.equal(satisfyLoopExit(state, { loopId: 'B', evidence: '重新评价通过', approver: NAMES.operator }).ok, false, '未完成新的二次核查不得关闭回路 B');
+  state = signAll(state);
+  assert.equal(gateReport(state, 'G2').passed, true);
+  const satisfied = satisfyLoopExit(state, { loopId: 'B', evidence: '已基于当前候选重新评价并完成二次核查签署', approver: NAMES.operator });
+  assert.equal(satisfied.ok, true);
+  const moved = advance(satisfied.state);
+  assert.equal(moved.ok, true, JSON.stringify(moved.state.events.at(-1)));
+  assert.equal(moved.state.stage, 'approval');
+  assert.equal(moved.state.approvals.proposal.result, '待审批', '回退后旧审批结论必须失效，重新审批');
+});
+
+test('回路 C 撤销旧基线与四角色确认，重新修订确认后才可再次交接', () => {
+  const baseline = toBaseline(createCase({ sample: 'campus' }));
+  assert.equal(baseline.approvals.baseline.status, 'Confirmed');
+  const looped = triggerLoop(baseline, { loopId: 'C', reason: 'PRD 出现歧义', actor: NAMES.operator }).state;
+  assert.equal(looped.stage, 'requirements');
+  assert.equal(looped.approvals.baseline.status, '待重新确认');
+  assert.equal(looped.approvals.baseline.approver, '');
+  assert.deepEqual(looped.approvals.baseline.reviewers, {});
+  assert.ok(looped.requirements.every(r => r.status !== '已基线'));
+  assert.ok(looped.trace.every(t => t.status === '待确认'));
+  const advanced = advance(looped);
+  assert.equal(advanced.ok, true);
+  assert.equal(advanced.state.stage, 'confirmation');
+  const blocked = advance(advanced.state);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.message, /回路结束条件未确认/);
+  assert.ok(blocked.state.events.some(e => e.gate === 'LOOP-C'));
+  const reconfirmed = confirmBaseline(advanced.state, { approver: NAMES.po, po: NAMES.po, tech: NAMES.tech, qa: NAMES.qa, user: NAMES.user });
+  assert.equal(reconfirmed.ok, true);
+  const satisfied = satisfyLoopExit(reconfirmed.state, { loopId: 'C', evidence: '已修订 PRD 并复核可测性，重新完成四角色确认', approver: NAMES.operator });
+  assert.equal(satisfied.ok, true);
+  const finalMove = advance(satisfied.state);
+  assert.equal(finalMove.ok, true);
+  assert.match(finalMove.message, /已冻结/);
+  assert.ok(allGates(finalMove.state).every(g => g.passed));
+});
+
+test('重大项目 GD 门必须有具名领域评审与预算授权并真正阻断推进', () => {
+  let state = toStage(createCase({ sample: 'campus', type: 'major' }), 'approval');
+  assert.equal(state.stage, 'approval');
+  assert.equal(gateReport(state, 'GD').passed, false);
+  const blocked = advance(state);
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.message, /GD 未通过/);
+  assert.equal(approveProposal(state, { result: '批准', approver: NAMES.po }).ok, false, 'GD 未通过不得批准方案');
+  assert.equal(recordDomainReview(state, { reviewer: '', evidence: '证据' }).ok, false);
+  const reviewed = recordDomainReview(state, { reviewer: '领域专家庚', conclusion: '通过', evidence: '已完成安全、数据与领域范围评审' });
+  assert.equal(reviewed.ok, true);
+  state = reviewed.state;
+  assert.equal(approveProjectBudget(state, { approver: NAMES.po }).ok, false);
+  const budgeted = approveProjectBudget(state, { approver: NAMES.po, evidence: '预算与资源评审会议纪要 2026-12-20 已授权' });
+  assert.equal(budgeted.ok, true);
+  state = budgeted.state;
+  assert.equal(gateReport(state, 'GD').passed, true);
+  const approved = approveProposal(state, { result: '批准', approver: NAMES.po });
+  assert.equal(approved.ok, true);
+  const moved = advance(approved.state);
+  assert.equal(moved.ok, true, 'GD 通过且方案批准后审批阶段才可推进');
+  let done = toStage(moved.state, 'confirmation');
+  const confirmed = confirmBaseline(done, { approver: NAMES.po, po: NAMES.po, tech: NAMES.tech, qa: NAMES.qa, user: NAMES.user });
+  assert.equal(confirmed.ok, true, confirmed.message);
+  done = confirmed.state;
+  const finalMove = advance(done);
+  assert.equal(finalMove.ok, true);
+  assert.ok(allGates(finalMove.state).every(g => g.passed), '重大项目 8 个适用阶段门全部通过');
+  assert.equal(allGates(finalMove.state).length, 8);
 });

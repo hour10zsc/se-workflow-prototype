@@ -29,6 +29,9 @@ jobs:
       - name: Automated tests
         run: npm test
 
+      - name: Real HTTP, browser and ZIP acceptance regression
+        run: npm run test:web-acceptance
+
       - name: End-to-end workflow verification
         run: npm run verify:homework3
 

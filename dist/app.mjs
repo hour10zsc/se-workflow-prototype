@@ -35,8 +35,8 @@ let mode = 'design', view = 'gates', zoom = 1, timer = null, toastTimer, lastFoc
 let search = '', roleFilter = '';
 let selectedTaskId = '', selectedRequirementId = '', selectedAgentId = '';
 let obsRuns = [], obsMetrics = null, obsReplay = null, obsSelectedRunId = '', obsCategory = '';
-let obsReplayIndex = 0, obsPlayTimer = null, obsRefreshTimer = null, obsEventSource = null, obsError = '';
-let obsAttempts = [], obsApprovals = [], obsArtifacts = [], obsDeployments = [], obsLiveLogs = {}, obsCompareData = null, obsCompareRunId = '', obsDagRun = null;
+let obsReplayIndex = 0, obsPlayTimer = null, obsRefreshTimer = null, obsEventSource = null, obsEventSourceRunId = '', obsError = '';
+let obsAttempts = [], obsApprovals = [], obsArtifacts = [], obsDeployments = [], obsLiveLogs = {}, obsCompareData = null, obsCompareRunId = '', obsDagRun = null, obsLoadEpoch = 0;
 let draftTitle = SAMPLES[DEFAULT_SAMPLE_ID].title, baseline = '', restored = false;
 let workspaceSection='requirements', requirementsMount=null, requirementsApi=null, handoffSource=null;
 const SECTION_KEY='se-workflow-active-section';
@@ -106,18 +106,18 @@ function openWorkspace(section,requestedView){
   workspaceSection=section;
   try{localStorage.setItem(SECTION_KEY,section);const url=new URL(location.href);url.searchParams.set('section',section);url.searchParams.delete('config');history.replaceState(null,'',url);}catch{}
   if(section==='workflow'){
-    obsEventSource?.close();stopObsReplay();closeTask();syncWorkspaceHeader();refreshWorkflowMap();
+    closeObsLive();stopObsReplay();closeTask();syncWorkspaceHeader();refreshWorkflowMap();
   }else if(section==='requirements'){
-    obsEventSource?.close();stopObsReplay();closeTask();
+    closeObsLive();stopObsReplay();closeTask();
     syncWorkspaceHeader();ensureRequirements().catch(()=>{});
   }else if(section==='execute'){
-    obsEventSource?.close();stopObsReplay();closeTask();
+    closeObsLive();stopObsReplay();closeTask();
     syncWorkspaceHeader();enterExecutionPage();
   }else{
     if(section==='observability')view='observability';
     else if(requestedView)view=requestedView;
     else if(view==='observability')view='gates';
-    if(view!=='observability'){obsEventSource?.close();stopObsReplay();}
+    if(view!=='observability'){closeObsLive();stopObsReplay();}
     syncWorkspaceHeader();renderResult();
     if(view==='observability')loadObservability();
     save();
@@ -324,6 +324,10 @@ function formatDuration(ms) {
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
   return `${Math.floor(ms / 60000)}m ${Math.round(ms % 60000 / 1000)}s`;
 }
+function closeObsLive() {
+  obsEventSource?.close();obsEventSource=null;obsEventSourceRunId='';
+  clearTimeout(obsRefreshTimer);obsRefreshTimer=null;
+}
 async function loadObservability(runId = obsSelectedRunId) {
   obsError = '';
   try {
@@ -334,16 +338,22 @@ async function loadObservability(runId = obsSelectedRunId) {
     obsRuns = Array.isArray(runs) ? runs : [];
     obsMetrics = metrics;
     const selected = runId || obsSelectedRunId || obsRuns[0]?.id || '';
-    if (selected && obsRuns.some(run => run.id === selected)) await loadObservabilityRun(selected, false);
-    else { obsSelectedRunId = ''; obsReplay = null; }
+    // 首次进入观测页也必须订阅当前运行；此前只有再次点击左侧条目才会建立 SSE。
+    if (selected && obsRuns.some(run => run.id === selected)) await loadObservabilityRun(selected, true);
+    else { obsSelectedRunId = ''; obsReplay = null; obsLiveLogs = {}; obsCompareData = null; obsCompareRunId = ''; closeObsLive(); }
   } catch (error) {
     obsError = `无法加载观测数据：${error.message}。请通过 npm start 打开本地服务。`;
-    obsRuns = []; obsMetrics = null; obsReplay = null;
+    obsRuns = []; obsMetrics = null; obsReplay = null; closeObsLive();
   }
   renderResult();
 }
 async function loadObservabilityRun(runId, subscribe = true) {
-  obsSelectedRunId = runId;
+  if (obsSelectedRunId !== runId) {
+    // 切换运行时清理上一个运行的实时日志、对比结果与待执行的刷新定时器。
+    obsSelectedRunId = runId;obsLiveLogs = {};obsCompareData = null;obsCompareRunId = '';obsReplay = null;obsReplayIndex = 0;obsCategory = '';
+    clearTimeout(obsRefreshTimer);obsRefreshTimer = null;obsEventSource?.close();obsEventSource = null;obsEventSourceRunId = '';
+  }
+  const epoch = ++obsLoadEpoch;
   const [replay,attempts,approvals,artifacts,deployments] = await Promise.all([
     requestJson(`/api/observability/runs/${runId}/replay`),
     requestJson(`/api/runs/${runId}/attempts`),
@@ -351,17 +361,46 @@ async function loadObservabilityRun(runId, subscribe = true) {
     requestJson(`/api/runs/${runId}/artifacts`),
     requestJson(`/api/runs/${runId}/deployments`),
   ]);
+  // 忽略已经过期的响应（快速切换运行、或较早的刷新晚到）。
+  if (epoch !== obsLoadEpoch || obsSelectedRunId !== runId) return;
+  const previousCount = obsReplay?.frames?.length || 0;
+  const previousIndex = obsReplayIndex;
+  const wasAtLatest = subscribe || previousCount === 0 || previousIndex >= previousCount - 1;
   obsReplay=replay; obsAttempts=attempts||[]; obsApprovals=approvals||[]; obsArtifacts=artifacts||[]; obsDeployments=deployments||[];
-  obsReplayIndex = Math.max(0, (obsReplay.frames?.length || 1) - 1);
+  const frameCount = replay.frames?.length || 0;
+  // 实时刷新时，如果用户正在回看历史帧，保持当前位置；否则跟随最新帧。
+  obsReplayIndex = wasAtLatest ? Math.max(0, frameCount - 1) : Math.min(previousIndex, Math.max(0, frameCount - 1));
+  if (!['running','paused','waiting_human','ready'].includes(replay.run?.status)) { obsEventSource?.close();obsEventSource=null;obsEventSourceRunId='';clearTimeout(obsRefreshTimer);obsRefreshTimer=null; }
   if (subscribe) subscribeObsRun(runId);
   renderResult();
 }
+function scheduleObsRefresh(runId) {
+  if (obsSelectedRunId !== runId) return;
+  clearTimeout(obsRefreshTimer);
+  obsRefreshTimer = setTimeout(async () => {
+    if (obsSelectedRunId !== runId) return;
+    try {
+      await loadObservabilityRun(runId, false);
+      const runs = await requestJson('/api/observability/runs?limit=100');
+      const metrics = await requestJson('/api/observability/metrics');
+      if (obsSelectedRunId !== runId) return;
+      obsRuns = Array.isArray(runs) ? runs : obsRuns;
+      obsMetrics = metrics;
+      renderResult();
+    } catch { /* 保留最后一次成功观测到的状态 */ }
+  }, 150);
+}
 function subscribeObsRun(runId) {
-  obsEventSource?.close();
+  if (obsEventSource && obsEventSourceRunId === runId) return;
+  obsEventSource?.close();obsEventSource = null;obsEventSourceRunId = '';
   const run = obsRuns.find(item => item.id === runId);
   if (!run || !['running','paused','waiting_human','ready'].includes(run.status)) return;
-  obsEventSource = new EventSource(`/api/runs/${runId}/events`);
-  obsEventSource.addEventListener('run', event => {
+  const source = new EventSource(`/api/runs/${runId}/events`);
+  obsEventSource = source;obsEventSourceRunId = runId;
+  // 断线期间事件不会重放：每次连接/重连建立后主动拉取一次最新快照。
+  source.addEventListener('open', () => { if (obsEventSource === source && obsSelectedRunId === runId) scheduleObsRefresh(runId); });
+  source.addEventListener('run', event => {
+    if (obsEventSource !== source || obsSelectedRunId !== runId) return;
     try {
       const payload=JSON.parse(event.data);
       if(payload.type==='node.log'){
@@ -371,16 +410,7 @@ function subscribeObsRun(runId) {
         return;
       }
     } catch { /* ignore malformed stream frames */ }
-    clearTimeout(obsRefreshTimer);
-    obsRefreshTimer = setTimeout(async () => {
-      try {
-        await loadObservabilityRun(runId, false);
-        const runs = await requestJson('/api/observability/runs?limit=100');
-        obsRuns = Array.isArray(runs) ? runs : obsRuns;
-        obsMetrics = await requestJson('/api/observability/metrics');
-        renderResult();
-      } catch { /* keep last observable state */ }
-    }, 150);
+    scheduleObsRefresh(runId);
   });
 }
 function filteredObsFrames() {
@@ -738,9 +768,13 @@ function renderExecutionHeader(){
     retry=document.createElement('button');retry.id='retry-current-task';retry.className='button primary';
     $('#create-realrun').before(retry);retry.addEventListener('click',continueFailedTask);
   }
-  const failed=agentic&&realRun?.workflowTemplate==='agentic'&&realRun.status==='failed'&&realRunMatchesPlan()&&realRun.nodes.find(n=>n.status==='failed');
-  retry.hidden=!failed;retry.disabled=realRunBusy||!$('#agentic-risk').checked;
-  if(failed)retry.textContent='从「'+(failed.taskIds?.[0]||failed.name)+'」继续';
+  const failed=realRun?.status==='failed'&&realRunMatchesPlan()&&realRun.nodes.find(n=>n.status==='failed');
+  const failedAgentic=Boolean(failed&&realRun?.workflowTemplate==='agentic');
+  retry.hidden=!failed;retry.disabled=realRunBusy||(failedAgentic&&!$('#agentic-risk').checked);
+  if(failed){
+    const stage=agenticStages.find(item=>item.kind===failed.kind)?.name;
+    retry.textContent=stage?'从「'+stage+(failed.taskIds?.[0]?'（'+failed.taskIds[0]+'）':'')+'」继续':'重试「'+failed.name+'」';
+  }
   $('#create-realrun').classList.toggle('primary',!failed);
   $('#create-realrun').classList.toggle('secondary',!!failed);
   if(failed)$('#create-realrun').textContent='从头新建运行';
@@ -851,25 +885,44 @@ async function refreshAcceptanceMatrix(){
     table.innerHTML='<table class="matrix-table"><thead><tr><th>需求 / 验收标准</th><th>关联实现任务</th><th>独立测试证据</th><th>结果</th></tr></thead><tbody>'+m.rows.flatMap(r=>r.criteria.map((c,i)=>`<tr><td>${i===0?`<strong>${esc(r.id+' · '+r.title)}</strong><br>`:''}<small>${esc(c.id)} · ${esc(c.text)}</small></td><td>${esc(r.taskIds.join('、'))}<br><small>${r.taskPassed?'任务自测通过':'待完成'}</small></td><td>${c.cases.length?c.cases.map(t=>`<div class="matrix-case"><span>${esc(({review:'独立测试',http:'HTTP',browser:'浏览器'})[t.channel]||t.channel)} · ${esc(t.name)}</span><small class="matrix-badge ${esc(t.status)}">${label[t.status]}</small></div>`).join(''):'<small>尚无有效映射</small>'}</td><td><span class="matrix-badge ${esc(c.status)}">${label[c.status]}</span></td></tr>`)).join('')+'</tbody></table>';
   }catch(error){if(epoch===matrixEpoch){summary.textContent='无法读取验收矩阵：'+error.message;table.innerHTML='';matrixSignature='';}}
 }
+function shortRunError(value){
+  const text=String(value||'').trim().replace(/\s+/g,' ');
+  return text.length>600?text.slice(0,600)+'…':text;
+}
 function renderRealRun(){
   const status=$('#realrun-status'),log=$('#realrun-log');
   renderRealRunProgress();renderExecutionHeader();renderWorkflowOverview();refreshAcceptanceMatrix();
   if(!realRun){status.className='model-status muted';status.textContent='尚未开始运行。';log.hidden=true;$('#realrun-log-section').hidden=true;return;}
   status.className=`model-status ${realRun.status==='succeeded'?'ok':realRun.status==='failed'?'error':'muted'}`;
-  status.textContent=`${runStateLabels[realRun.status]||realRun.status} · 并发 ${realRun.maxParallel||2}\n运行 ${realRun.id.slice(0,8)}\n${realRun.workflowTemplate==='agentic'?'产品目录':'Worktree'}：${realRun.worktreePath||''}`;
+  status.textContent=`${runStateLabels[realRun.status]||realRun.status} · 并发 ${realRun.maxParallel||2}\n运行 ${realRun.id.slice(0,8)}\n${realRun.workflowTemplate==='agentic'?'产品目录':'Worktree'}：${realRun.worktreePath||''}${realRun.error?`\n${realRun.status==='failed'?'失败原因':'说明'}：${shortRunError(realRun.error)}`:''}`;
   log.hidden=false;
   $('#realrun-log-section').hidden=false;
   const taskLog=(realRun.tasks||[]).map(task=>`[${task.status}] ${task.taskId} ${task.title}`).join('\n');
   log.textContent=`${taskLog?`任务验证状态:\n${taskLog}\n\n`:''}${realRunLive}${realRun.nodes.map(node=>`[${runStateLabels[node.status]||node.status}] ${node.name}${node.taskIds?.length?` · ${node.taskIds.join('/')}`:''}${node.command?`\n$ ${node.command}`:''}\nexit=${node.exitCode ?? '-'}\n${node.stdout||''}${node.stderr?`\nSTDERR:\n${node.stderr}`:''}`).join('\n\n')}`;
 }
-function subscribeRealRun(runId){
-  realRunSource?.close();
-  if(!realRun||terminalRunStates.has(realRun.status))return;
-  realRunSource=new EventSource(`/api/runs/${runId}/events`);
-  realRunSource.addEventListener('run',event=>{
+async function refreshRealRunSnapshot(runId){
+  if(realRun?.id!==runId)return;
+  try{
+    const latest=await requestJson('/api/runs/'+encodeURIComponent(runId));
     if(realRun?.id!==runId)return;
+    realRun=latest;
+    if(terminalRunStates.has(realRun.status)){realRunLive='';realRunSource?.close();realRunSource=null;}
+    renderRealRun();
+    if(workspaceSection==='planning'&&mode==='design')renderResult();
+  }catch{/* 服务暂时不可用：SSE 自动重连后会再次补偿拉取。 */}
+}
+function subscribeRealRun(runId){
+  realRunSource?.close();realRunSource=null;
+  if(!realRun||terminalRunStates.has(realRun.status))return;
+  const source=new EventSource(`/api/runs/${runId}/events`);
+  realRunSource=source;
+  // 服务端重连时只发 connected，不重放断线期间的 run 事件；重连成功后主动拉取快照，
+  // 避免页面永久停在旧状态、运行完成却不出现 ZIP 下载按钮。
+  source.addEventListener('open',()=>{if(realRunSource===source&&realRun?.id===runId)void refreshRealRunSnapshot(runId);});
+  source.addEventListener('run',event=>{
+    if(realRunSource!==source||realRun?.id!==runId)return;
     try{const payload=JSON.parse(event.data);if(payload.type==='node.log'){realRunLive=(realRunLive+payload.chunk).slice(-70000);renderRealRun();return;}
-      if(payload.run){realRun=payload.run;renderRealRun();if(workspaceSection==='planning'&&mode==='design')renderResult();if(terminalRunStates.has(realRun.status))realRunSource?.close();}
+      if(payload.run){realRun=payload.run;if(terminalRunStates.has(realRun.status)){realRunLive='';realRunSource?.close();realRunSource=null;}renderRealRun();if(workspaceSection==='planning'&&mode==='design')renderResult();}
     }catch{/* Ignore malformed server event. */}
   });
 }
@@ -956,12 +1009,14 @@ async function createRealRun(){
 }
 async function continueFailedTask(){
   const failed=realRun?.nodes.find(n=>n.status==='failed');
-  if(!failed||realRunBusy||!realRunMatchesPlan()||!$('#agentic-risk').checked)return;
+  const agentic=realRun?.workflowTemplate==='agentic';
+  if(!failed||realRunBusy||!realRunMatchesPlan()||(agentic&&!$('#agentic-risk').checked))return;
   realRunBusy=true;renderExecutionHeader();
   try{
     realRun=await requestJson('/api/runs/'+realRun.id+'/nodes/'+failed.id+'/retry',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
     realRunLive='';subscribeRealRun(realRun.id);renderRealRun();
-    await realRunAction('start',true);
+    // 还有其它失败节点时运行保持 failed，界面继续提示逐个重试；全部重试完才启动。
+    if(realRun.status==='ready')await realRunAction('start',true);
   }catch(error){$('#realrun-status').textContent='续跑失败：'+error.message;}
   finally{realRunBusy=false;renderExecutionHeader();}
 }
@@ -988,7 +1043,10 @@ $('#file-input').addEventListener('change',async event=>{
 });
 $('#simulate-button').addEventListener('click',()=>mode==='design'?openWorkspace('execute'):toggleSimulation());
 $('#reset-button').addEventListener('click',()=>{
-  closeTask();stopSimulation(true);execution=null;handoffSource=null;mode='design';$('#sample-select').value=DEFAULT_SAMPLE_ID;$('#spec-editor').value=SAMPLES[DEFAULT_SAMPLE_ID].text;draftTitle=SAMPLES[DEFAULT_SAMPLE_ID].title;applyConfig(DEFAULT_CONFIG);view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
+  closeTask();stopSimulation(true);execution=null;handoffSource=null;mode='design';$('#sample-select').value=DEFAULT_SAMPLE_ID;$('#spec-editor').value=SAMPLES[DEFAULT_SAMPLE_ID].text;draftTitle=SAMPLES[DEFAULT_SAMPLE_ID].title;applyConfig(DEFAULT_CONFIG);
+  // “恢复默认示例”只做本地规则演示，绝不能在真实 PM 模式下静默发起付费生成。
+  $('#pm-mode').value='rule';
+  view='gates';selectedTaskId='';selectedRequirementId='';selectedAgentId='';generate();
 });
 $('#drawer-backdrop').addEventListener('click',closeTask);
 const mainModelSettings=mountModelSettings($('#model-dialog'),{review:reviewSpecWithModel});
@@ -1023,7 +1081,7 @@ document.addEventListener('click',event=>{
   const modeButton=event.target.closest('[data-mode]');
   if(modeButton){mode=modeButton.dataset.mode;view=mode==='design'?'gates':'timeline';renderResult();save();return;}
   const obsRun=event.target.closest('[data-obs-run]');
-  if(obsRun){obsCategory='';obsReplayIndex=0;loadObservabilityRun(obsRun.dataset.obsRun);return;}
+  if(obsRun){obsCategory='';obsReplayIndex=0;loadObservabilityRun(obsRun.dataset.obsRun).catch(error=>{obsError=error.message;renderResult();});return;}
   const obsCategoryButton=event.target.closest('[data-obs-category]');
   if(obsCategoryButton){obsCategory=obsCategoryButton.dataset.obsCategory;obsReplayIndex=0;renderResult();return;}
   const obsStepButton=event.target.closest('[data-obs-step]');
@@ -1062,7 +1120,13 @@ document.addEventListener('change',event=>{
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&!$('#task-drawer').hidden){closeTask();return;}
   if(event.key==='Escape'&&$('#dag-dialog').open){$('#dag-dialog').close();return;}
-  if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&workspaceSection==='planning'){event.preventDefault();generate();return;}
+  if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&workspaceSection==='planning'){
+    // 焦点在模态框（例如模型配置输入框）时不触发生成快捷键。
+    if(event.target.closest?.('dialog[open]'))return;
+    event.preventDefault();
+    if($('#pm-mode').value==='model'&&!window.confirm('当前为真实 PM 模型模式，将调用付费模型生成任务。是否继续？'))return;
+    generate();return;
+  }
   if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-task]')){event.preventDefault();openTask(event.target.dataset.task);return;}
   if(event.key==='Tab'&&!$('#task-drawer').hidden){const focusable=[...$('#task-drawer').querySelectorAll('button,input,textarea,select')],first=focusable[0],last=focusable.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}
 });
@@ -1097,4 +1161,3 @@ restoreLastRealRun();
 
 
 $('#pm-mode').addEventListener('change',updateDirty);
-

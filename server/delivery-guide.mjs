@@ -8,11 +8,11 @@ export function deliveryGuide(files,taskTests=[]){
  'Windows PowerShell 指定端口并启动：','```powershell',"$env:PORT='3001'; node server.mjs",'```',
  '此时访问 http://127.0.0.1:3001/ 。端口占用时启动器输出中文错误和端口号并以非零状态退出。','',
  '## 测试','',
- '开发回归：node --test tests/developer.test.mjs 。独立审查：node --test tests/review.test.mjs 。',
- '任务测试由 tests/developer.test.mjs 汇总，具体文件如下：',
- ...taskTests.map(t=>'- node --test '+t.path),
- ...(files.some(f=>f.path==='src/calc.mjs')&&taskTests.some(t=>t.content.includes('calc.mjs'))?['设计中的 calc.test.js 对应以下实际计算模块测试，无需额外创建同名文件：'+taskTests.filter(t=>t.content.includes('calc.mjs')).map(t=>t.path).join('、')]:[]),
- ''].join('\n');
+  '开发回归：node --test tests/developer.test.mjs 。独立审查：node --test tests/review.test.mjs 。',
+  ...(taskTests.length
+    ? ['任务测试由 tests/developer.test.mjs 汇总，具体文件如下：', ...taskTests.map(t=>'- node --test '+t.path)]
+    : ['本产品未拆分任务级测试；全部开发测试由 tests/developer.test.mjs 承载。']),
+  ''].join('\n');
  const marker='<!-- sequence-runtime -->';
  const old=doc.content;
  const clean=old.replace(/<!-- sequence-runtime -->[\s\S]*?<!-- end-sequence-runtime -->\s*/g,'');
@@ -22,5 +22,4 @@ export function deliveryGuide(files,taskTests=[]){
  doc.content=intro.trimEnd()+'\n\n'+marker+'\n'+block+'\n<!-- end-sequence-runtime -->\n\n'+rest.trimStart();
  return old!==doc.content;
 }
-
 

@@ -158,7 +158,11 @@ export async function findBrowserExecutable(env=process.env) {
   const choices=[env.SEQUENCE_BROWSER_EXE,
     env['ProgramFiles(x86)'] && path.join(env['ProgramFiles(x86)'],'Microsoft','Edge','Application','msedge.exe'),
     env.ProgramFiles && path.join(env.ProgramFiles,'Microsoft','Edge','Application','msedge.exe'),
-    '/usr/bin/microsoft-edge','/usr/bin/chromium','/usr/bin/google-chrome'].filter(Boolean);
+    env.ProgramFiles && path.join(env.ProgramFiles,'Google','Chrome','Application','chrome.exe'),
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA,'Microsoft','Edge','Application','msedge.exe'),
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA,'Google','Chrome','Application','chrome.exe'),
+    '/usr/bin/microsoft-edge','/usr/bin/microsoft-edge-stable','/usr/bin/chromium','/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/opt/google/chrome/google-chrome','/snap/bin/chromium'].filter(Boolean);
   for (const item of choices) if(path.isAbsolute(item)) {try{await access(item);return item;}catch{}}
   throw new Error('未找到 Edge/Chromium；请设置 SEQUENCE_BROWSER_EXE 为浏览器绝对路径');
 }
@@ -277,7 +281,6 @@ export async function executeBrowserAcceptance(product,plan,{signal,onOutput,bro
     }finally{if(cdp){try{await cdp.command('Browser.close');}catch{}cdp.close();}await stopProcess(child);await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:200});}
   });
 }
-
 
 
 
