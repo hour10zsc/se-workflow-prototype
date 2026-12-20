@@ -307,6 +307,8 @@ function applyAgentResult(state, result, model = {}) {
       blocking:item.blocking||[],
       revision:item.revision||null,
       synthesis: item.moderator || {},
+      schemaWarnings:item.schemaWarnings||[],
+      degraded:Boolean(item.degraded),
     })),
     roundCount: result.roundCount || (result.rounds || []).length || 1,
     maxRounds: result.maxRounds || sourceRounds.length,

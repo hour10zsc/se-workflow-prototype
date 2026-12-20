@@ -162,3 +162,56 @@ test('角色返回结构不合法的交叉质疑时自动格式重试一次，�
  assert.equal(r.roundCount,1);
  assert.equal(r.rounds[0].critiques.length,3);
 });
+
+test('同一角色连续两次结构不合法时降级保留关切并留痕，不中止整轮讨论',async()=>{
+ let malformed=0;
+ const baseFixture=fixture(agree);
+ const chatJson=async messages=>{
+  const system=messages[0].content;
+  if(system.includes('CROSS_CRITIQUE')&&system.includes('产品与业务 Agent')){
+   malformed+=1;
+   // 两次都故意只给一个问题文本，缺目标/依据/建议/布尔标记。
+   return {data:{summary:'格式仍不完整',critiques:[{issue:'需要明确首版是否支持云端同步'}]}};
+  }
+  return baseFixture.chatJson(messages);
+ };
+ const r=await runAgentDiscussion(idea,{chatJson});
+ assert.equal(malformed,2,'严格尝试一次 + 带反馈重试一次');
+ assert.equal(r.stopReason,'converged','格式降级不应让整轮讨论作废');
+ const round=r.rounds[0];
+ assert.equal(round.degraded,true);
+ assert.ok(round.schemaWarnings.length>=1);
+ const biz=round.critiques.find(item=>item.id==='BIZ');
+ assert.equal(biz.critiques.length,1);
+ assert.equal(biz.critiques[0].degraded,true);
+ assert.equal(biz.critiques[0].issue,'需要明确首版是否支持云端同步');
+ assert.ok(biz.critiques[0].targetRole,'缺失目标角色时按同侪降级补齐');
+ assert.equal(typeof biz.critiques[0].blocking,'boolean');
+ assert.equal(typeof biz.critiques[0].needsHuman,'boolean');
+});
+
+test('主持人裁决建议结构不合法时先重试，两次仍不合法则从总述降级提取并标记 degraded',async()=>{
+ const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-moderator-degraded-')));
+ try{
+  const service=new Classroom1OnlineService(store),c=service.create({...idea,sample:'custom'});
+  const {chatJson}=fixture(agree,{humanCritique:true});
+  const first=await runAgentDiscussion(c.idea,{chatJson,agentConfig:{maxRounds:1}});
+  const saved=service.applyAgentDiscussion(c.id,first).state;
+  let calls=0,feedbackSeen=false;
+  const looseChat=async messages=>{
+   calls+=1;
+   if(calls>1&&String(messages[0].content).includes('上一次输出未通过结构校验'))feedbackSeen=true;
+   return {data:{summary:'主持人建议首版仅本地使用，不做云端同步；保存采用显式保存按钮。'}};
+  };
+  const ruling=await proposeModeratorRuling(c.idea,saved.agentRun,{chatJson:looseChat,agentConfig:{agents:{MOD:{provider:'fixture',model:'fixture-mod'}}}});
+  assert.equal(calls,2);
+  assert.equal(feedbackSeen,true);
+  assert.equal(ruling.degraded,true);
+  assert.equal(ruling.binding,false);
+  assert.equal(ruling.rulings.length,1);
+  assert.match(ruling.rulings[0].decision,/首版仅本地使用/);
+  const recorded=service.recordModeratorRuling(c.id,ruling);
+  assert.equal(recorded.state.agentRun.ruling,undefined);
+  assert.equal(recorded.state.agentRun.moderatorRuling.degraded,true);
+ }finally{store.close();}
+});

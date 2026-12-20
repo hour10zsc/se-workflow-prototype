@@ -66,6 +66,9 @@ const voteSchema = [
 ].join('\n');
 const list=value=>Array.isArray(value)?value:[];
 const text=value=>typeof value==='string'?value.trim():'';
+const firstText=(object,keys)=>{for(const key of keys){const value=text(object?.[key]);if(value)return value;}return '';};
+const asBool=(value,fallback=false)=>{if(typeof value==='boolean')return value;if(typeof value==='number')return value!==0;if(typeof value==='string'){const normalized=value.trim().toLowerCase();if(['true','1','yes','是','需要'].includes(normalized))return true;if(['false','0','no','否','不需要',''].includes(normalized))return false;}return fallback;};
+const textArray=value=>Array.isArray(value)?value.map(text).filter(Boolean):(text(value)?[text(value)]:[]);
 const issueOpen=i=>!['Resolved','Closed'].includes(i.status);
 const candidateRequirements=moderator=>list(moderator?.requirements).map((r,i)=>({...r,id:'R'+String(i+1).padStart(2,'0')}));
 function previousContext(round){
@@ -78,6 +81,38 @@ function normalizeCritique(data,role,peers){
   if(!peers.includes(c?.targetRole)||!text(c.issue)||!text(c.evidence)||!text(c.suggestion)||typeof c.blocking!=='boolean'||typeof c.needsHuman!=='boolean')throw new Error(role.id+' 的交叉质疑缺少目标、依据或阻塞标记');
   return {targetRole:c.targetRole,issue:text(c.issue),evidence:text(c.evidence),suggestion:text(c.suggestion),blocking:c.blocking,needsHuman:c.needsHuman};
  })};
+}
+// 仅作为严格结构重试仍失败后的降级恢复：保留模型确实提出的关切，缺失字段明确标注，
+// 绝不让一次格式缺失导致整轮付费讨论作废；降级会产生 schemaWarnings 留痕。
+function normalizeCritiqueLenient(data,role,peers){
+ const raw=Array.isArray(data)?data:Array.isArray(data?.critiques)?data.critiques:[];
+ const warnings=[],critiques=[];
+ if(!Array.isArray(data?.critiques))warnings.push(role.id+' 未返回标准 critiques 数组，已按可解析内容降级处理');
+ for(const item of raw){
+  if(item==null)continue;
+  if(typeof item==='string'){
+   const issue=text(item);if(!issue)continue;
+   critiques.push({targetRole:peers[0]||role.id,issue,evidence:'模型以纯文本提出质疑，未附结构化依据',suggestion:'请相关席位在下一轮澄清该关切',blocking:true,needsHuman:false,degraded:true});
+   warnings.push(role.id+' 以纯文本返回质疑，已按阻塞关切保留');
+   continue;
+  }
+  if(typeof item!=='object'){warnings.push(role.id+' 有一条质疑不是对象，已忽略该条');continue;}
+  const issue=firstText(item,['issue','problem','concern','message','title','description','question']);
+  const evidence=firstText(item,['evidence','basis','reason','rationale','example','support']);
+  const suggestion=firstText(item,['suggestion','recommendation','advice','fix','action','proposal']);
+  if(!issue&&!evidence&&!suggestion){warnings.push(role.id+' 有一条质疑缺少问题、依据和建议，已忽略该条');continue;}
+  let target=firstText(item,['targetRole','target','againstRole','to','role']);
+  if(!peers.includes(target)){
+   const labels={BIZ:['业务','产品'],ARCH:['技术','架构'],QA:['质量','测试'],DEV:['开发'],UX:['体验','交互']};
+   const guessed=peers.find(peer=>target.toUpperCase()===peer||(labels[peer]||[]).some(word=>target.includes(word)));
+   target=guessed||peers[0]||role.id;
+  }
+  const needsHuman=asBool(item.needsHuman??item.needs_human??item.human,false);
+  const blocking=asBool(item.blocking??item.isBlocking??item.blocker,false)||needsHuman;
+  critiques.push({targetRole:target,issue:issue||evidence||suggestion,evidence:evidence||issue||'模型未提供明确依据（已降级保留）',suggestion:suggestion||'请责任席位在下一轮澄清',blocking,needsHuman,degraded:true});
+  warnings.push(role.id+' 的质疑缺少部分字段，已自动补齐目标、依据或建议并保留其阻塞语义');
+ }
+ return {id:role.id,name:role.name,summary:text(data?.summary)||'模型交叉质疑格式不完整，已自动规范化',critiques,warnings:[...new Set(warnings)]};
 }
 export function evaluateConsensus(candidate,roleVotes,expectedRoles,version){
  const reqs=candidateRequirements(candidate), ids=reqs.map(r=>r.id), known=new Set(ids);
@@ -146,13 +181,40 @@ export async function proposeModeratorRuling(idea, agentRun, options={}){
  const candidate=agentRun?.synthesis||agentRun?.moderator||round.synthesis||{};
  const payload={idea:ideaPayload(idea),round:round.round||agentRun?.roundCount||1,escalation,previousCandidate:{proposal:candidate.proposal,requirements:candidate.requirements,issues:candidate.issues,convergence:candidate.convergence,decision:candidate.decision}};
  options.signal?.throwIfAborted();
- const result=await call([{role:'system',content:rulingSchema},{role:'user',content:JSON.stringify(payload)}],5000,connection);
- options.signal?.throwIfAborted();
- const data=result?.data;
- if(!data||typeof data!=='object'||!Array.isArray(data.rulings)||!data.rulings.length)throw Object.assign(new Error('Moderator 未返回有效的裁决建议 JSON'),{statusCode:502});
- const rulings=data.rulings.slice(0,50).map(item=>({topic:text(item?.topic)||'未命名分歧',question:text(item?.question)||text(item?.topic)||'',decision:text(item?.decision),reason:text(item?.reason),impact:text(item?.impact),needsHuman:item?.needsHuman===true})).filter(item=>item.decision&&item.reason);
- if(!rulings.length)throw Object.assign(new Error('Moderator 的裁决建议缺少明确决定或理由'),{statusCode:502});
- return {protocol:'moderator-ruling-v1',summary:text(data.summary),rulings,nextRoundFocus:list(data.nextRoundFocus).map(text).filter(Boolean),instructionsToSpecialists:list(data.instructionsToSpecialists).map(text).filter(Boolean),provider:connection.provider||'',model:connection.model||'',at:new Date().toISOString(),binding:false,source:'moderator-agent',raw:String(result?.raw||'').slice(0,20000)};
+ const normalize=(data,lenient=false)=>{
+  const source=Array.isArray(data?.rulings)?data.rulings:Array.isArray(data?.decisions)?data.decisions:Array.isArray(data?.recommendations)?data.recommendations:Array.isArray(data)?data:[];
+  const rulings=[];
+  for(const item of source.slice(0,50)){
+   if(typeof item==='string'){
+    const decision=text(item);if(decision&&lenient)rulings.push({topic:'主持人对分歧的整体建议',question:'',decision,reason:'主持人基于原始想法与约束给出建议（降级解析）',impact:'',needsHuman:false,degraded:true});
+    continue;
+   }
+   if(!item||typeof item!=='object')continue;
+   const decision=firstText(item,['decision','ruling','suggestion','recommendation','answer','conclusion','advice']);
+   let reason=firstText(item,['reason','rationale','basis','why','evidence']);
+   const topic=firstText(item,['topic','question','title','issue'])||'未命名分歧';
+   if(!decision)continue;
+   if(!reason){if(!lenient)continue;reason='主持人基于原始想法与约束给出建议（模型未单列理由，降级解析）';}
+   rulings.push({topic,question:firstText(item,['question','issue'])||topic,decision,reason,impact:firstText(item,['impact','effect','influence']),needsHuman:asBool(item.needsHuman??item.needs_human??item.human,false),...(lenient?{degraded:true}:{})});
+  }
+  if(!rulings.length&&lenient){
+   const summary=text(data?.summary)||text(data?.recommendation)||text(data?.answer)||text(typeof data==='string'?data:'');
+   if(summary)rulings.push({topic:'主持人对本轮分歧的整体建议',question:'',decision:summary,reason:'模型未按 rulings 数组返回，已从总述降级提取',impact:'',needsHuman:false,degraded:true});
+  }
+  if(!rulings.length)throw Object.assign(new Error(lenient?'Moderator 的裁决建议缺少可解析的明确决定':'Moderator 未返回有效的裁决建议 JSON'),{statusCode:502});
+  return {summary:text(data?.summary)||'主持人依据原始想法与约束给出分歧处理建议',rulings,nextRoundFocus:textArray(data?.nextRoundFocus),instructionsToSpecialists:textArray(data?.instructionsToSpecialists)};
+ };
+ const finish=(normalized,degraded,raw)=>({protocol:'moderator-ruling-v1',...normalized,provider:connection.provider||'',model:connection.model||'',at:new Date().toISOString(),binding:false,source:'moderator-agent',degraded,raw:String(raw||'').slice(0,20000)});
+ let result=null,lastError=null;
+ for(let attempt=1;attempt<=2;attempt++){
+  const retryNote=attempt>1?`\n上一次输出未通过结构校验：${lastError?.message||'格式无效'}。请保留原有裁决内容，严格返回一个 JSON 对象及非空 rulings 数组；每条必须包含 topic、question、decision、reason、impact、needsHuman 布尔值。`:'';
+  result=await call([{role:'system',content:rulingSchema+retryNote},{role:'user',content:JSON.stringify(payload)}],5000,connection);
+  options.signal?.throwIfAborted();
+  try{return finish(normalize(result?.data,false),false,result?.raw);}catch(error){lastError=error;}
+ }
+ let normalized;
+ try{normalized=normalize(result?.data,true);}catch{throw lastError||Object.assign(new Error('Moderator 未返回有效的裁决建议 JSON'),{statusCode:502});}
+ return finish(normalized,true,result?.raw);
 }
 export async function runAgentDiscussion(idea, options = {}) {
  const call=options.chatJson||chatJson, config={maxRounds:MAX_DISCUSSION_ROUNDS,agents:options.agentConfig?.agents||{}};
@@ -195,15 +257,17 @@ export async function runAgentDiscussion(idea, options = {}) {
   begin(round,'交叉质疑',enabledRoles.map(r=>r.id));
   const critiques=await specialistBatch(async role=>{
    const peerProposals=agents.filter(a=>a.id!==role.id);
-   let lastError=null;
+   let lastError=null,lastResult=null;
    for(let attempt=1;attempt<=2;attempt++){
     const retryNote=attempt>1?`\n上一次输出未通过结构校验：${lastError.message}。每个 critique 必须包含 targetRole、issue、evidence、suggestion、blocking（布尔值）、needsHuman（布尔值），不得缺字段或改写为字符串；没有问题可返回空 critiques 数组。只返回严格 JSON。`:'';
-    const result=await callRole(role.id,round,attempt>1?'交叉质疑（格式重试）':'交叉质疑',role.system+'\n'+critiqueSchema+(moderatorBoundary?'\n'+moderatorBoundary:'')+retryNote,attempt>1?{...base,validationFeedback:lastError.message,ownProposal:agents.find(a=>a.id===role.id),peerProposals}:{...base,ownProposal:agents.find(a=>a.id===role.id),peerProposals},2600);
-    try{return normalizeCritique(result.data,role,peerProposals.map(p=>p.id));}
+    lastResult=await callRole(role.id,round,attempt>1?'交叉质疑（格式重试）':'交叉质疑',role.system+'\n'+critiqueSchema+(moderatorBoundary?'\n'+moderatorBoundary:'')+retryNote,attempt>1?{...base,validationFeedback:lastError.message,ownProposal:agents.find(a=>a.id===role.id),peerProposals}:{...base,ownProposal:agents.find(a=>a.id===role.id),peerProposals},2600);
+    try{return normalizeCritique(lastResult.data,role,peerProposals.map(p=>p.id));}
     catch(error){lastError=error;}
    }
-   throw lastError;
+   // 两次严格结构校验仍未通过时不再让整轮付费讨论作废：按可解析内容降级保留关切并留痕。
+   return normalizeCritiqueLenient(lastResult?.data,role,peerProposals.map(p=>p.id));
   });
+  const critiqueWarnings=critiques.flatMap(entry=>Array.isArray(entry.warnings)?entry.warnings:[]);
   begin(round,'主持人整合',['MOD']);
   let synthesis=null,moderator=null,lastSynthesisError=null;
   for(let attempt=1;attempt<=2;attempt++){
@@ -228,7 +292,7 @@ export async function runAgentDiscussion(idea, options = {}) {
   const status=verdict.needsHuman?'escalated':verdict.converged?'converged':round===MAX_DISCUSSION_ROUNDS?'escalated':'continue';
   const remainingIssues=list(moderator.issues).filter(issueOpen);
   const nextRoundFocus=[...new Set([...list(moderator.convergence?.nextRoundFocus),...verdict.blocking.map(b=>b.title+'：'+b.reason)])];
-  const current={round,startedAt:roundStartedAt,completedAt:new Date().toISOString(),status,reason:status==='converged'?'全部需求投票齐全，无阻塞性反对或未决议题':status==='escalated'?(verdict.needsHuman?'存在必须由人工裁决的议题':'达到 5 轮上限仍未形成共识'):'存在未通过的需求投票或未解决议题，修订候选方案',remainingIssues,nextRoundFocus,agents,critiques,moderator,moderatorRaw:synthesis.raw,version,votes:verdict.votes,voteRows:verdict.rows,blocking:verdict.blocking,protocol:'proposal-critique-synthesis-vote-v1'};
+  const current={round,startedAt:roundStartedAt,completedAt:new Date().toISOString(),status,reason:status==='converged'?'全部需求投票齐全，无阻塞性反对或未决议题':status==='escalated'?(verdict.needsHuman?'存在必须由人工裁决的议题':'达到 5 轮上限仍未形成共识'):'存在未通过的需求投票或未解决议题，修订候选方案',remainingIssues,nextRoundFocus,agents,critiques,moderator,moderatorRaw:synthesis.raw,version,votes:verdict.votes,voteRows:verdict.rows,blocking:verdict.blocking,protocol:'proposal-critique-synthesis-vote-v1',schemaWarnings:critiqueWarnings,degraded:critiqueWarnings.length>0};
   if(status==='continue'){
    begin(round,'方案修订',['MOD']);
    const revised=await callRole('MOD',round,'方案修订',moderatorSchema+'\n阶段：CANDIDATE_REVISION。逐条响应未通过投票、质疑和未解决议题，修订完整候选方案。输出仅为下一轮重新讨论的草案，尚未通过投票。'+(moderatorBoundary?'\n'+moderatorBoundary:''),{idea:base.idea,round,previousCandidate:moderator,critiques,votes:verdict.votes,blocking:verdict.blocking,nextRoundFocus,...(moderatorRuling?{moderatorRuling}:{})},6500);
