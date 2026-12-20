@@ -111,3 +111,31 @@ test('review repair separates supplemental cases and never overwrites frozen tes
  assert.throws(()=>incrementalRepair({files},prior),/未提交有效修复/);
  for(const path of ['../calc.test.js','tests/../calc.test.js','package.json','server.mjs'])assert.throws(()=>incrementalRepair({files:[{path,content:devTest}]},prior),/禁止/);
 });
+
+test('增量任务开发容忍模型把任务测试放进 files 或夹带运行时数据文件，并正常完成自测',async()=>{
+ const dir=await root();
+ const specText=await readFile(new URL('../examples/CSV去重命令行工具.md',import.meta.url),'utf8');
+ const {parseSpec,decompose}=await import('../dist/engine.mjs');
+ const spec=parseSpec(specText),plan=decompose(spec);
+ const task=plan.tasks.find(item=>['feature','backend','frontend'].includes(item.kind));
+ const testPath=`tests/task-${task.id}.test.mjs`;
+ const storeTest="import test from 'node:test';import assert from 'node:assert/strict';import {ok} from '../src/store.mjs';test('storage module works',()=>assert.equal(ok,true));";
+ const devData={summary:'实现存储层，并把测试误放进了 files',files:[
+   {path:'src/store.mjs',content:'export const ok = true;'},
+   {path:testPath,content:storeTest},
+   {path:'data/notes.json',content:'[]'},
+ ]};
+ const calls=[];
+ const result=await executeAgenticNode({
+   kind:'task-development',root:dir,taskId:task.id,incremental:true,webAcceptance:true,
+   design:{spec:{original:specText},plan:{tasks:plan.tasks}},
+   call:async(messages)=>{calls.push(messages);return {data:structuredClone(devData)};},
+ });
+ assert.equal(calls.length,1);
+ assert.equal(result.exitCode,0,result.stdout+'\n'+result.stderr);
+ const manifest=JSON.parse(await readFile(path.join(dir,'current.json'),'utf8'));
+ assert.deepEqual(manifest.paths,['src/store.mjs'],'任务测试与运行时数据文件不得被当作源码合入');
+ assert.deepEqual(manifest.taskTestPaths,[testPath]);
+ assert.equal(await readFile(path.join(dir,manifest.version,testPath),'utf8'),storeTest);
+ assert.equal((await readFile(path.join(dir,manifest.version,'tests/developer.test.mjs'),'utf8')).includes('./task-'+task.id+'.test.mjs'),true);
+});

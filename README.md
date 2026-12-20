@@ -9,7 +9,7 @@
 - 多轮 Agent：在页面右上角“多Agent配置”中设置 Base URL、默认模型、API Key，并可为每个角色单独启用或指定模型；专家 Agent 每轮复审未决议题，Moderator 判断继续、收敛或升级人工。讨论自动迭代最多 5 轮（协议常量），轮次达到上限仍未收敛时升级人工裁决；升级后可由主持人给出非绑定的 AI 裁决建议并自动续议（最多 2 次，不替代人工审批）。界面填写的 API Key 保存在本机数据目录的独立密钥文件 `model-secrets.json`，重启后自动恢复；不会写入案例、运行证据或导出文件。
 - 自定义想法：新建案例选择“自定义想法”，所有字段可自由填写；规则模式与 Agent 模式都使用同一份 Idea Brief。
 - 交付文档：机制全文 `docs/课堂作业1-机制设计说明.md`；实跑验收 `docs/课堂作业1-想法到需求-验收.md`；讲解顺序 `docs/课堂作业1-课堂演示脚本.md`；答辩逐句稿 `docs/课堂作业1-答辩稿.md`。
-- 可复现验证：`npm run verify:classroom1`，产物写入 `.orchestrator/classroom1-demo/`；`npm test` 当前 139 项（含执行器生命周期、通用自动研发、课堂引擎、前端契约与主持人裁决建议续议回归）。作业 1 新建案例的“快速填充”内置“个人记事本 · 轻量案例”（`simple-notepad`，三条需求、三个模块），另有个人笔记、迷你计算器、校园实验室预约、CSV 去重工具与自定义想法。
+- 可复现验证：`npm run verify:classroom1`，产物写入 `.orchestrator/classroom1-demo/`；`npm test` 当前 140 项（含执行器生命周期、通用自动研发、课堂引擎、前端契约与主持人裁决建议续议回归）。作业 1 新建案例的“快速填充”内置“个人记事本 · 轻量案例”（`simple-notepad`，三条需求、三个模块），另有个人笔记、迷你计算器、校园实验室预约、CSV 去重工具与自定义想法。
 - 交接演示：需求基线确认后，在作业 1 的“设计规格”页下载 Markdown → 由主服务界面“设计与编排”导入 → 规则引擎生成任务。
 
 ## 课堂作业 3（全链路可观测）
@@ -90,7 +90,7 @@ verify:homework3 串联作业 1 需求确认、作业 2 任务编排、隔离 Wo
 完整演示与验收步骤见 docs/课堂作业1-机制设计说明.md、docs/课堂作业1-想法到需求-验收.md、docs/课堂作业1-课堂演示脚本.md、docs/课堂作业1-答辩稿.md 与 docs/课堂作业2验收.md、docs/课堂作业3-可观测框架设计.md、docs/课堂作业3-验收.md 与 docs/课堂作业3-演示脚本.md。
 
 ## 持续集成
-GitHub Actions 工作流 `.github/workflows/ci.yml` 会在 push 和 pull request 时执行动态全量语法检查（`npm run check`）、当前 139 项 `npm test`、真实 HTTP/Edge/ZIP 回归 `npm run test:web-acceptance` 与端到端验收 `npm run verify:homework3`，并上传验收证据；`verify:homework3` 失败会以非零退出，演示数据写入 `.orchestrator/homework3-demo/data` 而不污染正式数据库。
+GitHub Actions 工作流 `.github/workflows/ci.yml` 会在 push 和 pull request 时执行动态全量语法检查（`npm run check`）、当前 140 项 `npm test`、真实 HTTP/Edge/ZIP 回归 `npm run test:web-acceptance` 与端到端验收 `npm run verify:homework3`，并上传验收证据；`verify:homework3` 失败会以非零退出，演示数据写入 `.orchestrator/homework3-demo/data` 而不污染正式数据库。
 
 ## 实现边界
 - 真实模型目前用于多轮需求讨论、规格审查和 PM 任务分解；多轮 Agent 已实际调用模型。最终批准与需求基线仍走审批/确认关口：在线演示界面已移除身份填写区，各关口由对应“AI 角色”自动代签并留痕，不等同于真实人工批准；需要正式人工审批时应通过 API 显式提交具名人员或恢复真实身份录入与鉴权。

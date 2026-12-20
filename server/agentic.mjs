@@ -249,8 +249,23 @@ export async function executeAgenticNode({kind,root,design,taskId,incremental=fa
     const frozen=failed?.taskTests.find(t=>t.path===testPath);
     const contractTests=previousTests.map(t=>({path:t.path,imports:t.content.match(/import[^;]+from\s*['"][^'"]+['"]/g)||[],assertions:(t.content.match(/assert\.\w+\([^;]+/g)||[]).join('\n').slice(0,1800)}));
     const contractHint='先核对 contractTests 和 failedTaskTest 的共同接口，保留旧调用方的参数、返回结构、错误语义与新增需求。若旧测试严格比较返回对象而新任务要求读取额外诊断信息，采用兼容的诊断属性或适配层，保持序列化契约。不得识别测试环境、篡改断言或硬编码用例。';
-    const data=await ask('DEV',contractHint+sourceRules+' '+webRules+' 这是增量开发请求，只完成 currentTask 指定的模块。只返回新增或修改的完整文件（不返回未改文件、不删除文件），以及专门验证该任务的 node:test 测试。独立模块可以先不创建入口；后续任务负责集成。若 isFinalTask 为 true，确保累计源码含可启动的 src/index.mjs 与 public/index.html。保留已有模块接口与测试，修复不得改写原有断言。严格 JSON：{"summary":"说明","files":[{"path":"src/module.mjs","content":"完整文件"}],"tests":"本任务完整测试源码"}。',{...context,contractTests,currentTask:task,isFinalTask:implementation.at(-1).id===task.id,completedTasks:done,previousFiles:failed?.files||prior?.files||[],previousTests,failedTaskTest:frozen?.content,failure:previousResult?String((previousResult.stderr||'')+'\n'+(previousResult.stdout||'')).slice(-12000):''});
-    const changes=validateCodingOutput(data,{partial:true});
+    const data=await ask('DEV',contractHint+sourceRules+' '+webRules+' 这是增量开发请求，只完成 currentTask 指定的模块。只返回新增或修改的完整文件（不返回未改文件、不删除文件），以及专门验证该任务的 node:test 测试。独立模块可以先不创建入口；后续任务负责集成。若 isFinalTask 为 true，确保累计源码含可启动的 src/index.mjs 与 public/index.html。保留已有模块接口与测试，修复不得改写原有断言。严格 JSON：{"summary":"说明","files":[{"path":"src/module.mjs","content":"完整文件"}],"tests":"本任务完整测试源码"}。files 只能放 src/ 或 public/ 源码与 README.md，绝不能放 tests/*.test.mjs 或运行时数据文件（如 data/notes.json）；当前任务测试必须放在 tests 字段，不要放进 files。',{...context,contractTests,currentTask:task,isFinalTask:implementation.at(-1).id===task.id,completedTasks:done,previousFiles:failed?.files||prior?.files||[],previousTests,failedTaskTest:frozen?.content,failure:previousResult?String((previousResult.stderr||'')+'\n'+(previousResult.stdout||'')).slice(-12000):''});
+    // 容忍模型把测试文件放进 files 而不是 tests 字段（常见格式偏差）：当前任务的
+    // tests/task-<id>.test.mjs 自动转为冻结任务测试；其他测试文件与运行时数据文件
+    // 不作为源码合并，避免因此让整轮增量开发失败。真正需要的业务源码仍走严格白名单。
+    let normalized=data;
+    if(data&&typeof data==='object'&&Array.isArray(data.files)){
+      const normalizePath=value=>String(value||'').replace(/\\/g,'/').replace(/^\.\/+/,'');
+      const taskTestFile=path.posix.normalize(testPath);
+      const embeddedTests=data.files.filter(item=>typeof item?.path==='string'&&/^tests\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.test\.m?js$/.test(normalizePath(item.path)));
+      const currentTest=embeddedTests.filter(item=>normalizePath(item.path)===taskTestFile).map(item=>item.content).filter(content=>typeof content==='string'&&content.trim()).at(-1);
+      const runtimeDataFiles=data.files.filter(item=>typeof item?.path==='string'&&/^(?:data|\.sequence-data)\/[A-Za-z0-9_./-]+\.json$/.test(normalizePath(item.path)));
+      const removable=new Set([...embeddedTests,...runtimeDataFiles]);
+      if(removable.size){
+        normalized={...data,files:data.files.filter(item=>!removable.has(item)),...(typeof data.tests==='string'&&data.tests.trim()?{}:currentTest?{tests:currentTest}:{})};
+      }
+    }
+    const changes=validateCodingOutput(normalized,{partial:true});
 
     const files=mergeFiles(failed?.files||prior?.files||[],changes.files);
     const taskTests=[...previousTests,{path:testPath,content:prepareTest(frozen?.content||changes.tests,files,log)}];
@@ -357,8 +372,6 @@ export async function readAcceptanceMatrix(root,design){
   }catch(error){if(error.code!=='ENOENT')throw error;}
   return {...buildAcceptanceMatrix(baseline,review.trace||[],evidence,current.manifest.completedTasks),version:current.manifest.version};
 }
-
-
 
 
 
