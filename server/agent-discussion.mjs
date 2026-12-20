@@ -183,20 +183,37 @@ export async function runAgentDiscussion(idea, options = {}) {
   const roundStartedAt=new Date().toISOString(),base={idea:ideaPayload(idea),round,maxRounds:MAX_DISCUSSION_ROUNDS,previous,...(moderatorRuling?{moderatorRuling}:{})};
   begin(round,'独立提案',enabledRoles.map(r=>r.id));
   const agents=await specialistBatch(async role=>{
-   const result=await callRole(role.id,round,'独立提案',role.system+'\n阶段：INDEPENDENT_PROPOSAL。'+(previous?'围绕上一轮修订草案、投票反对理由及未解决项提出修订，不要重复已解决议题。':'从原始想法出发独立提出建议。')+(moderatorBoundary?'\n'+moderatorBoundary:'')+'\n'+specialistSchema,base,2400);
-   if(!result.data||typeof result.data!=='object'||Array.isArray(result.data))throw new Error(role.id+' 未返回有效提案');
-   return {...result.data,id:role.id,name:role.name,model:config.agents?.[role.id]?.model||'default',provider:config.agents?.[role.id]?.provider||'default'};
+   let lastError=null;
+   for(let attempt=1;attempt<=2;attempt++){
+    const retryNote=attempt>1?`\n上一次输出未通过结构校验：${lastError.message}。请保留原有实质分析，补全全部固定字段，只返回一个严格 JSON 对象。`:'';
+    const result=await callRole(role.id,round,attempt>1?'独立提案（格式重试）':'独立提案',role.system+'\n阶段：INDEPENDENT_PROPOSAL。'+(previous?'围绕上一轮修订草案、投票反对理由及未解决项提出修订，不要重复已解决议题。':'从原始想法出发独立提出建议。')+(moderatorBoundary?'\n'+moderatorBoundary:'')+retryNote+'\n'+specialistSchema,attempt>1?{...base,validationFeedback:lastError.message}:base,2400);
+    if(result.data&&typeof result.data==='object'&&!Array.isArray(result.data))return {...result.data,id:role.id,name:role.name,model:config.agents?.[role.id]?.model||'default',provider:config.agents?.[role.id]?.provider||'default'};
+    lastError=new Error(role.id+' 未返回有效提案');
+   }
+   throw lastError;
   });
   begin(round,'交叉质疑',enabledRoles.map(r=>r.id));
   const critiques=await specialistBatch(async role=>{
    const peerProposals=agents.filter(a=>a.id!==role.id);
-   const result=await callRole(role.id,round,'交叉质疑',role.system+'\n'+critiqueSchema+(moderatorBoundary?'\n'+moderatorBoundary:''),{...base,ownProposal:agents.find(a=>a.id===role.id),peerProposals},2600);
-   return normalizeCritique(result.data,role,peerProposals.map(p=>p.id));
+   let lastError=null;
+   for(let attempt=1;attempt<=2;attempt++){
+    const retryNote=attempt>1?`\n上一次输出未通过结构校验：${lastError.message}。每个 critique 必须包含 targetRole、issue、evidence、suggestion、blocking（布尔值）、needsHuman（布尔值），不得缺字段或改写为字符串；没有问题可返回空 critiques 数组。只返回严格 JSON。`:'';
+    const result=await callRole(role.id,round,attempt>1?'交叉质疑（格式重试）':'交叉质疑',role.system+'\n'+critiqueSchema+(moderatorBoundary?'\n'+moderatorBoundary:'')+retryNote,attempt>1?{...base,validationFeedback:lastError.message,ownProposal:agents.find(a=>a.id===role.id),peerProposals}:{...base,ownProposal:agents.find(a=>a.id===role.id),peerProposals},2600);
+    try{return normalizeCritique(result.data,role,peerProposals.map(p=>p.id));}
+    catch(error){lastError=error;}
+   }
+   throw lastError;
   });
   begin(round,'主持人整合',['MOD']);
-  const synthesis=await callRole('MOD',round,'主持人整合',moderatorSchema+'\n阶段：MODERATOR_SYNTHESIS。必须逐条处理交叉质疑中的阻塞意见，保留明确未解决的问题；如上一轮存在修订草案、人工裁决或主持人裁决建议（moderatorRuling），必须复核并落实；对 moderatorRuling 已给出建议口径的争议，逐项写入候选并标记 Resolved，不得继续遗留为待人工项。不得自行宣布投票通过。',{...base,specialists:agents,critiques},6500);
-  const moderator=synthesis.data;
-  if(!moderator||typeof moderator!=='object'||!Array.isArray(moderator.requirements)||moderator.requirements.length<2||moderator.requirements.length>8)throw new Error('Moderator 候选方案缺少 2–8 条可投票需求');
+  let synthesis=null,moderator=null,lastSynthesisError=null;
+  for(let attempt=1;attempt<=2;attempt++){
+   const retryNote=attempt>1?`\n上一次输出未通过结构校验：${lastSynthesisError.message}。请保留原候选内容，严格按固定字段返回完整 JSON，requirements 必须为 2–8 条。`:'';
+   synthesis=await callRole('MOD',round,attempt>1?'主持人整合（格式重试）':'主持人整合',moderatorSchema+'\n阶段：MODERATOR_SYNTHESIS。必须逐条处理交叉质疑中的阻塞意见，保留明确未解决的问题；如上一轮存在修订草案、人工裁决或主持人裁决建议（moderatorRuling），必须复核并落实；对 moderatorRuling 已给出建议口径的争议，逐项写入候选并标记 Resolved，不得继续遗留为待人工项。不得自行宣布投票通过。'+retryNote,attempt>1?{...base,validationFeedback:lastSynthesisError.message,specialists:agents,critiques}:{...base,specialists:agents,critiques},6500);
+   const candidate=synthesis.data;
+   if(candidate&&typeof candidate==='object'&&Array.isArray(candidate.requirements)&&candidate.requirements.length>=2&&candidate.requirements.length<=8){moderator=candidate;break;}
+   lastSynthesisError=new Error('Moderator 候选方案缺少 2–8 条可投票需求');
+  }
+  if(!moderator)throw lastSynthesisError;
   // Freeze the exact version read by each voter; identifiers are assigned by the controller.
   moderator.requirements=candidateRequirements(moderator);
   const version='PRD-R'+String(round).padStart(2,'0');

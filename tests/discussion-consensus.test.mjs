@@ -143,3 +143,22 @@ test('主持人裁决建议不是人工批准：记录为非绑定 AI 建议，�
   assert.equal(applied.state.agentRun.prd.includes('人工裁决通过'),false,'AI 主持人建议不得被写成人工裁决通过');
  }finally{store.close();}
 });
+
+test('角色返回结构不合法的交叉质疑时自动格式重试一次，不让整轮讨论直接失败',async()=>{
+ let malformed=0,feedbackSeen=false;
+ const baseFixture=fixture(agree);
+ const chatJson=async messages=>{
+  const system=messages[0].content,p=JSON.parse(messages[1].content);
+  if(system.includes('CROSS_CRITIQUE')&&system.includes('产品与业务 Agent')){
+   if(p.validationFeedback===undefined){malformed+=1;return {data:{summary:'格式遗漏',critiques:[{issue:'只写了问题，没有目标角色/依据/建议/阻塞标记'}]}};}
+   feedbackSeen=String(p.validationFeedback).includes('缺少目标、依据或阻塞标记');
+  }
+  return baseFixture.chatJson(messages);
+ };
+ const r=await runAgentDiscussion(idea,{chatJson});
+ assert.equal(malformed,1,'第一次格式错误只触发一次格式重试');
+ assert.equal(feedbackSeen,true,'重试请求必须把结构校验反馈交给模型');
+ assert.equal(r.stopReason,'converged');
+ assert.equal(r.roundCount,1);
+ assert.equal(r.rounds[0].critiques.length,3);
+});
