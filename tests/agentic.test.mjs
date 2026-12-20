@@ -85,13 +85,42 @@ test('coding produces real source and tests, failed test repairs once, review ex
 });
 
 test('review test failure or blocking review finding prevents quality gate success',async()=>{
-  for(const output of [review([{severity:'blocking',location:'src/index.mjs',message:'missing requirement'}]),review([],reviewTest.replace(',-2',',-1'))]){
+  for(const output of [review([{severity:'blocking',location:'src/index.mjs',message:'missing requirement'}],reviewTest.replace(',-2',',-1')),review([],reviewTest.replace(',-2',',-1'))]){
     const dir=await root();const outputs=[candidate(),output];
     const run=kind=>executeAgenticNode({kind,root:dir,design:{},call:async()=>({data:outputs.shift()})});
     await run('coding');await run('code-review');
     const checked=await run('review-test');assert.notEqual(checked.exitCode,0);
     assert.match(checked.stdout,/独立审查测试/);
   }
+});
+
+test('独立测试全部通过时，没有被失败断言复现的静态 blocking 降级为 warning 并留痕',async()=>{
+  const dir=await root();
+  const outputs=[candidate(),review([{severity:'blocking',location:'src/index.mjs',message:'静态推测但测试没有失败'}])];
+  const run=kind=>executeAgenticNode({kind,root:dir,design:{},call:async()=>({data:outputs.shift()})});
+  await run('coding');await run('code-review');
+  const checked=await run('review-test');
+  assert.equal(checked.exitCode,0,checked.stdout+'\n'+checked.stderr);
+  const saved=JSON.parse(await readFile(path.join(dir,'review.json'),'utf8'));
+  assert.equal(saved.findings[0].severity,'warning');
+  assert.equal(saved.findings[0].originalSeverity,'blocking');
+  assert.equal(saved.findings[0].unverifiedByTest,true);
+  assert.match(saved.findings[0].message,/未被失败断言复现/);
+});
+
+test('已保存的可执行证据全部通过时，重试审查测试不再调用付费模型修复，只重跑本地测试并归档静态意见',async()=>{
+  const dir=await root();
+  const outputs=[candidate(),review([{severity:'blocking',location:'src/index.mjs',message:'仅静态推测'}])];
+  const run=(kind,extra={})=>executeAgenticNode({kind,root:dir,design:{},...extra,call:async()=>{if(kind==='review-test')throw new Error('重试不应调用模型');return {data:outputs.shift()};}});
+  await run('coding');await run('code-review');
+  const manifest=JSON.parse(await readFile(path.join(dir,'current.json'),'utf8'));
+  const summary=tests=>({tests,pass:tests,fail:0,skipped:0,todo:0,cancelled:0});
+  await writeFile(path.join(dir,'quality.json'),JSON.stringify({version:manifest.version,dev:{passed:true,summary:summary(1)},review:{passed:false,summary:summary(1)}}),'utf8');
+  const retried=await run('review-test',{webAcceptance:true,previousResult:{exitCode:1,stderr:'阻断：src/index.mjs 仅静态推测'}});
+  assert.equal(retried.exitCode,0,retried.stdout+'\n'+retried.stderr);
+  const saved=JSON.parse(await readFile(path.join(dir,'review.json'),'utf8'));
+  assert.equal(saved.findings[0].severity,'warning');
+  assert.equal(saved.findings[0].unverifiedByTest,true);
 });
 test('allow only root README as extra delivery document',()=>{
  const patch=path=>validateCodingOutput({files:[{path,content:'# Launch'}],tests:devTest},{partial:true});
