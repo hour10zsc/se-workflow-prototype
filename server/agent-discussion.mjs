@@ -108,7 +108,51 @@ export function discussionPrd(candidate,{version='',human=false,decision='',basi
  for(const r of reqs)lines.push('', '### '+r.id+' '+r.title,'- 优先级：'+(r.priority||''),'- 用户：'+(r.role||''),'- 业务规则：'+r.rule,'- 接口：'+(r.api||''),'- 数据：'+(r.data||''),'- 依赖：'+list(r.deps).join('、'),'- 验收标准：',...list(r.acceptance).map(x=>'  - '+x));
  lines.push('','## 模块',...list(candidate.modules).map(m=>'- '+m.name+'：'+m.duty),'','## 技术与约束',text(candidate.tech),text(candidate.interfaces),text(candidate.dataModel),text(candidate.exceptions),'','## 风险',...list(candidate.risks).map(x=>'- '+x));
  if(human)lines.push('','## 人工裁决',decision,basis);
- return lines.join('\n')+'\n';
+  return lines.join('\n')+'\n';
+}
+const rulingSchema=[
+ '你是本次需求讨论的 Moderator Agent，现在执行「主持人裁决建议」阶段。',
+ '职责边界：你只能对上一轮升级的分歧给出有理由的、供下一轮重新讨论使用的裁决建议；这些建议是 AI 主持人意见，不是人工批准，不得写“已获人工批准/最终批准”，最终方案仍需后续人工审批与基线确认。',
+ '裁决原则：以最小可验证闭环、原始想法卡的约束和已批准范围为准，优先消除口径不一致，避免擅自扩大范围。',
+ '对每个分歧给出一个明确、可执行、可验收的默认口径（例如二选一、具体上限、单一数据目录、明确保存方式）；普通产品取舍由你基于原始约束作出建议，不要重复标为必须人工裁决；只有涉及法律、伦理、重大资金、不可逆高风险承诺时才可在 needsHuman 标 true。',
+ '必须逐条回应输入 escalation 中的未决议题和阻塞项，不得遗漏或用“另行确认”代替具体建议。',
+ '只返回严格 JSON，不要 Markdown：{"summary":"本轮裁决建议总述","rulings":[{"topic":"对应的分歧主题","question":"你解决的争议问题","decision":"明确可执行的裁决口径","reason":"依据原始想法/约束/最小闭环的理由","impact":"对需求、验收或范围的影响","needsHuman":false}],"nextRoundFocus":["下一轮需复核的事项"],"instructionsToSpecialists":["要求下一轮专业席遵守的边界"]}。rulings 至少 1 条。'
+].join('\n');
+
+/**
+ * 让 Moderator 对升级的分歧逐项给出可执行裁决建议（非人工裁决）。
+ * 返回结构会随下一轮 Agent 讨论的 previous 上下文传入，供专业席重新提案、质疑与投票。
+ */
+export async function proposeModeratorRuling(idea, agentRun, options={}){
+ const call=options.chatJson||chatJson;
+ const connection={model:options.agentConfig?.agents?.MOD?.model||options.model||'',provider:options.agentConfig?.agents?.MOD?.provider||options.provider||'',signal:options.signal};
+ const round=list(agentRun?.rounds).at(-1)||{};
+ const grouped=new Map();
+ for(const item of list(agentRun?.blocking)){
+  const title=text(item?.title)||'未命名分歧';
+  const previousGroup=grouped.get(title)||{topic:title,needsHuman:false,roles:[],reasons:[]};
+  if(item?.needsHuman)previousGroup.needsHuman=true;
+  if(item?.role&&!previousGroup.roles.includes(item.role))previousGroup.roles.push(item.role);
+  const reason=text(item?.reason);
+  if(reason&&!previousGroup.reasons.includes(reason))previousGroup.reasons.push(reason);
+  grouped.set(title,previousGroup);
+ }
+ const escalation={
+  blockers:[...grouped.values()].slice(0,40).map(item=>({...item,reasons:item.reasons.slice(0,3)})),
+  remainingIssues:list(round.remainingIssues).slice(0,40),
+  nextRoundFocus:list(round.nextRoundFocus).slice(0,40),
+  openCritiques:list(round.critiques).flatMap(entry=>list(entry?.critiques).filter(c=>c?.needsHuman||c?.blocking).map(c=>({from:entry.id,targetRole:c.targetRole,issue:c.issue,evidence:c.evidence,suggestion:c.suggestion,blocking:c.blocking,needsHuman:c.needsHuman}))).slice(0,40)
+ };
+ const candidate=agentRun?.synthesis||agentRun?.moderator||round.synthesis||{};
+ const payload={idea:ideaPayload(idea),round:round.round||agentRun?.roundCount||1,escalation,previousCandidate:{proposal:candidate.proposal,requirements:candidate.requirements,issues:candidate.issues,convergence:candidate.convergence,decision:candidate.decision}};
+ options.signal?.throwIfAborted();
+ const result=await call([{role:'system',content:rulingSchema},{role:'user',content:JSON.stringify(payload)}],5000,connection);
+ options.signal?.throwIfAborted();
+ const data=result?.data;
+ if(!data||typeof data!=='object'||!Array.isArray(data.rulings)||!data.rulings.length)throw Object.assign(new Error('Moderator 未返回有效的裁决建议 JSON'),{statusCode:502});
+ const rulings=data.rulings.slice(0,50).map(item=>({topic:text(item?.topic)||'未命名分歧',question:text(item?.question)||text(item?.topic)||'',decision:text(item?.decision),reason:text(item?.reason),impact:text(item?.impact),needsHuman:item?.needsHuman===true})).filter(item=>item.decision&&item.reason);
+ if(!rulings.length)throw Object.assign(new Error('Moderator 的裁决建议缺少明确决定或理由'),{statusCode:502});
+ return {protocol:'moderator-ruling-v1',summary:text(data.summary),rulings,nextRoundFocus:list(data.nextRoundFocus).map(text).filter(Boolean),instructionsToSpecialists:list(data.instructionsToSpecialists).map(text).filter(Boolean),provider:connection.provider||'',model:connection.model||'',at:new Date().toISOString(),binding:false,source:'moderator-agent',raw:String(result?.raw||'').slice(0,20000)};
 }
 export async function runAgentDiscussion(idea, options = {}) {
  const call=options.chatJson||chatJson, config={maxRounds:MAX_DISCUSSION_ROUNDS,agents:options.agentConfig?.agents||{}};
@@ -116,6 +160,8 @@ export async function runAgentDiscussion(idea, options = {}) {
  if(enabledRoles.length<2)throw Object.assign(new Error('多 Agent 循环至少需要启用 2 个专家 Agent'),{statusCode:422});
  const startedAt=new Date().toISOString(),rounds=[];
  let previous=options.previous||null,stopReason='escalated';
+ const moderatorRuling=options.previous?.moderatorRuling||null;
+ const moderatorBoundary=moderatorRuling?'上一轮分歧已由主持人给出裁决建议（moderatorRuling）。这些是 AI 主持人的建议口径，不是人工批准；请在此边界内重新提案、质疑和整合，针对同一事项给出符合该口径的明确设计，不要因同一问题重复要求人工裁决，除非发现新的重大风险事实。':'';
  let phase=null,roles={};
  const publish=()=>options.onProgress?.({...phase,roles:{...roles},done:Object.values(roles).filter(s=>s==='done').length,total:Object.keys(roles).length,maxRounds:MAX_DISCUSSION_ROUNDS});
  const begin=(round,stage,ids)=>{
@@ -134,21 +180,21 @@ export async function runAgentDiscussion(idea, options = {}) {
   return all.map(r=>r.value);
  };
  for(let round=1;round<=MAX_DISCUSSION_ROUNDS;round++){
-  const roundStartedAt=new Date().toISOString(),base={idea:ideaPayload(idea),round,maxRounds:MAX_DISCUSSION_ROUNDS,previous};
+  const roundStartedAt=new Date().toISOString(),base={idea:ideaPayload(idea),round,maxRounds:MAX_DISCUSSION_ROUNDS,previous,...(moderatorRuling?{moderatorRuling}:{})};
   begin(round,'独立提案',enabledRoles.map(r=>r.id));
   const agents=await specialistBatch(async role=>{
-   const result=await callRole(role.id,round,'独立提案',role.system+'\n阶段：INDEPENDENT_PROPOSAL。'+(previous?'围绕上一轮修订草案、投票反对理由及未解决项提出修订，不要重复已解决议题。':'从原始想法出发独立提出建议。')+'\n'+specialistSchema,base,2400);
+   const result=await callRole(role.id,round,'独立提案',role.system+'\n阶段：INDEPENDENT_PROPOSAL。'+(previous?'围绕上一轮修订草案、投票反对理由及未解决项提出修订，不要重复已解决议题。':'从原始想法出发独立提出建议。')+(moderatorBoundary?'\n'+moderatorBoundary:'')+'\n'+specialistSchema,base,2400);
    if(!result.data||typeof result.data!=='object'||Array.isArray(result.data))throw new Error(role.id+' 未返回有效提案');
    return {...result.data,id:role.id,name:role.name,model:config.agents?.[role.id]?.model||'default',provider:config.agents?.[role.id]?.provider||'default'};
   });
   begin(round,'交叉质疑',enabledRoles.map(r=>r.id));
   const critiques=await specialistBatch(async role=>{
    const peerProposals=agents.filter(a=>a.id!==role.id);
-   const result=await callRole(role.id,round,'交叉质疑',role.system+'\n'+critiqueSchema,{...base,ownProposal:agents.find(a=>a.id===role.id),peerProposals},2600);
+   const result=await callRole(role.id,round,'交叉质疑',role.system+'\n'+critiqueSchema+(moderatorBoundary?'\n'+moderatorBoundary:''),{...base,ownProposal:agents.find(a=>a.id===role.id),peerProposals},2600);
    return normalizeCritique(result.data,role,peerProposals.map(p=>p.id));
   });
   begin(round,'主持人整合',['MOD']);
-  const synthesis=await callRole('MOD',round,'主持人整合',moderatorSchema+'\n阶段：MODERATOR_SYNTHESIS。必须逐条处理交叉质疑中的阻塞意见，保留明确未解决的问题；如上一轮存在修订草案或人工裁决，必须复核并落实。不得自行宣布投票通过。',{...base,specialists:agents,critiques},6500);
+  const synthesis=await callRole('MOD',round,'主持人整合',moderatorSchema+'\n阶段：MODERATOR_SYNTHESIS。必须逐条处理交叉质疑中的阻塞意见，保留明确未解决的问题；如上一轮存在修订草案、人工裁决或主持人裁决建议（moderatorRuling），必须复核并落实；对 moderatorRuling 已给出建议口径的争议，逐项写入候选并标记 Resolved，不得继续遗留为待人工项。不得自行宣布投票通过。',{...base,specialists:agents,critiques},6500);
   const moderator=synthesis.data;
   if(!moderator||typeof moderator!=='object'||!Array.isArray(moderator.requirements)||moderator.requirements.length<2||moderator.requirements.length>8)throw new Error('Moderator 候选方案缺少 2–8 条可投票需求');
   // Freeze the exact version read by each voter; identifiers are assigned by the controller.
@@ -156,7 +202,7 @@ export async function runAgentDiscussion(idea, options = {}) {
   const version='PRD-R'+String(round).padStart(2,'0');
   begin(round,'独立投票',enabledRoles.map(r=>r.id));
   const roleVotes=await specialistBatch(async role=>{
-   const result=await callRole(role.id,round,'独立投票',role.system+'\n'+voteSchema,{idea:base.idea,round,candidateVersion:version,candidate:moderator,specialists:agents,critiques},3000);
+   const result=await callRole(role.id,round,'独立投票',role.system+'\n'+voteSchema+(moderatorBoundary?'\n'+moderatorBoundary:''),{idea:base.idea,round,candidateVersion:version,candidate:moderator,specialists:agents,critiques,...(moderatorRuling?{moderatorRuling}:{})},3000);
    return {id:role.id,data:result.data};
   });
   const verdict=evaluateConsensus(moderator,roleVotes,enabledRoles.map(r=>r.id),version);
@@ -168,7 +214,7 @@ export async function runAgentDiscussion(idea, options = {}) {
   const current={round,startedAt:roundStartedAt,completedAt:new Date().toISOString(),status,reason:status==='converged'?'全部需求投票齐全，无阻塞性反对或未决议题':status==='escalated'?(verdict.needsHuman?'存在必须由人工裁决的议题':'达到 5 轮上限仍未形成共识'):'存在未通过的需求投票或未解决议题，修订候选方案',remainingIssues,nextRoundFocus,agents,critiques,moderator,moderatorRaw:synthesis.raw,version,votes:verdict.votes,voteRows:verdict.rows,blocking:verdict.blocking,protocol:'proposal-critique-synthesis-vote-v1'};
   if(status==='continue'){
    begin(round,'方案修订',['MOD']);
-   const revised=await callRole('MOD',round,'方案修订',moderatorSchema+'\n阶段：CANDIDATE_REVISION。逐条响应未通过投票、质疑和未解决议题，修订完整候选方案。输出仅为下一轮重新讨论的草案，尚未通过投票。',{idea:base.idea,round,previousCandidate:moderator,critiques,votes:verdict.votes,blocking:verdict.blocking,nextRoundFocus},6500);
+   const revised=await callRole('MOD',round,'方案修订',moderatorSchema+'\n阶段：CANDIDATE_REVISION。逐条响应未通过投票、质疑和未解决议题，修订完整候选方案。输出仅为下一轮重新讨论的草案，尚未通过投票。'+(moderatorBoundary?'\n'+moderatorBoundary:''),{idea:base.idea,round,previousCandidate:moderator,critiques,votes:verdict.votes,blocking:verdict.blocking,nextRoundFocus,...(moderatorRuling?{moderatorRuling}:{})},6500);
    const candidate=revised.data;
    if(!candidate||!Array.isArray(candidate.requirements)||candidate.requirements.length<2||candidate.requirements.length>8)throw new Error('修订方案没有有效需求');
    current.revision={version:version+'-draft',candidate,at:new Date().toISOString()};
@@ -178,5 +224,5 @@ export async function runAgentDiscussion(idea, options = {}) {
   if(status!=='continue'){stopReason=status;break;}
  }
  const finalRound=rounds.at(-1);
- return {mode:'deepseek-multi-round-agent',protocol:'proposal-critique-synthesis-vote-v1',startedAt,completedAt:new Date().toISOString(),maxRounds:MAX_DISCUSSION_ROUNDS,roundCount:rounds.length,stopReason,rounds,agents:finalRound.agents,moderator:finalRound.moderator,moderatorRaw:finalRound.moderatorRaw,agentConfig:config,prd:stopReason==='converged'?discussionPrd(finalRound.moderator,{version:finalRound.version}):null,blocking:finalRound.blocking};
+ return {mode:'deepseek-multi-round-agent',protocol:'proposal-critique-synthesis-vote-v1',startedAt,completedAt:new Date().toISOString(),maxRounds:MAX_DISCUSSION_ROUNDS,roundCount:rounds.length,stopReason,rounds,agents:finalRound.agents,moderator:finalRound.moderator,moderatorRaw:finalRound.moderatorRaw,agentConfig:config,moderatorRuling:moderatorRuling||null,prd:stopReason==='converged'?discussionPrd(finalRound.moderator,{version:finalRound.version}):null,blocking:finalRound.blocking};
 }

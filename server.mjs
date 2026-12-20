@@ -10,7 +10,7 @@ import { configureModel, modelStatus, reviewSpec, testModel, generateModelPlan, 
 import { ObservabilityService } from './server/observability.mjs';
 import { WORKFLOW_TEMPLATES, executionNodesFor } from './server/workflows.mjs';
 import { Classroom1OnlineService } from './server/classroom1-online.mjs';
-import { runAgentDiscussion, DISCUSSION_ROLES } from './server/agent-discussion.mjs';
+import { runAgentDiscussion, proposeModeratorRuling, DISCUSSION_ROLES } from './server/agent-discussion.mjs';
 import { executeAgenticNode, readAcceptanceMatrix } from './server/agentic.mjs';
 import { acceptanceBaseline } from './server/incremental.mjs';
 
@@ -23,6 +23,7 @@ const observability = new ObservabilityService(store);
 const classroom1Online = new Classroom1OnlineService(store);
 const discussionInFlight = new Map();
 const discussionStatuses = new Map();
+const MAX_MODERATOR_CONTINUATIONS = 2;
 function updateDiscussion(id,patch){
   const status={...discussionStatuses.get(id),...patch,updatedAt:new Date().toISOString()};
   discussionStatuses.set(id,status);
@@ -312,21 +313,63 @@ async function handleApi(req, res, pathname, url) {
       json(res,200,status);return true;
     }
   }
-  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion|discussion-ruling|domain-review|budget-approve|second-check|release-condition)$/);
+  const classroom1ActionMatch=pathname.match(/^\/api\/classroom1\/cases\/([^/]+)\/(advance|review|approve|confirm|loop|loop-satisfy|auto|agent-discussion|moderator-continue|discussion-ruling|domain-review|budget-approve|second-check|release-condition)$/);
   if(classroom1ActionMatch && req.method==='POST'){
     try{
       const [,id,action]=classroom1ActionMatch;
       const body=await readJson(req);
       if(discussionInFlight.has(id))throw Object.assign(new Error('当前案例正在执行讨论，请等待本轮完成'),{statusCode:409});
-      if(action==='agent-discussion'){
+      if(action==='moderator-continue'){
         const current=classroom1Online.get(id);
         if(!current) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
-        if(!['intake','discussion'].includes(current.stage)||current.approvals?.baseline?.status==='Confirmed')throw Object.assign(new Error('仅在想法输入或多体讨论阶段可运行讨论'),{statusCode:409});
-        if(current.agentRun?.protocol&&current.agentRun.stopReason==='escalated'&&!current.agentRun.ruling)throw Object.assign(new Error('请先处理待人工裁决事项'),{statusCode:409});
+        if(!['intake','discussion'].includes(current.stage)||current.approvals?.baseline?.status==='Confirmed')throw Object.assign(new Error('仅在想法输入或多体讨论阶段可由主持人裁决建议并续议'),{statusCode:409});
+        const runInfo=current.agentRun;
+        if(!runInfo?.protocol||runInfo.stopReason!=='escalated')throw Object.assign(new Error('只有讨论因分歧升级或达到轮次上限时，才需要主持人裁决建议并续议'),{statusCode:409});
+        if(runInfo.ruling)throw Object.assign(new Error('当前讨论已有人工裁决记录，请按人工裁决结果继续'),{statusCode:409});
+        if((runInfo.blocking||[]).some(item=>item.id==='candidate-format'))throw Object.assign(new Error('候选规格不完整，需重新讨论或人工裁决，不能由主持人直接裁决放行'),{statusCode:409});
+        if((current.moderatorRounds||0)>=MAX_MODERATOR_CONTINUATIONS)throw Object.assign(new Error(`主持人裁决建议续议最多 ${MAX_MODERATOR_CONTINUATIONS} 次；仍有分歧请提交人工裁决`),{statusCode:409});
         const config=getAgentConfig();assertRoleModels([...DISCUSSION_ROLES.filter(role=>config.agents[role.id]?.enabled!==false).map(role=>role.id),'MOD']);
         const effective=modelStatus().roles;
         for(const [role,agent] of Object.entries(config.agents))Object.assign(agent,{provider:effective[role].provider,model:effective[role].model});
-        const prior=current.agentRun?.ruling?.decision==='revise'?{candidate:current.agentRun.synthesis,blocking:current.agentRun.blocking,humanRuling:current.agentRun.ruling}:null;
+        const controller=new AbortController();
+        discussionInFlight.set(id,controller);
+        discussionStatuses.delete(id);
+        const startedAt=new Date().toISOString();
+        const initial=updateDiscussion(id,{state:'running',startedAt,round:runInfo.roundCount||1,maxRounds:5,stage:'主持人裁决建议',roles:{MOD:'running'},done:0,total:1,moderatorRound:(current.moderatorRounds||0)+1});
+        const run=async()=>{
+          try{
+            let moderatorRuling=runInfo.moderatorRuling&&!runInfo.moderatorRulingUsed?runInfo.moderatorRuling:null;
+            if(moderatorRuling){
+              updateDiscussion(id,{stage:'沿用主持人裁决建议，准备重新讨论',roles:{MOD:'done'},done:1,total:1});
+            }else{
+              updateDiscussion(id,{stage:'主持人裁决建议',roles:{MOD:'running'},done:0,total:1});
+              const proposed=await proposeModeratorRuling(current.idea,runInfo,{agentConfig:config,signal:controller.signal});
+              controller.signal.throwIfAborted();
+              moderatorRuling=classroom1Online.recordModeratorRuling(id,proposed).ruling;
+              updateDiscussion(id,{stage:'主持人裁决建议已完成，开始重新讨论',roles:{MOD:'done'},done:1,total:1});
+            }
+            const previous={candidate:runInfo.synthesis,blocking:runInfo.blocking,moderatorRuling};
+            const result=await runAgentDiscussion(current.idea,{agentConfig:config,previous,signal:controller.signal,onProgress:progress=>updateDiscussion(id,progress)});
+            controller.signal.throwIfAborted();
+            const saved=classroom1Online.applyAgentDiscussion(id,result,modelStatus());
+            updateDiscussion(id,{state:'completed',stopReason:result.stopReason,moderatorRulingId:moderatorRuling.id});
+            return saved;
+          }catch(error){
+            updateDiscussion(id,{state:controller.signal.aborted?'cancelled':'failed',error:controller.signal.aborted?'本次讨论已取消，之前保存的记录及其它建议不受影响。':error.message});
+            throw error;
+          }finally{discussionInFlight.delete(id);}
+        };
+        if(body.background===true){json(res,202,initial);void run().catch(()=>{});}
+        else json(res,200,await run());
+      }else if(action==='agent-discussion'){
+        const current=classroom1Online.get(id);
+        if(!current) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
+        if(!['intake','discussion'].includes(current.stage)||current.approvals?.baseline?.status==='Confirmed')throw Object.assign(new Error('仅在想法输入或多体讨论阶段可运行讨论'),{statusCode:409});
+        if(current.agentRun?.protocol&&current.agentRun.stopReason==='escalated'&&!current.agentRun.ruling&&!current.agentRun.moderatorRuling)throw Object.assign(new Error('请先处理待人工裁决事项，或请主持人给出裁决建议并续议'),{statusCode:409});
+        const config=getAgentConfig();assertRoleModels([...DISCUSSION_ROLES.filter(role=>config.agents[role.id]?.enabled!==false).map(role=>role.id),'MOD']);
+        const effective=modelStatus().roles;
+        for(const [role,agent] of Object.entries(config.agents))Object.assign(agent,{provider:effective[role].provider,model:effective[role].model});
+        const prior=current.agentRun?.ruling?.decision==='revise'?{candidate:current.agentRun.synthesis,blocking:current.agentRun.blocking,humanRuling:current.agentRun.ruling}:current.agentRun?.moderatorRuling?{candidate:current.agentRun.synthesis,blocking:current.agentRun.blocking,moderatorRuling:current.agentRun.moderatorRuling}:null;
         const controller=new AbortController();
         discussionInFlight.set(id,controller);
         discussionStatuses.delete(id);

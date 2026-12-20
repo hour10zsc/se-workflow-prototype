@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import {runAgentDiscussion,evaluateConsensus} from '../server/agent-discussion.mjs';
+import {runAgentDiscussion,evaluateConsensus,proposeModeratorRuling} from '../server/agent-discussion.mjs';
 import {Classroom1OnlineService} from '../server/classroom1-online.mjs';
 import {OrchestratorStore} from '../server/db.mjs';
 import {getDiscussionView,renderDiscussionView,discussionRunMinutes} from '../dist/discussion-view.mjs';
@@ -87,5 +87,59 @@ test('ruling revision progress and cancellation before critique',async()=>{
  assert.equal(mock.contexts[0].previous.humanRuling.decision,'revise');
  const phases=new Set();
  await runAgentDiscussion(idea,{chatJson:fixture(agree).chatJson,onProgress:p=>phases.add(p.stage)});
- assert.deepEqual([...phases],['独立提案','交叉质疑','主持人整合','独立投票']);
+  assert.deepEqual([...phases],['独立提案','交叉质疑','主持人整合','独立投票']);
+});
+
+test('主持人裁决建议不是人工批准：记录为非绑定 AI 建议，并作为下一轮讨论的边界上下文',async()=>{
+ const {chatJson}=fixture(agree,{humanCritique:true});
+ const store=new OrchestratorStore(mkdtempSync(path.join(tmpdir(),'c1-moderator-ruling-')));
+ try{
+  const service=new Classroom1OnlineService(store),c=service.create({...idea,sample:'custom'});
+  const first=await runAgentDiscussion(c.idea,{chatJson,agentConfig:{maxRounds:1}});
+  assert.equal(first.stopReason,'escalated');
+  assert.ok(first.blocking.some(item=>item.needsHuman));
+  const saved=service.applyAgentDiscussion(c.id,first).state;
+  assert.equal(saved.agentRun.ruling,undefined);
+  let capturedMessages=null;
+  const rulingChat=async messages=>{capturedMessages=messages;return {data:{summary:'主持人建议按原始约束收敛',rulings:[{topic:'需选业务边界',question:'业务边界由谁决定',decision:'首版仅做本地加法，不做云端协作',reason:'原始约束明确仅本地、零依赖',impact:'范围收窄为单机加法',needsHuman:false}],nextRoundFocus:['按建议边界重新确认验收'],instructionsToSpecialists:['遵守主持人裁决建议']}};};
+  const proposed=await proposeModeratorRuling(c.idea,saved.agentRun,{chatJson:rulingChat,agentConfig:{agents:{MOD:{provider:'fixture',model:'fixture-mod'}}}});
+  assert.ok(capturedMessages[0].content.includes('主持人裁决建议'));
+  assert.equal(proposed.protocol,'moderator-ruling-v1');
+  assert.equal(proposed.binding,false);
+  assert.equal(proposed.source,'moderator-agent');
+  assert.equal(proposed.rulings.length,1);
+  assert.equal(proposed.rulings[0].needsHuman,false);
+  assert.equal(proposed.model,'fixture-mod');
+  const recorded=service.recordModeratorRuling(c.id,proposed);
+  assert.equal(recorded.ruling.binding,false);
+  assert.equal(recorded.ruling.id,'MODR-01');
+  assert.equal(recorded.state.agentRun.ruling,undefined,'主持人裁决建议不得写入人工 ruling');
+  assert.equal(recorded.state.moderatorRounds,1);
+  assert.equal(recorded.state.summary.discussionBlocked,true,'仅有主持人建议时仍需继续讨论，不直接解除阻断');
+  let firstSystem='',seenPayload=null;
+  const secondChat=async messages=>{
+   const system=messages[0].content,p=JSON.parse(messages[1].content);
+   if(!firstSystem)firstSystem=system;
+   if(system.includes('INDEPENDENT_PROPOSAL')){if(!seenPayload)seenPayload=p;return {data:{roundSummary:'按主持人建议修正边界',stance:'support',proposals:['首版本地加法']}};}
+   if(system.includes('CROSS_CRITIQUE'))return {data:{summary:'无新增阻塞',critiques:[]}};
+   if(system.includes('MODERATOR_SYNTHESIS'))return {data:candidate()};
+   if(system.includes('CONSENSUS_VOTE'))return {data:{candidateVersion:p.candidateVersion,votes:p.candidate.requirements.map(r=>({requirementId:r.id,...agree()}))}};
+   throw Error('Unexpected prompt');
+  };
+  const second=await runAgentDiscussion(c.idea,{chatJson:secondChat,previous:{candidate:saved.agentRun.synthesis,blocking:saved.agentRun.blocking,moderatorRuling:recorded.ruling}});
+  assert.match(firstSystem,/moderatorRuling/,'下一轮提示词必须告知专业席遵守主持人裁决建议');
+  assert.equal(seenPayload.previous.moderatorRuling.id,'MODR-01');
+  assert.equal(seenPayload.previous.moderatorRuling.binding,false);
+  assert.equal(second.stopReason,'converged');
+  assert.equal(second.moderatorRuling.id,'MODR-01');
+  const applied=service.applyAgentDiscussion(c.id,second,{provider:'fixture',model:'fixture-mod'});
+  assert.equal(applied.state.agentRun.moderatorRuling.id,'MODR-01');
+  assert.equal(applied.state.agentRun.moderatorRulingUsed,true);
+  assert.equal(applied.state.agentRun.ruling,undefined,'即使第二轮收敛也没有人工批准记录');
+  assert.equal(applied.state.agentRunHistory.length,1);
+  assert.equal(applied.state.agentRunHistory[0].moderatorRuling.id,'MODR-01');
+  assert.equal(applied.state.summary.discussionBlocked,false,'第二轮独立投票收敛后才解除讨论阻断');
+  assert.equal(applied.state.agentRun.prd.startsWith('# 产品需求文档（PRD）'),true);
+  assert.equal(applied.state.agentRun.prd.includes('人工裁决通过'),false,'AI 主持人建议不得被写成人工裁决通过');
+ }finally{store.close();}
 });

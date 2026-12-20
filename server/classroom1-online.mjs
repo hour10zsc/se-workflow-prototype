@@ -312,6 +312,8 @@ function applyAgentResult(state, result, model = {}) {
     maxRounds: result.maxRounds || sourceRounds.length,
     stopReason: result.stopReason || 'converged',
     agentConfig: result.agentConfig || {},
+    moderatorRuling: result.moderatorRuling || null,
+    moderatorRulingUsed: Boolean(result.moderatorRuling),
     synthesis,
   };
   const eventNumber = (state.events || []).length + 1;
@@ -354,6 +356,8 @@ export class Classroom1OnlineService {
       round:state.round||0,
       maxRounds:PROJECT_TYPES[state.type]?.maxRounds||3,
       discussionRounds:(state.discussionRounds||[]).length,
+      moderatorRounds:state.moderatorRounds||0,
+      moderatorRuling:state.agentRun?.moderatorRuling?{summary:state.agentRun.moderatorRuling.summary,rulings:(state.agentRun.moderatorRuling.rulings||[]).length,at:state.agentRun.moderatorRuling.at,binding:false}:null,
       pendingLoopCount:(state.pendingLoops||[]).filter(item=>!item.satisfied).length,
       agentCompletedAt:state.agentRun?.completedAt||null,
       agentRoundCount:state.agentRun?.roundCount||0,
@@ -468,7 +472,7 @@ export class Classroom1OnlineService {
     if (state.approvals?.baseline?.status === 'Confirmed') {
       throw Object.assign(new Error('需求基线已冻结，不能再覆盖 Agent 讨论结果'), { statusCode: 409 });
     }
-    if(state.agentRun?.protocol&&state.agentRun.stopReason==='escalated'&&!state.agentRun.ruling)throw Object.assign(new Error('请先提交人工裁决'),{statusCode:409});
+    if(state.agentRun?.protocol&&state.agentRun.stopReason==='escalated'&&!state.agentRun.ruling&&!state.agentRun.moderatorRuling)throw Object.assign(new Error('请先提交人工裁决，或请主持人给出裁决建议并续议'),{statusCode:409});
     applyAgentResult(state, result, model);
     this.store.saveClassroom1Case(state);
     return {
@@ -476,6 +480,26 @@ export class Classroom1OnlineService {
       message:result.stopReason==='converged'?'投票达成共识，已生成 PRD':'讨论未达成共识，待人工裁决。',
       state: this.view(this.store.getClassroom1Case(id)),
     };
+  }
+
+  /**
+   * 记录 Moderator 的分歧裁决建议。它是 AI 主持人的建议口径（binding:false），
+   * 用于开启下一轮讨论，不写入人工裁决 ruling，也不能解除最终人工关口。
+   */
+  recordModeratorRuling(id, ruling) {
+    const state=this.store.getClassroom1Case(id);
+    if(!state) throw Object.assign(new Error('作业 1 案例不存在'),{statusCode:404});
+    if(!state.agentRun?.protocol||state.agentRun.stopReason!=='escalated') throw Object.assign(new Error('当前讨论不在待裁决状态'),{statusCode:409});
+    if(state.agentRun.ruling) throw Object.assign(new Error('当前讨论已有人工裁决记录，不能覆盖为主持人裁决建议'),{statusCode:409});
+    if(!ruling||!Array.isArray(ruling.rulings)||!ruling.rulings.length) throw Object.assign(new Error('主持人裁决建议为空'),{statusCode:422});
+    const next=JSON.parse(JSON.stringify(state));
+    const record={...ruling,id:'MODR-'+String((next.moderatorRounds||0)+1).padStart(2,'0'),source:'moderator-agent',binding:false,recordedAt:new Date().toISOString()};
+    next.moderatorRounds=(next.moderatorRounds||0)+1;
+    next.agentRun.moderatorRuling=record;
+    const number=(next.events||[]).length+1;
+    next.events=[...(next.events||[]),{eventId:'EVT-'+String(number).padStart(2,'0'),ts:record.recordedAt,itemId:next.id,stage:next.stage,action:'moderator.ruling.suggested',actor:'Moderator Agent',from:'Escalated',to:'Re-discussion',detail:{rulingId:record.id,count:record.rulings.length,model:record.model||'',provider:record.provider||'',binding:false,note:'AI 主持人裁决建议，非人工批准'}}];
+    this.store.saveClassroom1Case(next);
+    return {ruling:record,state:this.view(this.store.getClassroom1Case(id))};
   }
 
   ruleDiscussion(state,payload={}){

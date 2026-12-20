@@ -44,8 +44,9 @@ export function getDiscussionView(state,{runIndex=0,roundIndex=0}={}){
   const rejected=arr(real?s.rejected:round.rejected).map(rejectedLine).filter(Boolean);
   const protocol=Boolean(run?.protocol&&round.protocol);
   const ruling=isFinal?run?.ruling:null;
-  const status=ruling?.decision==='accept'?'人工裁决通过':ruling?.decision==='revise'?'人工退回修订':real?(statusLabels[round.status]||statusLabels[s.convergence?.status]||'已记录'):'规则演示';
-  return {title:state.title||state.idea?.title||'需求讨论',real,run,runs,selectedRun,rounds,selectedRound,roundNumber,isFinal,status,protocol,ruling,critiques:arr(round.critiques),votes:arr(round.votes),voteRows:arr(round.voteRows),blocking:arr(round.blocking),revision:round.revision,prd:isFinal?run?.prd:null,canRule:Boolean(protocol&&selectedRun===0&&isFinal&&round.status==='escalated'&&!ruling),
+  const moderatorRuling=run?.moderatorRuling||null;
+  const status=ruling?.decision==='accept'?'人工裁决通过':ruling?.decision==='revise'?'人工退回修订':real?(round.status==='escalated'&&moderatorRuling?'主持人已给出裁决建议（AI，非人工批准）':statusLabels[round.status]||statusLabels[s.convergence?.status]||'已记录'):'规则演示';
+  return {title:state.title||state.idea?.title||'需求讨论',real,run,runs,selectedRun,rounds,selectedRound,roundNumber,isFinal,status,protocol,ruling,moderatorRuling,critiques:arr(round.critiques),votes:arr(round.votes),voteRows:arr(round.voteRows),blocking:arr(round.blocking),revision:round.revision,prd:isFinal?run?.prd:null,canRule:Boolean(protocol&&selectedRun===0&&isFinal&&round.status==='escalated'&&!ruling),
     agents,phases,summary,rationale:text(real?s.convergence?.rationale:state.brief?.conclusion),
     reason:text(round.reason||round.escalation?.reason),completedAt:round.completedAt||((real&&isFinal)?run.completedAt:''),
     moderatorModel:real?[run.agentConfig?.agents?.MOD?.provider||run.provider,run.agentConfig?.agents?.MOD?.model||run.model].filter(Boolean).join(' · '):'',
@@ -56,7 +57,7 @@ export function getDiscussionView(state,{runIndex=0,roundIndex=0}={}){
     risks:items(real?s.risks:p.risks||s.risks),issues:issues.map(issueLine),unresolved,questions,rejected,focus,requirements,modules,
     conditions:items(real?s.decision?.conditions:state.decision?.conditions),
     interfaces:text(s.interfaces),dataModel:text(s.dataModel),tech:text(s.tech),exceptions:text(s.exceptions),
-    note:protocol?(run.prd&&isFinal?'已生成讨论 PRD，仍需后续需求确认。':round.status==='escalated'?'尚未生成通过的 PRD，请人工裁决。':'候选草案，未通过投票前不可作为正式 PRD。'):real?'历史讨论：候选产出，仍需技术、PO 校对及人工审批。': '规则引擎预置的演示记录和候选草案，不是模型执行结果；各轮共享示例方案。',
+    note:protocol?(run.prd&&isFinal?'已生成讨论 PRD，仍需后续需求确认。':round.status==='escalated'?(moderatorRuling?'尚未生成通过的 PRD；主持人仅给出了 AI 裁决建议，仍需重新讨论与后续人工审批。':'尚未生成通过的 PRD，请人工裁决。'):'候选草案，未通过投票前不可作为正式 PRD。'):real?'历史讨论：候选产出，仍需技术、PO 校对及人工审批。': '规则引擎预置的演示记录和候选草案，不是模型执行结果；各轮共享示例方案。',
   };
 }
 const list=values=>values.length?`<ul class="dv-list">${values.map(v=>`<li>${esc(v)}</li>`).join('')}</ul>`:'<p class="dv-muted">暂无记录</p>';
@@ -94,9 +95,11 @@ function voteRecord(v){
  return '<section class="dv-voting"><h4>独立投票 · '+esc(v.voteRows.length)+' 项需求</h4>'+rows+'<p class="dv-vote-result">'+esc(v.reason)+'</p></section>'+revision;
 }
 function rulingPanel(v,busy){
- if(v.ruling)return '<section class="dv-out-section"><h4>人工裁决记录</h4><p>'+esc(v.ruling.decision==='accept'?'人工批准当前候选':'退回修订并重新讨论')+'</p>'+(v.ruling.conclusion?'<p>补充结论：'+esc(v.ruling.conclusion)+'</p>':'')+(v.ruling.basis?'<p>依据：'+esc(v.ruling.basis)+'</p>':'')+'</section>';
- if(!v.canRule)return '';
- return '<section class="dv-out-section dv-ruling"><h4>需要人工裁决</h4>'+list(v.blocking.map(b=>b.title+'：'+b.reason))+'<label>处理方式<select id="dv-ruling-decision"><option value="revise">退回修订并重新讨论</option><option value="accept">人工批准当前候选（接受上述意见）</option></select></label><label>裁决结论（选填）<textarea id="dv-ruling-conclusion" placeholder="可补充如何处理争议，修改需求请选退回修订"></textarea></label><label>裁决依据（选填）<textarea id="dv-ruling-basis" placeholder="可补充原始需求、技术约束或实际证据"></textarea></label><button type="button" class="c1-btn primary" data-action="discussion-ruling" '+(busy?'disabled':'')+'>提交人工裁决</button></section>';
+ const mr=v.moderatorRuling;
+ const moderatorHtml=mr?'<section class="dv-out-section"><h4>主持人裁决建议（AI 建议，非人工批准）</h4><p>'+esc(mr.summary||'主持人对本轮分歧给出以下裁决建议')+'</p><ul class="dv-list">'+arr(mr.rulings).map(item=>'<li><b>'+esc(item.topic||'分歧')+'：</b>'+esc(item.decision||'')+'<br><small>理由：'+esc(item.reason||'')+(item.impact?'；影响：'+esc(item.impact):'')+'</small></li>').join('')+'</ul><small>这些建议将由下一轮专业席重新讨论与投票；不构成人工批准，也不直接生成通过的 PRD。</small></section>':'';
+ if(v.ruling)return moderatorHtml+'<section class="dv-out-section"><h4>人工裁决记录</h4><p>'+esc(v.ruling.decision==='accept'?'人工批准当前候选':'退回修订并重新讨论')+'</p>'+(v.ruling.conclusion?'<p>补充结论：'+esc(v.ruling.conclusion)+'</p>':'')+(v.ruling.basis?'<p>依据：'+esc(v.ruling.basis)+'</p>':'')+'</section>';
+ if(!v.canRule)return moderatorHtml;
+ return moderatorHtml+'<section class="dv-out-section dv-ruling"><h4>需要人工裁决</h4>'+list(v.blocking.map(b=>b.title+'：'+b.reason))+'<label>处理方式<select id="dv-ruling-decision"><option value="revise">退回修订并重新讨论</option><option value="accept">人工批准当前候选（接受上述意见）</option></select></label><label>裁决结论（选填）<textarea id="dv-ruling-conclusion" placeholder="可补充如何处理争议，修改需求请选退回修订"></textarea></label><label>裁决依据（选填）<textarea id="dv-ruling-basis" placeholder="可补充原始需求、技术约束或实际证据"></textarea></label><button type="button" class="c1-btn primary" data-action="discussion-ruling" '+(busy?'disabled':'')+'>提交人工裁决</button></section>';
 }
 export function renderDiscussionView(v,{busy=false,canRun=true,error='' }={}){
   if(!v.real)return `<div class="dv-workspace"><section class="dv-top"><div class="dv-top-head"><div><h3>多 Agent 讨论</h3><p>最多 5 轮，投票未通过自动修订；仍有阻塞或需要人工决定时提交裁决。</p></div><div class="dv-head-actions"><span class="dv-source">未运行</span>${canRun?`<button class="c1-btn primary" data-action="agent-discussion" ${busy?'disabled':''}>${busy?'讨论执行中…':'运行 Agent 讨论'}</button>`:''}</div></div>${error?`<div class="dv-error" role="alert"><b>本次讨论未完成</b><p>${esc(error)}</p><small>检查模型配置后重试。</small></div>`:''}${flow(v)}</section><div class="dv-columns"><section class="dv-panel dv-record"><header class="dv-panel-head"><div><h3>讨论过程记录</h3><p>运行后按实际轮次记录独立提案、交叉质疑、主持人整合和投票。</p></div></header><div class="dv-messages"><p class="dv-muted">${busy?'正在执行，完成后保存全部轮次。':'暂无实际讨论记录。'}</p></div></section><section class="dv-panel dv-output"><header class="dv-panel-head"><div><h3>讨论产出</h3><p>达成共识或人工批准后生成 PRD。</p></div></header><div class="dv-conclusion"><span class="dv-muted">尚未生成讨论结果。</span></div></section></div></div>`;
@@ -123,7 +126,7 @@ export function discussionMinutes(v){
   if(v.real){for(const a of v.agents){lines.push('',`### ${a.name}（${a.id}）`,`- 模型：${a.model||'未记录'}`,`- 立场：${a.stance||'未记录'}`,a.summary||'');for(const group of a.groups)add('**'+group.label+'**',group.values);}for(const c of v.critiques){lines.push('','### 交叉质疑 · '+(labels[c.id]||c.id));for(const x of c.critiques)lines.push('- 针对 '+x.targetRole+'：'+x.issue+'；依据：'+x.evidence+'；建议：'+x.suggestion);}
   lines.push('','### Moderator 汇总',`- 模型：${v.moderatorModel||'未记录'}`,v.summary,v.rationale,v.reason);}
   else for(const p of v.phases)lines.push('',`### ${p.phase}`,`- 参与角色：${p.agents}`,`- 观点：${p.claim}`,`- 依据：${p.evidence}`,`- 结果：${p.result}`);
-  if(v.protocol){lines.push('','### 独立投票');for(const r of v.voteRows){lines.push('- '+r.id+' '+r.title+'：'+r.status);for(const x of r.votes)lines.push('  - '+x.role+'：'+(voteLabels[x.decision]||x.decision)+'，'+x.reason);}if(v.revision)lines.push('','### 修订草案',text(v.revision.candidate?.proposal?.summary));if(v.ruling)lines.push('','### 人工裁决',v.ruling.decider,v.ruling.conclusion,v.ruling.basis);}
+  if(v.protocol){lines.push('','### 独立投票');for(const r of v.voteRows){lines.push('- '+r.id+' '+r.title+'：'+r.status);for(const x of r.votes)lines.push('  - '+x.role+'：'+(voteLabels[x.decision]||x.decision)+'，'+x.reason);}if(v.revision)lines.push('','### 修订草案',text(v.revision.candidate?.proposal?.summary));if(v.moderatorRuling){lines.push('','### 主持人裁决建议（AI 建议，非人工批准）',v.moderatorRuling.summary||'',...arr(v.moderatorRuling.rulings).map(item=>'- '+(item.topic||'分歧')+'：'+item.decision+'（理由：'+item.reason+'）'));}if(v.ruling)lines.push('','### 人工裁决',v.ruling.decider,v.ruling.conclusion,v.ruling.basis);}
   lines.push('','## 讨论产出','',v.summary||'暂无结论',v.note);
   add('### 关键决策',v.decisions);add('### 范围',v.scope);add('### 范围外 / 约束',v.outOfScope);
   lines.push('','### 候选需求');for(const r of v.requirements){lines.push('',`#### ${r.id} ${r.title}`,`- 角色：${r.role}`,`- 优先级：${r.priority}`,`- 规则：${r.rule}`,`- 接口：${r.api}`,`- 数据：${r.data}`,`- 依赖：${r.deps.join('、')}`);add('验收标准',r.acceptance);}

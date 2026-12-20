@@ -143,8 +143,9 @@ function renderActions() {
   const pendingRuling=current.agentRun?.protocol&&current.agentRun.stopReason==='escalated'&&!current.agentRun.ruling;
   const canAdvance=!blocked&&!(stage==='confirmation'&&current.approvals?.baseline?.status==='Confirmed');
   const agentButton=!pendingRuling&&tab!=='discussion'&&['intake','discussion'].includes(stage)?`<button class="c1-btn secondary" data-action="agent-discussion">${current.agentRun?'重新运行多轮 Agent':'运行多轮 Agent 讨论'}</button>`:'';
+  const moderatorButton=pendingRuling&&['intake','discussion'].includes(stage)&&(current.moderatorRounds||0)<2?`<button class="c1-btn secondary" data-action="moderator-continue">${current.agentRun.moderatorRuling&&!current.agentRun.moderatorRulingUsed?'继续讨论（沿用主持人裁决建议）':'请主持人裁决建议并续议（AI建议，非人工批准）'}</button>`:'';
   const hasPrimary=Boolean(reviewButton||approvalButtons||confirmButton);
-  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?'需处理讨论裁决后继续':'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口需在身份栏填写具名人员'}</span></section>`;
+  return `<section class="c1-action-panel">${actorFieldsMarkup()}<div class="c1-actions">${agentButton}${moderatorButton}${reviewButton}${approvalButtons}${confirmButton}${gdButtons}${conditionButtons}${canAdvance?`<button class="c1-btn ${hasPrimary?'secondary':'primary'}" data-action="advance">推进下一阶段</button>`:''}${pending?loopButton:`<details class="c1-more c1-action-more"><summary>纠偏操作</summary><div class="c1-menu">${loopButton}</div></details>`}</div><span class="c1-action-status">${blocked?(pendingRuling?(current.agentRun?.moderatorRuling?'主持人已给出 AI 裁决建议：可继续由主持人续议，或由人工裁决后再讨论':'需处理讨论裁决后继续'):'已退回修订，请重新讨论'):current.agentRun?'已完成真实 Agent 讨论':'当前为规则演示；人工关口需在身份栏填写具名人员'}</span></section>`;
 }
 function renderTabs() {
   const tabs=[['overview','概览'],['discussion','讨论'],['evaluation','评价'],['approval','审批'],['requirements','需求'],['events','事件']];
@@ -214,7 +215,8 @@ function render() {
 }
 async function executeAction(action,payload={}) {
   if(busy||!current) return;
-  if(action==='agent-discussion'){
+  const discussionAction=action==='agent-discussion'||action==='moderator-continue';
+  if(discussionAction){
     const id=current.id,token=++generation;
     busy=true;tab='discussion';discussionError='';render();
     try{
@@ -234,12 +236,12 @@ async function executeAction(action,payload={}) {
     const url=`/api/classroom1/cases/${current.id}/${action}`;
     const result=await requestJson(url,{method:'POST',body:JSON.stringify(payload)});
     if(result.state) current=result.state;
-    if(action==='agent-discussion'){ tab='discussion'; discussionRunIndex=0; discussionRoundIndex=Math.max(0,(current.agentRun?.rounds||[]).length-1); }
+    if(discussionAction){ tab='discussion'; discussionRunIndex=0; discussionRoundIndex=Math.max(0,(current.agentRun?.rounds||[]).length-1); }
     await refreshCases();
     render();
-    showToast(result.message|| (action==='auto'?'作业 1 已完成':action==='agent-discussion'?'Agent 讨论完成':'操作成功'), result.ok===false?'error':'ok');
-  } catch(error) { if(action==='agent-discussion')discussionError=error.message; showToast(error.message,'error'); }
-  finally { busy=false; if(action==='agent-discussion')render(); }
+    showToast(result.message|| (action==='auto'?'作业 1 已完成':discussionAction?'Agent 讨论完成':'操作成功'), result.ok===false?'error':'ok');
+  } catch(error) { if(discussionAction)discussionError=error.message; showToast(error.message,'error'); }
+  finally { busy=false; if(discussionAction)render(); }
 }
 const IDEA_PRESETS={
   [DEFAULT_SAMPLE_ID]:PERSONAL_NOTES_IDEA,
