@@ -1,4 +1,5 @@
 import { enrichDesign, buildRuleTasks, normalizeCandidate } from './design.mjs';
+import { DEFAULT_SAMPLE_ID, PERSONAL_NOTES_IDEA, personalNotesDesign } from './personal-notes-sample.mjs';
 // Rule-based planning engine, version 2: structured specs + explicit agent roster.
 export const AGENT_DEFINITIONS = [
   {
@@ -36,6 +37,7 @@ export const AGENT_DEFINITIONS = [
 export const DEFAULT_CONFIG = { granularity: 'standard', template: 'parallel', concurrency: 3, quality: 'standard' };
 
 export const SAMPLES = {
+  [DEFAULT_SAMPLE_ID]: {title:PERSONAL_NOTES_IDEA.title,text:personalNotesDesign()},
   social: { title: '轻聊 · 即时通讯产品', text: `# 轻聊 即时通讯产品设计规格
 
 ## 产品目标

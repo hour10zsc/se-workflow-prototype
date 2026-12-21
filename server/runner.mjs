@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import os from 'node:os';
 
 const ALLOWED_COMMANDS = [
   /^git (diff --check|status --short)$/,
-  /^npm (test|run (test|lint|build|build:offline|typecheck))$/,
+  /^npm (test|run (test|lint|build|typecheck))$/,
   /^node --test(?: [A-Za-z0-9_.:/\\-]+)*$/,
   /^node --check(?: [A-Za-z0-9_.:/\\-]+)+$/,
   /^npx (eslint|vitest|jest)(?: [A-Za-z0-9_.:@/\\-]+)*$/,
@@ -54,7 +55,7 @@ function runSpawn(executable, args, options = {}) {
     const started = Date.now();
     const child = spawn(executable, args, {
       cwd: options.cwd,
-      env: cleanEnv(),
+      env: options.env || cleanEnv(),
       shell: false,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -107,6 +108,39 @@ export async function runCommand(command, cwd, timeoutMs = 600000, options = {})
   return { command:safe, cwd, ...result };
 }
 
+// Generated code is not trusted. Limit local filesystem access and process creation;
+// Node's permission model is not an OS sandbox and does not isolate networking.
+export async function runGeneratedTests(cwd, files, options = {}) {
+  if (!Array.isArray(files) || !files.length || files.some(file => !/^tests\/(developer|review|task-T[A-Za-z0-9_-]+)\.test\.mjs$/.test(file))) {
+    throw new Error('无效的自动测试文件');
+  }
+  const root = path.resolve(cwd);
+  // 生成的产品测试只允许写平台分配的临时目录（用于持久化/损坏备份/写失败等测试），
+  // 产品源码目录保持只读。临时目录通过 TEMP/TMP/TMPDIR 暴露给 os.tmpdir()。
+  const testTempRoot = await mkdtemp(path.join(os.tmpdir(), 'sequence-generated-tests-'));
+  const preloadPath = path.join(testTempRoot, 'permission-preload.cjs');
+  try {
+  await writeFile(preloadPath, await readFile(new URL('./test-permission-preload.cjs', import.meta.url), 'utf8'), 'utf8');
+  const env = { CI:'1', NO_COLOR:'1', TEMP:testTempRoot, TMP:testTempRoot, TMPDIR:testTempRoot };
+  for (const [key,value] of Object.entries(process.env)) {
+    if (['systemroot','windir'].includes(key.toLowerCase())) env[key] = value;
+  }
+  const args = ['--permission', `--allow-fs-read=${root}${path.sep}*`, `--allow-fs-read=${testTempRoot}${path.sep}*`, `--allow-fs-write=${testTempRoot}${path.sep}*`, '--require', preloadPath, '--test-isolation=none', '--test-reporter=tap', '--test', ...files];
+  const result = await runSpawn(process.execPath,args,{cwd:root,env,timeoutMs:options.timeoutMs||30000,signal:options.signal,onOutput:options.onOutput,maxOutput:256*1024});
+  const count = name => Number(result.stdout.match(new RegExp(`^# ${name} (\\d+)\\r?$`,'m'))?.[1] || 0);
+  const summary = {tests:count('tests'),pass:count('pass'),fail:count('fail'),skipped:count('skipped'),todo:count('todo'),cancelled:count('cancelled')};
+  // A command exiting zero with no executed tests is not a verification pass.
+  // Node can report a test file with no test() registrations as one passing file.
+  // Require a named subtest beyond that synthetic file-load result.
+  const namedTests=[...result.stdout.matchAll(/^\s*# Subtest: (.+)$/gm)].map(match=>match[1].trim().replace(/\\+/g,'/'));
+  const hasRealTest=namedTests.some(name=>!files.some(file=>name===file||name.endsWith('/'+file)||name===path.basename(file)));
+  const verified = result.exitCode===0 && !result.timedOut && !result.cancelled && hasRealTest && summary.tests>0 && summary.pass===summary.tests && !summary.fail && !summary.skipped && !summary.todo && !summary.cancelled;
+  return {...result,exitCode:verified?0:(result.exitCode||1),stderr:verified?result.stderr:(result.stderr+'\n自动测试未全部实际通过（含零测试、跳过或取消）').trim(),summary,testNames:verified?namedTests:[]};
+  } finally {
+    await rm(testTempRoot, { recursive:true, force:true, maxRetries:6, retryDelay:100 }).catch(()=>{});
+  }
+}
+
 async function git(args, cwd) {
   const result = await runSpawn('git', args, { cwd, timeoutMs:30000 });
   if (result.exitCode !== 0) throw new Error(`Git 命令失败：git ${args.join(' ')}\n${result.stderr || result.stdout}`);
@@ -127,4 +161,3 @@ export async function createIsolatedWorktree({ rootPath, baseRef = 'HEAD', workt
   }
   return { repoRoot, baseCommit, worktreePath };
 }
-

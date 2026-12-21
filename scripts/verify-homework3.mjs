@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   createCase, advance, reviewConsensus, approveProposal, confirmBaseline,
-  APPROVAL_RESULTS, allGates, toDesignSpec, evidenceChain,
+  performSecondCheck, PROJECT_TYPES, allGates, toDesignSpec, evidenceChain,
 } from '../classroom1/engine.mjs';
 import { parseSpec, decompose, schedule } from '../dist/engine.mjs';
 import { OrchestratorStore } from '../server/db.mjs';
@@ -29,10 +29,31 @@ function git(args, cwd) {
   return execFileSync('git', args, { cwd, env:gitEnv(), encoding:'utf8', stdio:['ignore','pipe','pipe'] });
 }
 function toBaseline(state) {
+  const actors = { tech: '验证技术负责人甲', po: '验证产品负责人乙', qa: '验证测试负责人丙', user: '验证用户代表丁' };
   for (let i=0;i<16;i++) {
-    if (state.stage === 'integration' && !state.proposal.techReviewed) state = reviewConsensus(state).state;
-    if (state.stage === 'approval' && !APPROVAL_RESULTS.slice(0,2).includes(state.approvals.proposal.result)) state = approveProposal(state).state;
-    if (state.stage === 'confirmation' && state.approvals.baseline.status !== 'Confirmed') state = confirmBaseline(state).state;
+    if (state.stage === 'integration' && !(state.proposal.consensus && state.proposal.techReviewed && state.proposal.poReviewed)) {
+      const reviewed = reviewConsensus(state, { tech: actors.tech, po: actors.po, note: '验证脚本使用明确的具名校对人' });
+      if (!reviewed.ok) throw new Error(reviewed.message);
+      state = reviewed.state;
+    }
+    if (state.stage === 'evaluation' && PROJECT_TYPES[state.type].secondCheck) {
+      for (const report of state.evaluationReports) {
+        if (report.secondCheckRecord?.conclusion === '通过') continue;
+        const signed = performSecondCheck(state, { reportId: report.id, reviewer: actors.tech, conclusion: '通过', evidence: `验证脚本：已复核 ${report.dimension} 的前提与证据` });
+        if (!signed.ok) throw new Error(signed.message);
+        state = signed.state;
+      }
+    }
+    if (state.stage === 'approval' && state.approvals.proposal.result === '待审批') {
+      const approved = approveProposal(state, { result: '批准', approver: actors.po });
+      if (!approved.ok) throw new Error(approved.message);
+      state = approved.state;
+    }
+    if (state.stage === 'confirmation' && state.approvals.baseline.status !== 'Confirmed') {
+      const confirmed = confirmBaseline(state, { approver: actors.po, po: actors.po, tech: actors.tech, qa: actors.qa, user: actors.user });
+      if (!confirmed.ok) throw new Error(confirmed.message);
+      state = confirmed.state;
+    }
     const result = advance(state);
     state = result.state;
     if (!result.ok) throw new Error('作业1推进失败：' + result.message);
@@ -55,14 +76,18 @@ writeFileSync(path.join(demoDir,'任务计划.json'), JSON.stringify(plan,null,2
 
 const sourceDir = path.join(demoDir,'source');
 mkdirSync(sourceDir, { recursive:true });
-writeFileSync(path.join(sourceDir,'smoke.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('homework3 end-to-end smoke',()=>assert.equal(2+2,4));\n", 'utf8');
+// 仅用于回归验证脚本自身的失败分支：注入一个必然失败的断言，正常验收不会设置该变量。
+const injectedFailure=process.env.SEQUENCE_VERIFY_HOMEWORK3_FAIL==='1';
+writeFileSync(path.join(sourceDir,'smoke.test.mjs'), `import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('homework3 end-to-end smoke',()=>assert.equal(2+2,${injectedFailure?5:4}));\n`, 'utf8');
 git(['init','-b','main'], sourceDir);
 git(['config','user.name','Homework3 Verification'], sourceDir);
 git(['config','user.email','hw3@example.invalid'], sourceDir);
 git(['add','.'], sourceDir);
 git(['commit','-m','initial homework3 fixture'], sourceDir);
 
-const store = new OrchestratorStore(path.join(root,'.orchestrator'));
+// 端到端验证使用独立的临时数据目录与 worktree，避免污染正在使用的
+// .orchestrator/orchestrator.sqlite，也不在主仓库留下孤儿 worktree。
+const store = new OrchestratorStore(path.join(demoDir,'data'));
 const observability = new ObservabilityService(store);
 const workspace = store.createWorkspace({
   name:'作业3端到端案例', rootPath:sourceDir, baseRef:'HEAD', workflowTemplate:'web', maxParallel:2,
@@ -71,7 +96,7 @@ const workspace = store.createWorkspace({
 const design = store.createDesign({ title:'作业1到真实执行端到端案例', revision:1, spec, plan, schedule:planning });
 store.approveDesign(design.id);
 const runId = randomUUID();
-const worktreePath = path.join(root,'.orchestrator','worktrees',runId);
+const worktreePath = path.join(demoDir,'worktree');
 const isolated = await createIsolatedWorktree({ rootPath:sourceDir, baseRef:'HEAD', worktreePath });
 const nodes = executionNodesFor(workspace, 'web', plan.tasks);
 let run = store.createRun({ id:runId, designId:design.id, workspaceId:workspace.id, baseCommit:isolated.baseCommit, worktreePath, workflowTemplate:'web', maxParallel:2, nodes, tasks:plan.tasks });
@@ -104,9 +129,13 @@ if (failedNode) {
   run = store.setRunStatus(runId,'failed',{error:failedNode.name+' failed',finishedAt:new Date().toISOString()});
   observability.record(runId,'workflow.failed',{run},{actor:'system'});
 }
-if (run.status === 'running') {
+if (run.status === 'running' && run.nodes.length > 0 && run.nodes.every(node => node.status === 'succeeded')) {
   run = store.setRunStatus(runId,'succeeded',{finishedAt:new Date().toISOString()});
   observability.record(runId,'workflow.succeeded',{run},{actor:'system'});
+} else if (run.status === 'running') {
+  // 没有失败节点但也没有可执行节点（例如依赖无法满足）同样属于验证失败。
+  run = store.setRunStatus(runId,'failed',{error:'存在未完成的验证节点，运行无法继续',finishedAt:new Date().toISOString()});
+  observability.record(runId,'workflow.failed',{run},{actor:'system'});
 }
 const summary = observability.summary(runId);
 const templatePreviewWorkspace = { ...workspace, lintCommand:workspace.lintCommand || 'npm run lint', buildCommand:workspace.buildCommand || 'npm run build' };
@@ -149,3 +178,7 @@ const markdown = [
 writeFileSync(path.join(demoDir,'观测汇总.md'), markdown, 'utf8');
 store.close();
 console.log(JSON.stringify({demoDir,runId,status:run.status,events:summary.eventCount,goals:{requirements:spec.requirements.length,tasks:plan.tasks.length,gates:`${gates.filter(g=>g.passed).length}/${gates.length}`}},null,2));
+if (run.status !== 'succeeded') {
+  console.error(`作业3端到端验收失败：运行 ${runId} 的状态为 ${run.status}${run.error ? '（' + run.error + '）' : ''}。证据已保存在 ${demoDir}`);
+  process.exitCode = 1;
+}

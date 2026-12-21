@@ -4,6 +4,10 @@
 // 不依赖 DOM / Node API：浏览器内联与 Node 测试共用同一份实现。
 // 所有结论均为规则演示产物；方案审批与需求基线必须由人确认。
 
+import { DEFAULT_SAMPLE_ID, PERSONAL_NOTES_IDEA, personalNotesArtifacts } from '../dist/personal-notes-sample.mjs';
+import { CALCULATOR_SAMPLE_ID, CALCULATOR_IDEA, calculatorArtifacts } from '../dist/calculator-sample.mjs';
+import { NOTEPAD_SAMPLE_ID, NOTEPAD_IDEA, notepadArtifacts } from '../dist/notepad-sample.mjs';
+
 export const PROJECT_TYPES = {
   standard: { label: 'HAMA 完整 7 阶段', stages: ['intake', 'discussion', 'integration', 'evaluation', 'approval', 'requirements', 'confirmation'], gates: ['G0', 'G1', 'GI', 'G2', 'G3', 'G4', 'EX'], maxRounds: 3, review: '四维独立评价 + 人工方案审批', baseline: '完整需求确认', secondCheck: true },
   fast: { label: '快速通道', stages: ['intake', 'discussion', 'integration', 'evaluation', 'approval', 'requirements', 'confirmation'], gates: ['G0', 'G1', 'GI', 'G2', 'G3', 'G4', 'EX'], maxRounds: 1, review: '异步短评 + 人工方案审批', baseline: '简化确认', secondCheck: false },
@@ -103,6 +107,9 @@ const list = (v) => Array.isArray(v) ? v.filter(Boolean).map(String) : String(v 
 const id2 = (prefix, n) => prefix + '-' + String(n).padStart(2, '0');
 
 export const SAMPLE_IDEAS = {
+  [DEFAULT_SAMPLE_ID]: PERSONAL_NOTES_IDEA,
+  [CALCULATOR_SAMPLE_ID]: CALCULATOR_IDEA,
+  [NOTEPAD_SAMPLE_ID]: NOTEPAD_IDEA,
   campus: {
     id: 'I-01', title: '校园实验室预约', type: 'standard',
     problem: '学生查不到实验室可用时段，线下登记常发生时间冲突，管理员无法统计占用。',
@@ -286,6 +293,63 @@ function genericArtifacts(input) {
   };
 }
 
+// 自定义 Web 想法的规则演示产物：全部内容都从想法卡字段推导，绝不套用校园预约等内置样例。
+function genericWebArtifacts(input) {
+  const title = String(input.title || '自定义产品').trim() || '自定义产品';
+  const problem = String(input.problem || '').trim() || `${title}的业务问题待补充`;
+  const users = String(input.users || '').trim() || '目标用户待确认';
+  const value = String(input.value || '').trim() || `提供${title}的核心业务闭环`;
+  const constraints = String(input.constraints || '').trim() || 'Node.js 24 + 原生前端，零第三方依赖';
+  return {
+    facts: [`现状：${problem}`, `目标用户：${users}；期望价值：${value}`],
+    assumptions: [`首版范围以想法卡为边界：${constraints}`, '规则演示只生成通用需求结构，具体业务细节仍需在后续阶段由人确认'],
+    options: [
+      { name: 'A 完整平台', summary: '覆盖全部扩展场景，投入和范围较大' },
+      { name: 'B 最小可验证闭环', summary: `先交付${title}的核心操作、校验、展示与重置` },
+      { name: '不做', summary: '维持现状，不投入开发' }
+    ],
+    openQuestions: [{ text: `${title}首版的具体字段和边界由谁确认`, owner: String(input.owner || '事项负责人') }],
+    objections: [{ text: '通用规则模板可能遗漏业务细节', reason: '规则演示只搭建可验证闭环，需在真实需求评审中补充' }],
+    conclusion: `选择 B：以“${title}”的核心业务闭环作为候选方向。`,
+    estimate: '约 2–4 人天（规则演示估算）',
+    risks: ['业务规则或输入边界未澄清', '页面状态与核心逻辑不一致', '异常输入缺少明确反馈'],
+    proposalAssumptions: ['首版只做单用户本地基本闭环'],
+    recommendation: `选择 B：先实现${title}可操作、可验证、可清空的最小版本，不扩展账号、云同步或第三方服务。`,
+    hardGates: [{ name: '安全与数据', ok: true }, { name: '技术可行性', ok: true }],
+    dimensions: [
+      { name: '价值', verdict: '通过', note: `围绕${users}的核心诉求：${value}` },
+      { name: '工作量', verdict: '通过', note: '三个小模块，无第三方依赖' },
+      { name: '风险', verdict: '通过', note: '首版约束简单明确，风险可控' },
+      { name: '时机', verdict: '通过', note: '适合作为人工关口的端到端验证案例' }
+    ],
+    decision: { outcome: 'Go', owner: '产品负责人（唯一决策人）', due: '首版设计确认前', conditions: [], objection: '需由人确认具体业务规则' },
+    technicalUncertainty: '关键技术边界由后续设计规格与实现任务确认。',
+    requirements: [
+      { id: 'R01', title: `${title}核心业务处理`, role: users, rule: `实现${title}的核心业务：${value}`, data: '业务输入、处理结果与基础状态', api: 'POST /api/core', acceptance: ['AC-01'], priority: 'Must' },
+      { id: 'R02', title: '输入校验与错误反馈', role: users, rule: '对缺失、空白或格式不合法的输入给出明确中文错误，不产生错误结果。', data: '输入参数、校验结果与错误信息', api: 'POST /api/core', acceptance: ['AC-02'], deps: ['R01'], priority: 'Must' },
+      { id: 'R03', title: '页面操作、结果展示与重置', role: users, rule: `提供与${title}匹配的输入、提交、结果/列表展示和清空复位；提交成功后显示正确结果，异常时显示明确错误。`, data: '页面输入、业务结果、错误提示与初始状态', api: '调用本地业务接口', acceptance: ['AC-03', 'AC-04'], deps: ['R01', 'R02'], priority: 'Must' }
+    ],
+    acceptanceTexts: {
+      'AC-01': `使用有效输入完成${title}的核心业务，并得到正确结果。`,
+      'AC-02': '缺失、空白或格式不合法的输入被拒绝并显示明确中文提示，不产生错误结果。',
+      'AC-03': `用户在页面填写输入并提交后，页面显示${title}的结果；异常输入显示错误提示。`,
+      'AC-04': '点击清空或重置后，页面输入、结果与错误提示恢复初始状态。'
+    },
+    modules: [
+      { id: 'M01', name: '业务规则核心', type: 'library', duty: `实现${title}的核心业务规则与输入校验。`, files: 'src/core.mjs', inputs: '结构化业务输入', outputs: '业务结果或明确错误', deps: [], reqs: ['R01', 'R02'] },
+      { id: 'M02', name: '本地业务接口', type: 'backend', duty: '将核心规则接入本机 HTTP 路由并返回一致的 JSON 响应。', files: 'src/index.mjs', inputs: '页面提交的请求数据', outputs: '业务结果或错误响应', deps: ['M01'], reqs: ['R01', 'R02'] },
+      { id: 'M03', name: '交互页面', type: 'frontend', duty: '实现输入、提交、结果展示、错误提示与清空复位。', files: 'public/index.html、public/app.js、public/style.css', inputs: '用户操作与接口响应', outputs: '可操作、可验证的 Web 页面', deps: ['M02'], reqs: ['R03'] }
+    ],
+    interfaces: '本机 HTTP JSON 接口；页面与接口同源，成功返回结构化结果，非法输入返回错误信息。',
+    dataModel: `围绕${title}的主题数据：业务输入、处理结果与页面临时状态；首版不引入账号、数据库或外部持久化。`,
+    exceptions: '无效 JSON、空值、非法格式或业务规则不满足时返回明确错误；页面显示可理解的中文提示。',
+    goals: `为${users}提供${title}的本地网页工具：${value}`,
+    roles: users,
+    tech: `Node.js 24 ESM + 原生 HTML/CSS/JS，零第三方依赖。${constraints}`,
+    openAssumptions: `范围外：账号体系、云同步、支付、历史持久化与外部网络。测试未实际执行不得视为通过。确认前使用测试夹具。`
+  };
+}
+
 // ---------- 过程产物 ----------
 function buildIssues(a) {
   const owners = ['BIZ', 'ARCH / DEV', 'QA', 'UX'];
@@ -318,33 +382,66 @@ function buildDiscussionRounds(a, cfg) {
   return rounds;
 }
 
-// 独立评价：不得照抄他人结论；缺证据标不确定；重大项目二次核查。
-function buildEvaluationReports(a, cfg) {
-  const sources = [
-    ['UV', 'User Value', '价值', a.facts?.[0] || '用户痛点来自想法卡'],
-    ['TF', 'Technical Feasibility', '技术可行性', a.risks?.[0] || '技术约束来自想法卡'],
-    ['PC', 'Product Completeness', '完整性', Object.values(a.acceptanceTexts || {})[0] || '验收覆盖核心流程'],
-    ['CR', 'Cost & Risk', '成本与风险', a.estimate || '投入为数量级估算']
+// 规则演示用的评价维度：只从当前候选内容推导，明确标注为规则演示而非独立模型评价。
+export function ruleDimensions(state) {
+  const a = state.artifacts || {}, risks = a.risks || state.proposal?.risks || [];
+  const open = (state.brief?.openQuestions || []).map(q => q.text).filter(Boolean);
+  return [
+    { name: '价值', verdict: state.idea.value || state.idea.problem ? '通过' : '待确认', note: `目标用户：${state.idea.users || '未指定'}；${state.idea.value || state.idea.problem || '价值待确认'}` },
+    { name: '工作量', verdict: a.estimate || state.proposal?.estimate ? '通过' : '待确认', note: `估算：${a.estimate || state.proposal?.estimate || '待评估'}` },
+    { name: '风险', verdict: risks.length ? '有条件通过' : '通过', note: risks.join('；') || '未声明风险' },
+    { name: '时机', verdict: open.length ? '待确认' : '通过', note: open.length ? `待澄清：${open.join('；')}` : (state.proposal?.recommendation || '范围已明确') }
   ];
-  return sources.map(([id, agent, dimension, evidence], i) => {
-    const check = cfg.secondCheck ? {
-      reviewer: '技术负责人 / PO', conclusion: '通过',
-      evidence: '该技术前提与范围边界已由技术负责人及 PO 独立复核',
-      at: stamp(i + 1), source: '示例复核动作'
-    } : null;
-    return {
-      id: id2('EV', i + 1), agentId: id, agent, dimension,
-      verdict: a.dimensions?.[i]?.verdict || '通过',
-      evidence,
-      hardVeto: false,
-      threshold: dimension === '成本与风险' ? '不得超出投入上限' : '硬性否决项为零',
-      independence: '独立提交，未引用其他评价者结论',
-      uncertainty: dimension === '技术可行性' ? '并发边界需在 POC 中验证' : '无',
-      secondCheck: cfg.secondCheck ? '技术负责人 / PO 复核前提' : '不适用',
-      secondCheckRecord: check,
-      note: a.dimensions?.[i]?.note || ''
-    };
-  });
+}
+
+// 硬性门槛由当前需求、验收文本和阻断议题实时计算，不再沿用样例里的常量 true。
+export function deriveHardGates(state) {
+  const reqs = state.requirements || [], a = state.artifacts || {};
+  const acceptanceComplete = reqs.length >= 2 && reqs.every(r => r.title && (r.acceptance || []).length > 0 && r.acceptance.every(ac => Boolean(state.acceptanceTexts?.[ac])));
+  const boundariesClear = Boolean(String(a.dataModel || '').trim() && String(a.exceptions || '').trim());
+  const blockingIssues = (state.issues || []).filter(i => ['Escalated', 'Blocked'].includes(i.status));
+  return [
+    { name: '需求与验收完整', ok: acceptanceComplete },
+    { name: '数据与异常边界明确', ok: boundariesClear },
+    { name: '无升级阻断议题', ok: blockingIssues.length === 0 }
+  ];
+}
+
+// 独立评价（规则演示）：每次评价都基于当前候选重新生成报告，二次核查记录为空白，
+// 必须由后续显式签署动作填写；真实 Agent 候选同样走这里，不沿用样例评价。
+function buildEvaluationReports(state) {
+  const a = state.artifacts || {}, cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
+  const dims = a.dimensions || state.evaluation?.dimensions || [];
+  const sources = [
+    ['UV', 'User Value', '价值', a.facts?.[0] || state.idea.problem || '用户痛点来自想法卡'],
+    ['TF', 'Technical Feasibility', '技术可行性', a.risks?.[0] || state.proposal?.risks?.[0] || '技术约束来自想法卡'],
+    ['PC', 'Product Completeness', '完整性', Object.values(state.acceptanceTexts || {})[0] || '验收覆盖核心流程'],
+    ['CR', 'Cost & Risk', '成本与风险', a.estimate || state.proposal?.estimate || '投入为数量级估算']
+  ];
+  return sources.map(([id, agent, dimension, evidence], i) => ({
+    id: id2('EV', i + 1), agentId: id, agent, dimension,
+    verdict: dims[i]?.verdict || '待评价',
+    evidence,
+    hardVeto: false,
+    threshold: dimension === '成本与风险' ? '不得超出投入上限' : '硬性否决项为零',
+    independence: '未引用其他评价者结论；由规则评价引擎按当前候选生成（演示，非独立模型评价）',
+    uncertainty: dimension === '技术可行性' ? (a.technicalUncertainty || '关键技术边界需在 POC 中验证') : '无',
+    secondCheck: cfg.secondCheck ? '待技术负责人 / PO 复核签署' : '不适用',
+    secondCheckRecord: null,
+    note: dims[i]?.note || ''
+  }));
+}
+
+export function evaluateCandidate(state) {
+  const next = JSON.parse(JSON.stringify(state));
+  const dims = ruleDimensions(next);
+  next.artifacts = { ...next.artifacts, dimensions: dims };
+  const hardGates = deriveHardGates(next);
+  next.evaluation = { hardGates, dimensions: dims, passed: false };
+  next.evaluationReports = buildEvaluationReports(next);
+  next.secondChecks = [];
+  event(next, 'evaluation.completed', next.stage, next.stage, { reports: next.evaluationReports.length, hardGates: hardGates.length });
+  return { ok: true, state: next, message: '已基于当前候选生成 ' + next.evaluationReports.length + ' 份规则演示评价，待履行二次核查签署。' };
 }
 
 function change(state, item, from, to, actor, reason, version) {
@@ -358,7 +455,8 @@ function event(state, action, from, to, extra = {}) {
 }
 
 export function createCase(input = {}, options = {}) {
-  const base = SAMPLE_IDEAS[input.sample] || SAMPLE_IDEAS.campus;
+  const sample = input.sample||DEFAULT_SAMPLE_ID;
+  const base = SAMPLE_IDEAS[sample] || SAMPLE_IDEAS.campus;
   // 显式空字符串表示用户确实清空了字段，不能回退到样例值掩盖缺失证据。
   const pick = (key) => input[key] !== undefined && input[key] !== null ? input[key] : base[key];
   const idea = {
@@ -370,13 +468,14 @@ export function createCase(input = {}, options = {}) {
     deliverable: pick('deliverable') || 'web'
   };
   const cfg = PROJECT_TYPES[idea.type] || PROJECT_TYPES.standard;
-  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : campusArtifacts();
+  const knownSample = Object.hasOwn(SAMPLE_IDEAS, sample);
+  const a = idea.deliverable === 'cli' ? genericArtifacts({ ...input, deliverable: 'cli' }) : !knownSample ? genericWebArtifacts(idea) : sample===DEFAULT_SAMPLE_ID ? personalNotesArtifacts() : sample===CALCULATOR_SAMPLE_ID ? calculatorArtifacts() : sample===NOTEPAD_SAMPLE_ID ? notepadArtifacts() : campusArtifacts();
   const requirements = (a.requirements || []).map((r, i) => ({
     ...r,
     value: r.value || (i === 0 ? idea.value : '支撑核心闭环，减少人工返工'),
     priority: r.priority || (i === 0 ? 'Must' : (i === 1 ? 'Must' : 'Should')),
     status: '草稿',
-    source: { idea: idea.id, issue: id2('ISS', i + 1), proposal: 'P1', approval: id2('D', 1) }
+    source: { idea: idea.id, issue: id2('ISS', i + 1), proposal: 'P1', approval: '' }
   }));
   const baseline = options.baseline || (idea.type === 'poc' ? '未建基线（POC）' : id2('BL', 1));
   const state = {
@@ -384,14 +483,14 @@ export function createCase(input = {}, options = {}) {
     stage: 'intake', round: 0, idea,
     brief: { facts: list(a.facts), assumptions: list(a.assumptions), options: a.options, openQuestions: a.openQuestions, objections: a.objections, conclusion: a.conclusion },
     proposal: { options: a.options, estimate: a.estimate, risks: list(a.risks), assumptions: list(a.proposalAssumptions), recommendation: a.recommendation, version: 'P1', consensus: false, techReviewed: false, poReviewed: false },
-    evaluation: { hardGates: a.hardGates, dimensions: a.dimensions, passed: false },
+    evaluation: { hardGates: [], dimensions: a.dimensions || [], passed: false },
     decision: { ...a.decision, at: null, result: a.decision.conditions?.length ? '附条件批准' : '批准' },
     requirements, acceptanceTexts: a.acceptanceTexts, modules: a.modules,
     artifacts: a, baseline, designVersion: 'D1',
     changeRule: '基线后变更须登记变更请求，分析影响并由正式变更审批人批准；方案级变化回讨论—评价—审批',
     issues: buildIssues(a),
     discussionRounds: buildDiscussionRounds(a, cfg),
-    evaluationReports: buildEvaluationReports(a, cfg),
+    evaluationReports: [],
     approvals: {
       proposal: { status: '待审批', result: '待审批', approver: '', at: null, scope: '建设方案 P1', conditions: [], version: 'P1', objection: a.decision.objection, risks: [] },
       baseline: { status: '待确认', approver: '', at: null, scope: '', conditions: [], version: 'D1', reviewers: {} }
@@ -405,7 +504,7 @@ export function createCase(input = {}, options = {}) {
   state.requirements.forEach(r => { state.artifactStates.requirements[r.id] = '草稿'; });
   state.trace = state.requirements.map((r, i) => ({
     idea: idea.id, issue: id2('ISS', i + 1), proposal: state.proposal.version,
-    approval: id2('D', 1), requirement: r.id,
+    approval: '', requirement: r.id,
     acceptance: (r.acceptance || []).join('/'), status: '待确认'
   }));
   event(state, 'workflow.created', '-', 'Submitted', { config: idea.type, stages: cfg.stages.length });
@@ -460,10 +559,11 @@ export function gateReport(state, gateId) {
     add('事实与假设分开记录', state.brief.facts.length >= 2 && state.brief.assumptions.length >= 1);
     add('Issue Board 已建立', state.issues.length > 0);
     add('Discussion Log 按四轮协议留痕', state.discussionRounds.some(r => r.phases.length === 4));
-    add('Proposal Drafts 含未采纳意见及原因', state.discussionRounds.some(r => r.rejected.length > 0 && r.rejected.every(x => x.reason)));
+    add('Proposal Drafts 含未采纳意见及原因', state.agentRun?.protocol ? state.agentRun.rounds.every(r=>Array.isArray(r.critiques)) : state.discussionRounds.some(r => r.rejected.length > 0 && r.rejected.every(x => x.reason)));
     add('Dependency Map 有编号关联', state.requirements.some(r => (r.deps || []).length > 0));
     add('议题有结果或显式升级', state.issues.every(i => ['Resolved', 'Escalated', 'Blocked'].includes(i.status)) || state.discussionRounds.some(r => Boolean(r.escalation)));
-    add('轮次未超上限', state.discussionRounds.length <= cfg.maxRounds);
+    add('轮次未超上限', state.discussionRounds.length <= (state.agentRun?.protocol ? 5 : cfg.maxRounds));
+    if(state.agentRun?.protocol)add('独立投票共识或人工裁决通过',state.agentRun.stopReason==='converged'||state.agentRun.ruling?.decision==='accept');
   } else if (gateId === 'GI') {
     add('候选方案有唯一版本号', Boolean(state.proposal.version));
     add('已形成共识候选（全局整合）', Boolean(state.proposal.consensus));
@@ -476,7 +576,7 @@ export function gateReport(state, gateId) {
     add('评价者独立提交', state.evaluationReports.every(r => r.independence.includes('未引用')));
     add('每维有证据与阈值', state.evaluationReports.every(r => r.evidence && r.threshold));
     add('不确定性已标记', state.evaluationReports.every(r => Boolean(r.uncertainty)));
-    add('硬性否决项已处理', state.evaluation.hardGates.every(g => g.ok));
+    add('硬性否决项已处理', Array.isArray(state.evaluation.hardGates) && state.evaluation.hardGates.length > 0 && state.evaluation.hardGates.every(g => g.ok));
     add('无否决或退回复核', state.evaluationReports.every(r => !r.hardVeto && !/不通过|否决|退回/.test(r.verdict || '') && r.secondCheckRecord?.conclusion !== '退回'));
     add('评价结论可追溯', state.evaluationReports.every(r => r.id && r.verdict));
     add('二次核查已真实签署', !cfg.secondCheck || state.evaluationReports.every(r => {
@@ -495,8 +595,9 @@ export function gateReport(state, gateId) {
     }));
     add('退回 / 否决未进入 PRD', !['退回修改', '否决'].includes(state.approvals.proposal.result));
   } else if (gateId === 'GD') {
-    add('领域评审已完成', Boolean(state.artifacts.domainReview));
-    add('预算与资源已授权', Boolean(state.artifacts.budgetApproved));
+    const review = state.artifacts?.domainReview, budget = state.artifacts?.budgetApproved;
+    add('领域评审已完成', Boolean(review && review.reviewer && review.evidence && review.at && review.conclusion === '通过'));
+    add('预算与资源已授权', Boolean(budget && budget.approver && budget.evidence && budget.at));
   } else if (gateId === 'G4') {
     add('每条需求有稳定编号', state.requirements.every(r => /^R\d+$/.test(r.id)));
     add('每条需求有来源与业务价值', state.requirements.every(r => r.source?.idea && r.value));
@@ -533,58 +634,83 @@ export function allGates(state) {
   return ['G0', 'G1', 'GI', 'G2', 'G3', 'GD', 'G4', 'EX'].map(id => gateReport(state, id)).filter(g => g.applicable);
 }
 
-// 阶段 3：共识候选方案由技术负责人与 PO 校对，不能由 Agent 自行生效。
+const explicitName = value => typeof value === 'string' ? value.trim() : '';
+
+// 阶段 3：共识候选方案由技术负责人与 PO 分别署名校对，不能由 Agent 自行生效，
+// 也不再为缺省调用自动填入角色姓名。
 export function reviewConsensus(state, { tech, po, note } = {}) {
+  const techName = explicitName(tech), poName = explicitName(po);
+  if (state.stage !== 'integration') return { ok: false, state, message: '只有在全局整合阶段才能进行技术与 PO 共识校对。' };
+  if (!techName || !poName) return { ok: false, state, message: '共识校对必须分别填写技术负责人和产品负责人姓名，不能使用预置姓名。' };
+  if (techName === poName) return { ok: false, state, message: '共识校对必须由技术负责人和产品负责人分别署名，不能是同一人。' };
+  if (state.proposal.consensus && state.proposal.techReviewed && state.proposal.poReviewed) return { ok: false, state, message: '当前候选已完成共识校对，不能重复覆盖署名。' };
   const next = JSON.parse(JSON.stringify(state));
-  next.proposal.techReviewed = tech || next.proposal.techReviewed || '技术负责人';
-  next.proposal.poReviewed = po || next.proposal.poReviewed || '产品负责人';
+  next.proposal.techReviewed = techName;
+  next.proposal.poReviewed = poName;
   next.proposal.consensus = true;
-  change(next, 'Proposal', 'Integrated', 'Integrated', '技术负责人 / PO', note || '关键技术假设与业务范围已校对');
-  event(next, 'consensus.reviewed', 'Integrated', 'Under Evaluation', { tech: next.proposal.techReviewed, po: next.proposal.poReviewed, actor: '技术负责人 / PO' });
-  return { ok: true, state: next, message: '共识候选方案 ' + next.proposal.version + ' 已由技术负责人与 PO 校对。' };
+  change(next, 'Proposal', 'Integrated', 'Integrated', techName + ' / ' + poName, note || '关键技术假设与业务范围已校对');
+  event(next, 'consensus.reviewed', 'Integrated', 'Under Evaluation', { tech: techName, po: poName, actor: techName + ' / ' + poName });
+  return { ok: true, state: next, message: '共识候选方案 ' + next.proposal.version + ' 已由 ' + techName + ' 与 ' + poName + ' 校对。' };
 }
 
-// 阶段 5：人工方案审批（批准 / 附条件批准 / 退回修改 / 否决）
-export function approveProposal(state, { result = '批准', approver, conditions, risks } = {}) {
+// 阶段 5：人工方案审批（批准 / 附条件批准 / 退回修改 / 否决）。
+// 必须处于审批阶段、给出具名审批人与明确结论；既有结论不可被后续调用覆盖。
+export function approveProposal(state, { result, approver, conditions, risks } = {}) {
+  if (state.stage !== 'approval') return { ok: false, state, message: '只有进入人工方案审批阶段后才能提交审批结论。' };
   if (!APPROVAL_RESULTS.includes(result)) return { ok: false, state, message: '审批结果必须是：' + APPROVAL_RESULTS.join(' / ') };
+  const approverName = explicitName(approver);
+  if (!approverName) return { ok: false, state, message: '人工方案审批必须填写具名审批人，不能使用默认审批人。' };
+  if (state.approvals.proposal.result !== '待审批') return { ok: false, state, message: '当前方案版本已有审批结论（' + state.approvals.proposal.result + '），不得覆盖；如需改变结论请先触发回路返回讨论并重新整合。' };
+  if ((PROJECT_TYPES[state.type] || PROJECT_TYPES.standard).gates.includes('GD') && !gateReport(state, 'GD').passed) return { ok: false, state, message: '重大项目必须先完成领域评审与预算/资源授权（GD 门），才能提交方案审批。' };
+  const conditionList = Array.isArray(conditions) ? conditions.map(explicitName).filter(Boolean) : [];
+  if (result === '附条件批准' && !conditionList.length) return { ok: false, state, message: '附条件批准必须逐条写明附加条件。' };
   const next = JSON.parse(JSON.stringify(state));
-  invalidateBaseline(next, approver || 'PO', '方案重新审批使旧需求确认失效');
-  // 放行只适用于当前审批，历史证据保留在事件中。
-  next.conditionReleases = [];
+  invalidateBaseline(next, approverName, '方案重新审批使旧需求确认失效');
+  const at = stamp(next.events.length + 1);
+  const decisionId = id2('D', 1);
+  const approved = ['批准', '附条件批准'].includes(result);
   next.approvals.proposal = {
-    status: result, result, approver: approver || next.idea.owner, at: stamp(next.events.length + 1),
-    scope: next.artifacts.goals, conditions: conditions || [], version: next.proposal.version,
-    objection: next.decision.objection, risks: risks || next.proposal.risks
+    status: result, result, approver: approverName, at,
+    scope: next.artifacts.goals, conditions: conditionList, version: next.proposal.version,
+    decisionId: approved ? decisionId : null, objection: next.decision.objection, risks: risks || next.proposal.risks
   };
-  next.decision = { ...next.decision, result, owner: approver || next.idea.owner, conditions: conditions || [], at: stamp(next.events.length + 1) };
-  change(next, 'Proposal', 'Under Evaluation', result === '退回修改' ? 'Revision Required' : (result === '否决' ? 'Rejected' : 'Approved'), approver || 'PO', '人工方案审批 ' + result);
-  event(next, 'human.approval', 'Under Evaluation', result, { approver: approver || next.idea.owner, result, version: next.proposal.version });
-  return { ok: true, state: next, message: '方案审批已记录：' + result + '。' };
+  next.decision = { ...next.decision, result, owner: approverName, conditions: conditionList, at };
+  if (approved) {
+    next.conditionReleases = [];
+    next.requirements.forEach(r => { r.source = { ...(r.source || {}), approval: decisionId }; });
+    next.trace.forEach(t => { t.approval = decisionId; });
+  }
+  change(next, 'Proposal', 'Under Evaluation', result === '退回修改' ? 'Revision Required' : (result === '否决' ? 'Rejected' : 'Approved'), approverName, '人工方案审批 ' + result);
+  event(next, 'human.approval', 'Under Evaluation', result, { approver: approverName, result, version: next.proposal.version });
+  return { ok: true, state: next, message: '方案审批已由 ' + approverName + ' 记录：' + result + '。' };
 }
 
-// 阶段 7：需求确认。四角色确认齐备才形成基线，AI 生成 PRD 不自动生效。
+// 阶段 7：需求确认。必须处于确认阶段、方案已获批准且附条件已放行，
+// 四角色分别给出具名确认才形成基线；AI 生成 PRD 不自动生效。
 export function confirmBaseline(state, { approver, po, tech, qa, user, conditions } = {}) {
   if (!state || state.type === 'poc') return { ok: false, message: 'POC 不建立需求基线。', state };
-  if (state.stage !== 'confirmation') return { ok: false, state, message: '只能在需求确认阶段冻结基线，不能提前确认。' };
+  if (state.stage !== 'confirmation') return { ok: false, state, message: '只有在需求确认阶段才能冻结需求基线。' };
   if ((state.pendingLoops || []).some(p => !p.satisfied)) return { ok: false, state, message: '回路结束条件未确认，不得冻结需求基线。' };
-  const failed = allGates(state).filter(g => g.id !== 'EX' && !g.passed);
+  if (!['批准', '附条件批准'].includes(state.approvals.proposal.result)) return { ok: false, state, message: '方案尚未获得人工批准，不能确认需求基线。' };
+  const g3 = gateReport(state, 'G3');
+  if (!g3.passed) return { ok: false, state, message: 'G3 尚未满足（含附加条件未逐条放行），不能确认需求基线：' + g3.items.filter(i => !i.ok).map(i => i.label).join('、') };
+  const failed = allGates(state).filter(g => !['EX','G3'].includes(g.id) && !g.passed);
   if (failed.length) return { ok: false, state, message: '确认前门禁未通过：' + failed.map(g => g.id).join('、') };
-  const reviewers = {
-    po: po ?? approver ?? state.approvals.proposal.approver ?? state.idea.owner,
-    tech: tech ?? '技术负责人', qa: qa ?? '测试负责人', user: user ?? '用户代表'
-  };
-  for (const role of Object.keys(reviewers)) reviewers[role] = String(reviewers[role] ?? '').trim();
-  if (Object.values(reviewers).some(v => !v)) return { ok: false, state, message: '四角色确认人不能为空。' };
+  const approverName = explicitName(approver);
+  const reviewers = { po: explicitName(po), tech: explicitName(tech), qa: explicitName(qa), user: explicitName(user) };
+  if (!approverName) return { ok: false, state, message: '需求基线确认必须填写具名批准人。' };
+  if (Object.values(reviewers).some(name => !name)) return { ok: false, state, message: '需求基线确认必须分别填写 PO、技术负责人、测试负责人和用户代表姓名，不能使用默认姓名。' };
+  if (new Set(Object.values(reviewers)).size !== 4) return { ok: false, state, message: 'PO、技术、测试、用户代表四个角色必须由四名不同的人分别确认。' };
   const next = JSON.parse(JSON.stringify(state));
   next.approvals.baseline = {
-    status: 'Confirmed', approver: approver || reviewers.po,
+    status: 'Confirmed', approver: approverName,
     at: stamp(next.events.length + 1), scope: next.baseline,
     conditions: conditions || next.decision.conditions, version: next.designVersion, reviewers
   };
   next.trace.forEach(t => { t.status = '已基线'; });
-  next.requirements.forEach(r => { r.status = '已基线'; next.artifactStates.requirements[r.id] = '已基线'; change(next, 'Requirement:' + r.id, '待确认', '已基线', approver || reviewers.po, '需求基线确认', next.designVersion); });
-  change(next, 'Proposal', 'Approved', 'Approved', reviewers.po, '需求基线 ' + next.baseline + ' 冻结', next.designVersion);
-  event(next, 'human.confirmation', 'Under Review', 'Baselined', { approver: approver || reviewers.po, baseline: next.baseline, reviewers });
+  next.requirements.forEach(r => { r.status = '已基线'; next.artifactStates.requirements[r.id] = '已基线'; change(next, 'Requirement:' + r.id, '待确认', '已基线', approverName, '需求基线确认', next.designVersion); });
+  change(next, 'Proposal', 'Approved', 'Approved', approverName, '需求基线 ' + next.baseline + ' 冻结', next.designVersion);
+  event(next, 'human.confirmation', 'Under Review', 'Baselined', { approver: approverName, baseline: next.baseline, reviewers });
   event(next, 'requirement.baseline', 'Confirmed', 'Baselined', { baseline: next.baseline, version: next.designVersion });
   const quality = handoffReport(next).find(h => h.id === 'H6');
   if (!quality.passed) return { ok: false, state, message: '确认前交接门禁未通过：' + quality.items.filter(i => !i.ok).map(i => i.label).join('、') };
@@ -609,7 +735,7 @@ export function requestChange(state, { requirementId, reason, impact } = {}) {
 }
 
 // 二次核查：从"字符串标记"改为复核人 + 结论 + 证据 + 时间的真实签署动作。
-export function performSecondCheck(state, { reportId, reviewer, conclusion = '通过', evidence } = {}) {
+export function performSecondCheck(state, { reportId, reviewer, conclusion = '通过', evidence, source = '人工复核' } = {}) {
   const report = (state.evaluationReports || []).find(r => r.id === reportId || r.agentId === reportId);
   if (!report) return { ok: false, state, message: '评价报告编号不存在。' };
   if (!reviewer || !evidence) return { ok: false, state, message: '二次核查必须给出复核人和复核证据，不能只写一句结论。' };
@@ -617,20 +743,24 @@ export function performSecondCheck(state, { reportId, reviewer, conclusion = '�
   const next = JSON.parse(JSON.stringify(state));
   const target = next.evaluationReports.find(r => r.id === report.id);
   const at = stamp(next.events.length + 1);
-  const rec = { reportId: target.id, agent: target.agent, reviewer, conclusion, evidence, at, source: '人工复核' };
+  const rec = { reportId: target.id, agent: target.agent, reviewer, conclusion, evidence, at, source: explicitName(source) || '人工复核' };
   target.secondCheckRecord = { ...rec };
   target.secondCheck = reviewer + ' 复核：' + conclusion;
   next.secondChecks.push(rec);
+  // 出现“退回”结论后，当前评价不再视为通过；必须重新复核为“通过”才可继续。
+  next.evaluation.passed = false;
   event(next, 'evaluation.secondcheck', next.stage, next.stage, { report: target.id, reviewer, conclusion, evidence });
   return { ok: true, state: next, message: target.id + ' 二次核查已由 ' + reviewer + ' 签署（' + conclusion + '）。' };
 }
 
 // 人工裁决：对事实矛盾 / 讨论不收敛等升级项，由有权限的人给出裁决并记录依据。
 export function recordRuling(state, { targetType = 'anomaly', targetId, decider, ruling, basis } = {}) {
-  if (!ruling || !basis) return { ok: false, state, message: '人工裁决必须写明裁决结论和依据。' };
+  if (!ruling || (targetType !== 'discussion' && !basis)) return { ok: false, state, message: '人工裁决必须写明裁决结论和依据。' };
+  const deciderName = explicitName(decider);
+  if (!deciderName) return { ok: false, state, message: '人工裁决必须填写具名裁决人。' };
   const next = JSON.parse(JSON.stringify(state));
-  const by = decider || 'PO / 领域专家';
-  const rec = { id: id2('RUL', next.decisions.length + 1), targetType, targetId: targetId || '全局', decider: by, ruling, basis, at: stamp(next.events.length + 1) };
+  const by = deciderName;
+  const rec = { id: id2('RUL', next.decisions.length + 1), targetType, targetId: targetId || '全局', decider: by, ruling, basis: basis || '', at: stamp(next.events.length + 1) };
   next.decisions.push(rec);
   const a = next.anomalies.find(x => x.id === targetId);
   if (a) { a.ruling = ruling; a.ruledBy = by; }
@@ -662,14 +792,22 @@ export function satisfyLoopExit(state, { loopId, evidence, approver } = {}) {
   if (!evidence || !approver) return { ok: false, state, message: '确认回路结束必须写明证据和确认人。' };
   let met = false, why = '';
   if (loopId === 'A') {
-    met = (state.decisions || []).length > 0 || (state.discussionRounds || []).some(r => r.escalation) || (state.issues || []).every(i => i.status !== 'Escalated');
-    why = '争议需被裁决或显式记录';
+    // A 回路必须真正重新整合：候选重新获得技术/PO 署名共识，且没有升级或阻断议题；
+    // 或者已有具名人工裁决记录。不能因为初始数据里没有 Escalated 就自动满足。
+    const reIntegrated = Boolean(state.proposal?.consensus && state.proposal?.techReviewed && state.proposal?.poReviewed)
+      && (state.issues || []).every(i => !['Escalated', 'Blocked'].includes(i.status));
+    met = (state.decisions || []).length > 0 || reIntegrated;
+    why = '争议需被具名裁决，或候选重新整合并完成技术/PO 共识校对';
   } else if (loopId === 'B') {
-    met = (state.evaluation?.hardGates || []).every(g => g.ok) && (state.evaluationReports || []).length === 4;
-    why = '独立评价需重新达到门槛';
+    // 回退时旧评价已全部作废；必须在重新整合后基于当前候选生成新的四维报告，
+    // 完成必要的二次核查签署并通过 G2 才算达标。
+    met = (state.evaluationReports || []).length === 4 && gateReport(state, 'G2').passed;
+    why = '旧评价已作废，需基于当前候选重新评价、签署并通过 G2';
   } else if (loopId === 'C') {
-    met = (state.requirements || []).length > 0 && /修订|复核|确认|可测|重审/.test(evidence);
-    why = 'PRD 需修订并复核可测性';
+    const baselineState = state.approvals?.baseline?.status;
+    met = (state.requirements || []).length > 0 && /修订|复核|确认|可测|重审/.test(evidence)
+      && (baselineState === '待重新确认' || (baselineState === 'Confirmed' && Boolean(state.approvals?.baseline?.at && state.approvals?.baseline?.reviewers?.po)));
+    why = 'PRD 需修订并复核可测性，并重新完成四角色需求确认';
   }
   if (!met) return { ok: false, state, message: '结束条件未达成：' + pending.end + '（' + why + '）。' };
   const next = JSON.parse(JSON.stringify(state));
@@ -689,29 +827,46 @@ function invalidateBaseline(state, actor, reason) {
   change(state, 'Requirement', '已基线', '待确认', actor, reason);
 }
 
-// 三条回路真的把阶段退回，而不是只在界面上写一段说明。
+// 三条回路真的把阶段退回并使失效的审批/评价/基线作废，而不是只在界面上写一段说明。
 export function triggerLoop(state, { loopId, reason, actor } = {}) {
   const loop = LOOPS.find(l => l.id === loopId);
   if (!loop) return { ok: false, state, message: '回路必须是 A / B / C。' };
   const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
   if (!cfg.stages.includes(loop.back)) return { ok: false, state, message: '当前流程裁剪后不含该回路的返回阶段。' };
+  const stageIndex = id => cfg.stages.indexOf(id);
+  if (stageIndex(state.stage) <= stageIndex(loop.back)) return { ok: false, state, message: '当前阶段不晚于回退目标阶段，无需触发该反馈回路。' };
+  const loopActor = explicitName(actor);
+  if (!loopActor) return { ok: false, state, message: '触发反馈回路必须填写具名操作人。' };
   const next = JSON.parse(JSON.stringify(state));
-  const record = { id: id2('LP', next.loops.length + 1), loop: loopId, name: loop.name, reason: reason || loop.trigger, back: loop.back, from: next.stage, actor: actor || 'Moderator Agent', at: stamp(next.events.length + 1) };
+  const fromStage = next.stage;
+  const record = { id: id2('LP', next.loops.length + 1), loop: loopId, name: loop.name, reason: reason || loop.trigger, back: loop.back, from: fromStage, actor: loopActor, at: stamp(next.events.length + 1) };
   next.loops.push(record);
-  next.pendingLoops.push({ loopId, name: loop.name, end: loop.end, reason: record.reason, back: loop.back, triggeredAt: record.at, satisfied: false });
+  next.pendingLoops.push({ loopId, name: loop.name, end: loop.end, reason: record.reason, back: loop.back, from: fromStage, triggeredAt: record.at, satisfied: false });
   next.stage = loop.back;
+  invalidateBaseline(next, record.actor, '回路 ' + loopId + ' 使原基线失效');
   if (loop.back === 'discussion') {
     next.proposal.consensus = false;
-    next.evaluation.passed = false;
-    next.approvals.proposal = { ...next.approvals.proposal, status: '待审批', result: '待审批' };
+    next.proposal.techReviewed = false;
+    next.proposal.poReviewed = false;
+    // 回退后旧评价、二次核查、审批与条件放行全部失效；重新整合后必须重新评价、重新签署。
+    next.evaluation = { hardGates: [], dimensions: next.artifacts?.dimensions || [], passed: false };
+    next.evaluationReports = [];
+    next.secondChecks = [];
+    next.approvals.proposal = { ...next.approvals.proposal, status: '待审批', result: '待审批', approver: '', at: null, conditions: [], decisionId: null };
+    next.conditionReleases = [];
+    next.requirements.forEach(r => { r.source = { ...(r.source || {}), approval: '' }; });
+    next.trace.forEach(t => { t.approval = ''; t.status = '待确认'; });
     next.issues.forEach(i => { if (i.status === 'Resolved') { i.status = 'Discussing'; next.artifactStates.issues[i.id] = 'Discussing'; } });
     change(next, 'Proposal', 'Integrated', 'Revision Required', record.actor, record.reason);
 
   } else {
-    next.requirements.forEach(r => { if (r.status === '已基线') r.status = '待确认'; });
-    change(next, 'Requirement', '待确认', '返工', record.actor, record.reason);
+    // 回路 C 回到需求工程：PRD 需修订并重新确认，旧基线及四角色确认一律撤销。
+    const hadBaseline = state.approvals.baseline.status === 'Confirmed';
+    next.requirements.forEach(r => { if (['已基线', '评审中', '待确认'].includes(r.status)) { r.status = '待确认'; next.artifactStates.requirements[r.id] = '待确认'; } });
+    next.trace.forEach(t => { t.status = '待确认'; });
+    next.approvals.baseline = { ...next.approvals.baseline, status: '待重新确认', approver: '', at: null, reviewers: {} };
+    change(next, 'Requirement', hadBaseline ? '已基线' : '评审中', '返工', record.actor, record.reason);
   }
-  invalidateBaseline(next, record.actor, '回路 ' + loopId + ' 使原基线失效');
   event(next, 'loop.triggered', record.from, loop.back, { loop: loopId, reason: record.reason, actor: record.actor, end: loop.end });
   return { ok: true, state: next, message: loop.name + '已触发，返回' + (STAGES.find(s => s.id === loop.back)?.name || loop.back) + '。' };
 }
@@ -727,12 +882,17 @@ export function logAnomaly(state, { type, detail, owner } = {}) {
 }
 
 export function advance(state) {
-  const next = JSON.parse(JSON.stringify(state));
+  let next = JSON.parse(JSON.stringify(state));
   const cfg = PROJECT_TYPES[next.type] || PROJECT_TYPES.standard;
   const idx = cfg.stages.indexOf(next.stage);
   const current = STAGES.find(s => s.id === next.stage);
   // 回路回退后，结束条件未确认前不得继续推进，防止"回退了但没真正解决就流过"。
-  const pending = (next.pendingLoops || []).find(p => !p.satisfied);
+  // 回退后允许在触发点之前继续重新讨论、整合和评价；到达原触发阶段后必须先确认结束条件。
+  const pending = (next.pendingLoops || []).find(p => {
+    if (p.satisfied) return false;
+    const fromIndex = cfg.stages.indexOf(p.from);
+    return fromIndex < 0 || idx >= fromIndex;
+  });
   if (pending) {
     event(next, 'gate.blocked', current.name, current.name, { gate: 'LOOP-' + pending.loopId, missing: [pending.end] });
     return { state: next, ok: false, message: pending.loopId + ' 回路结束条件未确认：' + pending.end + '；请先确认回路结束。' };
@@ -743,6 +903,14 @@ export function advance(state) {
     if (blocked.length) {
       event(next, 'gate.blocked', 'Approved', '待条件放行', { gate: 'G3', missing: blocked });
       return { state: next, ok: false, message: '方案为附条件批准，条件未放行不得进入 PRD：' + blocked.join('、') };
+    }
+  }
+  // 重大项目专属门：领域评审与预算授权必须有真实记录，并且真正参与推进判断。
+  if (current.id === 'approval' && cfg.gates.includes('GD')) {
+    const gd = gateReport(next, 'GD');
+    if (!gd.passed) {
+      event(next, 'gate.blocked', 'Approved', '待领域与资源门', { gate: 'GD', result: 'blocked', missing: gd.items.filter(i => !i.ok).map(i => i.label) });
+      return { state: next, ok: false, message: 'GD 未通过：' + gd.items.filter(i => !i.ok).map(i => i.label).join('、') };
     }
   }
   if (current.id === 'confirmation' && next.approvals.baseline.status !== 'Confirmed' && next.type !== 'poc') {
@@ -764,7 +932,7 @@ export function advance(state) {
   event(next, 'gate.check', gate.id, gate.id, { gate: gate.id, result: 'pass' });
   if (idx < 0 || idx >= cfg.stages.length - 1) {
     if (next.type === 'poc') {
-      event(next, 'poc.completed', current.id, 'POC Closed', { gate: gate.id, baseline: next.baseline });
+      if (!next.events.some(e => e.action === 'poc.completed')) event(next, 'poc.completed', current.id, 'POC Closed', { gate: gate.id, baseline: next.baseline });
       return { state: next, ok: true, message: 'POC 在人工审批后结束，不建立需求基线，也不交接作业 2。' };
     }
     if (next.approvals.baseline.status !== 'Confirmed') {
@@ -781,10 +949,8 @@ export function advance(state) {
     change(next, 'Idea', 'Submitted', 'Decomposed', 'PO / 领域专家', '想法拆解完成');
   } else if (current.id === 'discussion') {
     next.issues.forEach(i => { if (i.status === 'Discussing') { i.status = 'Resolved'; next.artifactStates.issues[i.id] = 'Resolved'; } });
-    next.proposal.consensus = true;
     change(next, 'Proposal', 'Draft', 'Integrated', 'Consensus Agent', '跨议题全局整合');
   } else if (current.id === 'integration') {
-    next.proposal.consensus = true;
     change(next, 'Proposal', 'Integrated', 'Under Evaluation', 'Consensus Agent', '共识候选方案 P1 进入独立评价');
   } else if (current.id === 'evaluation') {
     next.evaluation.passed = true;
@@ -799,8 +965,38 @@ export function advance(state) {
     event(next, 'discussion.round', 'Decomposed', 'In Discussion', { round: next.round, maxRounds: cfg.maxRounds, actor: 'Moderator Agent' });
   }
   if (to === 'requirements') event(next, 'prd.drafted', 'Approved', 'Draft', { actor: 'Requirements Agent', matrix: next.trace.length });
+  // 进入独立评价阶段时基于当前候选重新生成评价报告；旧报告与旧签署已在回退时作废。
+  if (to === 'evaluation') next = evaluateCandidate(next).state;
   event(next, 'stage.advanced', current.id, to, { gate: gate.id });
   return { state: next, ok: true, message: '已进入 ' + (STAGES.find(s => s.id === to)?.name || to) + '。' };
+}
+
+// 重大项目专属门 GD：领域评审与预算/资源授权都需要具名人类填写结论与证据。
+export function recordDomainReview(state, { reviewer, conclusion = '通过', evidence } = {}) {
+  const cfg = PROJECT_TYPES[state?.type] || PROJECT_TYPES.standard;
+  if (!cfg.gates.includes('GD')) return { ok: false, state, message: '只有重大项目需要领域评审门。' };
+  if (!['evaluation', 'approval'].includes(state.stage)) return { ok: false, state, message: '领域评审只能在独立评价或人工审批阶段提交。' };
+  const reviewerName = explicitName(reviewer), proof = explicitName(evidence);
+  if (!reviewerName || !proof) return { ok: false, state, message: '领域评审必须填写具名评审人和评审证据。' };
+  if (!['通过', '退回'].includes(conclusion)) return { ok: false, state, message: '领域评审结论只能是“通过”或“退回”。' };
+  if (state.artifacts?.domainReview?.conclusion === '通过') return { ok: false, state, message: '领域评审已通过并签署，不能重复覆盖。' };
+  const next = JSON.parse(JSON.stringify(state));
+  next.artifacts = { ...next.artifacts, domainReview: { reviewer: reviewerName, conclusion, evidence: proof, at: stamp(next.events.length + 1), source: '人工签署' } };
+  event(next, 'domain.reviewed', next.stage, next.stage, { reviewer: reviewerName, conclusion, evidence: proof });
+  return { ok: true, state: next, message: '领域评审已由 ' + reviewerName + ' 签署：' + conclusion + '。' };
+}
+
+export function approveProjectBudget(state, { approver, evidence } = {}) {
+  const cfg = PROJECT_TYPES[state?.type] || PROJECT_TYPES.standard;
+  if (!cfg.gates.includes('GD')) return { ok: false, state, message: '只有重大项目需要预算与资源授权门。' };
+  if (!['evaluation', 'approval'].includes(state.stage)) return { ok: false, state, message: '预算授权只能在独立评价或人工审批阶段提交。' };
+  const approverName = explicitName(approver), proof = explicitName(evidence);
+  if (!approverName || !proof) return { ok: false, state, message: '预算与资源授权必须填写具名批准人和授权依据。' };
+  if (state.artifacts?.budgetApproved?.approver) return { ok: false, state, message: '预算与资源授权已签署，不能重复覆盖。' };
+  const next = JSON.parse(JSON.stringify(state));
+  next.artifacts = { ...next.artifacts, budgetApproved: { approver: approverName, evidence: proof, at: stamp(next.events.length + 1), source: '人工签署' } };
+  event(next, 'budget.approved', next.stage, next.stage, { approver: approverName, evidence: proof });
+  return { ok: true, state: next, message: '预算与资源已由 ' + approverName + ' 授权。' };
 }
 
 // 指标按建议口径，不把 AI 自评当作需求有效性证明。
@@ -819,7 +1015,7 @@ export function qualityMetrics(state) {
     ['未解决冲突数', String(unresolved)],
     ['需求确认后变更率', pct((state.changeRequests || []).length, reqs.length)],
     ['人工干预次数', String(humanActions)],
-    ['方案循环轮次', String((state.loops || []).length + (state.discussionRounds || []).length)],
+    ['方案循环轮次', String((state.loops || []).length + Math.max(0, Number(state.round) || 0) + (state.agentRun?.protocol ? Number(state.agentRun.roundCount) || 0 : 0))],
     ['需求返工率', pct(rework, reqs.length)]
   ];
 }
@@ -862,7 +1058,8 @@ export function metricGate(state) {
   const cfg = PROJECT_TYPES[state.type] || PROJECT_TYPES.standard;
   const items = qualityMetrics(state).map(([name, value]) => {
     const rule = METRIC_THRESHOLDS[name];
-    return { name, value, rule: rule?.rule || '无阈值', hard: Boolean(rule?.hard), ok: rule ? Boolean(rule.test(value, cfg)) : true };
+    const effective=state.agentRun?.protocol?{...cfg,maxRounds:5}:cfg;
+    return { name, value, rule: rule?.rule || '无阈值', hard: Boolean(rule?.hard), ok: rule ? Boolean(rule.test(value, effective)) : true };
   });
   const failures = items.filter(i => i.hard && !i.ok).map(i => i.name + ' ' + i.value + '（要求 ' + i.rule + '）');
   return { items, failures, passed: failures.length === 0 };
