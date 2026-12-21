@@ -78,7 +78,7 @@ export function enrichDesign(spec, original) {
   while(remaining.size){const ready=modules.filter(m=>remaining.has(m.id)&&m.deps.every(d=>done.has(d)));if(!ready.length)throw new Error('模块存在循环依赖');for(const m of ready){remaining.delete(m.id);done.add(m.id);}}
   const acceptanceText = section(text, /验收|acceptance/i);
   const acceptance = acceptanceText.split(/\r?\n/).map(x => x.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean).map((s,i) => ({
-    id:s.match(/^AC[- ]?\d+/i)?.[0].replace(/ /g,'-').toUpperCase() || 'AC-' + String(i+1).padStart(2,'0'),
+    id:s.match(/^AC[- ]?\d+(?:-\d+)*/i)?.[0].replace(/ /g,'-').toUpperCase() || 'AC-' + String(i+1).padStart(2,'0'),
     text:s, requirementIds:refs(s)
   }));
   const checks = [
@@ -191,3 +191,4 @@ export function normalizeCandidate(spec, candidate) {
   for(const m of mods.keys())if(!coveredM.has(m))issues.push('模块 '+m+' 缺少实现任务');
   return {tasks,issues:unique(issues),coverage:{requirements:[...coveredR],modules:[...coveredM]}};
 }
+

@@ -1,3 +1,4 @@
+import { orderedImplementationTasks } from './incremental.mjs';
 export const WORKFLOW_TEMPLATES = [
   {
     id: 'web', name: 'Web 应用', description: '代码差异、测试、Lint 与构建四类验证。',
@@ -27,9 +28,19 @@ export const WORKFLOW_TEMPLATES = [
     id: 'delivery-auto', name: '自动部署', description: '完整 CI 和 Staging 验证后自动发布 Production。',
     checks: ['diff','test','lint','build'], delivery:'auto',
   },
+  {
+    id:'agentic', name:'Agent 自动研发（Node.js Web）', description:'生成 Web 产品、多轮测试修复、独立审查、HTTP 专项验收、浏览器交互验收及 ZIP 交付。', checks:[],
+  },
 ];
 
 const TASK_KINDS_BY_CHECK = {
+  coding: ['feature','backend','frontend'],
+  'agent-test': ['feature','backend','frontend','qa'],
+  'code-review': ['feature','backend','frontend','review','qa'],
+  'review-test': ['feature','backend','frontend','review','qa'],
+  'http-acceptance': ['backend','feature','qa'],
+  'browser-acceptance': ['frontend','feature','qa'],
+  'agent-package': ['release','qa'],
   diff: ['design','feature','backend','frontend'],
   test: ['feature','backend','frontend','qa'],
   lint: ['design','qa','release'],
@@ -41,7 +52,7 @@ const TASK_KINDS_BY_CHECK = {
 };
 
 export function getWorkflowTemplate(id = 'web') {
-  return WORKFLOW_TEMPLATES.find(item => item.id === id) || WORKFLOW_TEMPLATES[0];
+  return WORKFLOW_TEMPLATES.find(item => item.id === id) || WORKFLOW_TEMPLATES.find(item=>item.id==='web');
 }
 
 export function relatedTaskIds(checkKind, tasks = []) {
@@ -52,6 +63,30 @@ export function relatedTaskIds(checkKind, tasks = []) {
 }
 
 export function executionNodesFor(workspace, templateId = 'web', tasks = []) {
+  if (templateId==='agentic') {
+    const implementation=orderedImplementationTasks(tasks);
+    if(implementation.length){
+      const taskNodes=implementation.map((task,i)=>({key:'impl-'+task.id,name:task.id+' · '+task.title,kind:'task-development',dependsOnKeys:i?['impl-'+implementation[i-1].id]:[],maxAttempts:4,command:'',taskIds:[task.id]}));
+      const gates=[
+        {key:'agent-test',name:'集成开发回归测试',kind:'agent-test',dependsOnKeys:[taskNodes.at(-1).key],maxAttempts:4,taskIds:[]},
+        {key:'code-review',name:'独立代码审查与验收用例映射',kind:'code-review',dependsOnKeys:['agent-test'],maxAttempts:2,taskIds:tasks.filter(t=>t.kind==='review').map(t=>t.id)},
+        {key:'review-test',name:'独立审查回归测试',kind:'review-test',dependsOnKeys:['code-review'],maxAttempts:3,taskIds:tasks.filter(t=>t.kind==='qa').map(t=>t.id)},
+        {key:'http-acceptance',name:'HTTP 接口专项验收',kind:'http-acceptance',dependsOnKeys:['review-test'],maxAttempts:3,taskIds:tasks.filter(t=>t.kind==='qa').map(t=>t.id)},
+        {key:'browser-acceptance',name:'真实浏览器交互验收',kind:'browser-acceptance',dependsOnKeys:['http-acceptance'],maxAttempts:3,taskIds:tasks.filter(t=>t.kind==='qa').map(t=>t.id)},
+        {key:'agent-package',name:'需求矩阵门禁与 ZIP 封装',kind:'agent-package',dependsOnKeys:['browser-acceptance'],maxAttempts:1,taskIds:tasks.filter(t=>t.kind==='release').map(t=>t.id)}
+      ];
+      return [...taskNodes,...gates.map(node=>({...node,command:''}))];
+    }
+    return [
+      {key:'coding',name:'编码 Agent · 生成源码及开发测试',kind:'coding',dependsOnKeys:[],maxAttempts:2},
+      {key:'agent-test',name:'开发自动测试 · 多轮修复',kind:'agent-test',dependsOnKeys:['coding'],maxAttempts:4},
+      {key:'code-review',name:'独立代码审查 Agent · 生成补充测试',kind:'code-review',dependsOnKeys:['agent-test'],maxAttempts:2},
+      {key:'review-test',name:'审查自动测试 · 回归质量门',kind:'review-test',dependsOnKeys:['code-review'],maxAttempts:3},
+      {key:'http-acceptance',name:'HTTP 接口专项验收',kind:'http-acceptance',dependsOnKeys:['review-test'],maxAttempts:3},
+      {key:'browser-acceptance',name:'真实浏览器交互验收',kind:'browser-acceptance',dependsOnKeys:['http-acceptance'],maxAttempts:3},
+      {key:'agent-package',name:'源码与验收证据 · ZIP 封装',kind:'agent-package',dependsOnKeys:['browser-acceptance'],maxAttempts:1},
+    ].map(node=>({...node,command:'',taskIds:relatedTaskIds(node.kind,tasks)}));
+  }
   const template = getWorkflowTemplate(templateId);
   const nodes = [{ key:'diff', name:'Git diff check', kind:'diff', command:'git diff --check', taskIds:relatedTaskIds('diff', tasks), dependsOnKeys:[] }];
   if (template.checks.includes('test') && workspace.testCommand) {

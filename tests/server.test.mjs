@@ -121,6 +121,41 @@ test('API rejects cross-origin writes, simple-form writes and foreign Host heade
   assert.equal((await request('/api/model/config',{model:'fixture-model'})).status,200);
 });
 
+test('agentic API rejects empty baseline, creates task nodes, executes them and blocks incomplete review evidence',async t=>{
+  const {request,wait,design,store}=await apiFixture(t);
+  const workspace=(await request('/api/workspaces',{name:'自动研发',workflowTemplate:'agentic'})).data;
+  await request('/api/model/config',{provider:'fixture',baseUrl:'https://fixture.invalid/v1',model:'fixture',apiKey:'test-only-key'});
+  assert.equal((await request('/api/runs',{designId:design.id,workspaceId:workspace.id,workflowTemplate:'agentic',acceptGeneratedCodeRisk:true})).status,422);
+  const original='# Demo\n交付形态：web\n## 功能需求\nR01 计算：返回和\n- 验收：2+3=5\n';
+  const tasks=[{id:'T01',kind:'backend',title:'math',deps:[],requirementIds:['R01']},{id:'T02',kind:'frontend',title:'page',deps:['T01'],requirementIds:['R01']}];
+  const approved=store.createDesign({title:'Incremental API',spec:{original},plan:{tasks}});store.approveDesign(approved.id);
+  const input={designId:approved.id,workspaceId:workspace.id,workflowTemplate:'agentic'};
+  assert.equal((await request('/api/runs',input)).status,422);
+  const previous=globalThis.fetch;
+  const first={files:[{path:'src/math.mjs',content:'export const sum=(a,b)=>a+b;'}],tests:"import test from 'node:test';import assert from 'node:assert/strict';import {sum} from '../src/math.mjs';test('sum',()=>assert.equal(sum(1,2),3));"};
+  const second={files:[{path:'src/index.mjs',content:'export {sum} from "./math.mjs";export function createApp(){return {handle:()=>({status:200,body:{value:5}})}}'},{path:'public/index.html',content:'<button>5</button>'}],tests:"import test from 'node:test';import assert from 'node:assert/strict';import {createApp} from '../src/index.mjs';test('api',()=>assert.equal(createApp().handle().body.value,5));"};
+  const outputs=[first,second,{findings:[],tests:first.tests},{findings:[],tests:first.tests}];
+  let calls=0;
+  globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(outputs[calls++])}}]}),{status:200});
+  try{
+    const created=await request('/api/runs',{...input,acceptGeneratedCodeRisk:true});
+    assert.equal(created.status,201,JSON.stringify(created.data));
+    const run=created.data;assert.equal(run.baseCommit,null);assert.equal(run.maxParallel,1);
+    assert.deepEqual(run.nodes.slice(0,2).map(n=>n.taskIds),[['T01'],['T02']]);
+    const m=await request('/api/runs/'+run.id+'/acceptance-matrix');assert.equal(m.status,200);assert.equal(m.data.complete,false);
+    assert.equal((await request(`/api/runs/${run.id}/graph`,{dependencies:[]},{},'PUT')).status,409);
+    assert.equal((await request(`/api/runs/${run.id}/start`,{})).status,200);
+    await wait(()=>['succeeded','failed'].includes(store.getRun(run.id).status));
+    const finished=store.getRun(run.id);
+    assert.equal(finished.status,'failed');assert.equal(finished.nodes[0].status,'succeeded');assert.equal(finished.nodes[1].status,'succeeded');
+    assert.equal(finished.nodes.find(n=>n.kind==='code-review').status,'failed');
+    assert.equal(calls,4);
+    assert.ok(existsSync(path.join(run.worktreePath,'current.json')));
+    const matrix=await request('/api/runs/'+run.id+'/acceptance-matrix');
+    assert.equal(matrix.data.rows[0].taskPassed,true);assert.equal(matrix.data.complete,false);
+    assert.equal(finished.artifacts.length,0);
+  }finally{globalThis.fetch=previous;}
+});
 test('API restarts paused runs and rejects invalid lifecycle transitions', async t => {
   const {request,wait,run,readyRun}=await apiFixture(t);
   const route='/api/runs/'+run.id;
@@ -175,7 +210,7 @@ test('homework 3 API exposes templates, event replay, metrics and classroom1 ent
   const {request,requestRaw,run}=await apiFixture(t);
   const templates=await request('/api/workflow-templates');
   assert.equal(templates.status,200);
-  assert.deepEqual(templates.data.map(item=>item.id),['web','cli','data','bugfix','custom','delivery','delivery-auto']);
+  assert.deepEqual(templates.data.map(item=>item.id),['web','cli','data','bugfix','custom','delivery','delivery-auto','agentic']);
 
   const ingested=await request('/api/observability/ingest',{runId:run.id,events:[
     {type:'requirements.completed',category:'requirements',actor:'classroom1',payload:{requirements:4,gates:[{id:'G1',passed:true},{id:'G2',passed:true}]}},
@@ -193,10 +228,13 @@ test('homework 3 API exposes templates, event replay, metrics and classroom1 ent
   assert.equal(metrics.status,200);
   assert.ok(metrics.data.totalEvents>=2);
 
-  const page=await requestRaw('/classroom1/offline.html');
+  const page=await requestRaw('/classroom1-online.html');
   assert.equal(page.status,200);
-  assert.match(page.text,/课堂作业/);
-  assert.equal((await requestRaw('/classroom1/%2e%2e%2fserver.mjs')).status,403);
+  assert.match(page.text,/多Agent配置/);
+  const legacy=await requestRaw('/classroom1/offline.html');
+  assert.equal(legacy.status,302);
+  assert.equal(legacy.headers.Location,'/classroom1-online.html');
+  assert.equal((await requestRaw('/classroom1/%2e%2e%2fserver.mjs')).status,404);
 });
 
 

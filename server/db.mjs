@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 
 const now = () => new Date().toISOString();
+export const RECOVERY_MESSAGE = '服务重启：在途节点已标记失败，运行已暂停，可从界面继续或重试。';
 const parseJson = (value, fallback = null) => {
   try { return value ? JSON.parse(value) : fallback; } catch { return fallback; }
 };
@@ -225,7 +226,7 @@ export class OrchestratorStore {
     }));
     return { id:run.id, designId:run.design_id, workspaceId:run.workspace_id, workspaceName:run.workspace_name,
       designTitle:run.design_title, status:run.status, baseCommit:run.base_commit, worktreePath:run.worktree_path, workflowTemplate:run.workflow_template,
-      maxParallel:run.max_parallel, error:run.error, createdAt:run.created_at, startedAt:run.started_at, finishedAt:run.finished_at, nodes, tasks };
+      maxParallel:run.max_parallel, error:run.error, createdAt:run.created_at, startedAt:run.started_at, finishedAt:run.finished_at, nodes, tasks, artifacts:this.listArtifacts(id) };
   }
 
   setRunStatus(id, status, patch = {}) {
@@ -334,6 +335,7 @@ export class OrchestratorStore {
     const run=this.getRun(runId);
     if(!run) throw new Error('运行不存在');
     if(run.status!=='ready') throw new Error('只有未开始的运行可以编辑 DAG');
+    if(run.workflowTemplate==='agentic') throw new Error('Agent 自动研发的顺序固定，不允许跳过测试和审查质量门');
     const ids=new Set(run.nodes.map(node=>node.id));
     const graph=new Map();
     for(const item of dependencies||[]){
@@ -367,9 +369,34 @@ export class OrchestratorStore {
     if (!node) throw new Error('节点不存在');
     if (node.status !== 'failed') throw new Error('只有失败节点可以重试');
     this.db.prepare(`UPDATE run_nodes SET status='pending', exit_code=NULL, stdout='', stderr='', started_at=NULL, finished_at=NULL WHERE id=?`).run(nodeId);
-    this.db.prepare(`UPDATE runs SET status='ready', error=NULL, finished_at=NULL WHERE id=?`).run(runId);
+    // 一次运行可能有多个并行节点失败。只重置当前节点；仍有其他失败节点时
+    // 保持 failed 状态，让用户逐个重试，全部重试后再由 start 继续派发。
+    const remainingFailed = this.getRun(runId).nodes.filter(node => node.status === 'failed');
+    if (!remainingFailed.length) {
+      this.db.prepare(`UPDATE runs SET status='ready', error=NULL, finished_at=NULL WHERE id=?`).run(runId);
+    } else {
+      this.db.prepare(`UPDATE runs SET error=? WHERE id=?`).run(`仍有 ${remainingFailed.length} 个失败节点待重试：${remainingFailed.map(node => node.name).join('、')}`, runId);
+    }
     this.refreshTaskStatuses(runId);
     this.audit(runId,'node.retry',{ nodeId, name:node.name });
+    return this.getRun(runId);
+  }
+
+  /**
+   * 服务重启时被中断的节点会被标成 failed（用于让用户看到中断位置）。
+   * 当用户对已恢复的运行点击“继续”时，把这些中断节点重新排队执行。
+   */
+  requeueInterruptedNodes(runId) {
+    const run = this.getRun(runId);
+    if (!run) throw new Error('运行不存在');
+    if (run.status !== 'paused') return run;
+    const interrupted = run.nodes.filter(node => node.status === 'failed' && String(node.stderr || '').includes(RECOVERY_MESSAGE));
+    if (!interrupted.length) return run;
+    const updateNode = this.db.prepare(`UPDATE run_nodes SET status='pending', exit_code=NULL, stdout='', stderr='', started_at=NULL, finished_at=NULL WHERE id=? AND run_id=?`);
+    for (const node of interrupted) updateNode.run(node.id, runId);
+    this.db.prepare(`UPDATE runs SET status='ready', error=NULL, finished_at=NULL WHERE id=?`).run(runId);
+    this.refreshTaskStatuses(runId);
+    this.audit(runId,'run.recovery.requeued',{ nodeIds:interrupted.map(node => node.id), names:interrupted.map(node => node.name) });
     return this.getRun(runId);
   }
 
@@ -389,17 +416,24 @@ export class OrchestratorStore {
   }
 
   recoverInterruptedRuns() {
-    const rows = this.db.prepare("SELECT id FROM runs WHERE status='running' ORDER BY created_at").all();
+    // running 的运行会丢失在途执行；waiting_human 的运行同样丢失了内存里的
+    // 审批等待器。审批记录保留以便重启后仍可裁决，但遗留的 running 节点和
+    // 尝试记录必须收尾，否则数据库里会永远显示“在运行”。
+    const rows = this.db.prepare("SELECT id,status FROM runs WHERE status IN ('running','waiting_human') ORDER BY created_at").all();
     const recovered = [];
     for (const row of rows) {
       const stamp = now();
-      const message = '服务重启：在途节点已标记失败，运行已暂停，可从界面继续或重试。';
+      const message = RECOVERY_MESSAGE;
+      this.db.prepare("UPDATE run_node_attempts SET status='interrupted',stderr=CASE WHEN stderr='' THEN ? ELSE stderr || CHAR(10) || ? END,finished_at=? WHERE run_id=? AND status='running'")
+        .run(message,message,stamp,row.id);
       this.db.prepare("UPDATE run_nodes SET status='failed',exit_code=-1,stderr=CASE WHEN stderr='' THEN ? ELSE stderr || CHAR(10) || ? END,finished_at=? WHERE run_id=? AND status='running'")
         .run(message,message,stamp,row.id);
-      this.db.prepare("UPDATE runs SET status='paused',error=?,finished_at=NULL WHERE id=?").run(message,row.id);
+      if (row.status === 'running') {
+        this.db.prepare("UPDATE runs SET status='paused',error=?,finished_at=NULL WHERE id=?").run(message,row.id);
+      }
       this.refreshTaskStatuses(row.id);
       this.audit(row.id,'run.recovered',{ message });
-      recovered.push({ id:row.id, status:'paused' });
+      recovered.push({ id:row.id, status: row.status === 'running' ? 'paused' : 'waiting_human' });
     }
     return recovered;
   }
@@ -479,5 +513,3 @@ export class OrchestratorStore {
       }));
   }
 }
-
-

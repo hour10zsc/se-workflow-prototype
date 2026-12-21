@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SAMPLES, DEFAULT_CONFIG, AGENT_DEFINITIONS, parseSpec, decompose, schedule, validateTasks } from '../dist/engine.mjs';
+import { DEFAULT_SAMPLE_ID } from '../dist/personal-notes-sample.mjs';
+
+test('default personal notes example has executable Web scope and complete specification',()=>{
+  const sample=SAMPLES[DEFAULT_SAMPLE_ID],spec=parseSpec(sample.text),plan=decompose(spec,DEFAULT_CONFIG);
+  assert.equal(sample.title,'个人笔记记录系统');
+  assert.equal(spec.design.projectKind,'web');
+  assert.equal(spec.quality.score,100);
+  assert.equal(spec.requirements.length,4);
+  assert.equal(spec.design.modules.length,3);
+  assert.match(sample.text,/node:sqlite/);
+  assert.match(sample.text,/:memory:/);
+  assert.match(sample.text,/关键词搜索/);
+  assert.match(sample.text,/标签分类/);
+  assert.ok(!sample.text.includes('预约'));
+  for(const r of spec.requirements)assert.ok(plan.tasks.some(t=>['backend','frontend','feature'].includes(t.kind)&&t.requirementIds.includes(r.id)));
+  assert.ok(schedule(plan.tasks,DEFAULT_CONFIG.concurrency).makespan>0);
+  assert.match(SAMPLES.campus.title,/校园实验室预约/);
+});
 
 test('different products produce their own tasks and complete requirement coverage', () => {
   const a = decompose(parseSpec(SAMPLES.social.text)), b = decompose(parseSpec(SAMPLES.notes.text));
